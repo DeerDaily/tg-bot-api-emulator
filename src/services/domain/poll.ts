@@ -11,17 +11,24 @@ import {
   canAccountEditMessage,
   canBotEditMessage,
   type ChatMessage,
+  type PrivateMessage,
+  type SupergroupMessage,
 } from '../../types/virtual_message.ts';
 import type {
-  AccountChatMessageKey,
-  AccountChatMessageLookupFailureReason,
   AccountChatMessageReader,
+  AccountPrivateChatMessageKey,
+  AccountPrivateChatMessageLookupFailureReason,
+  AccountSupergroupMessageKey,
+  AccountSupergroupMessageLookupFailureReason,
 } from './account_chat_message.ts';
 
-/** A message showing a poll, as an account that can read its chat addresses it. */
-export type AccountPollMessageKey = AccountChatMessageKey;
+/** A private-chat message showing a poll, as an account addresses it. */
+export type PrivateAccountPollMessageKey = AccountPrivateChatMessageKey;
 
-interface SetAccountPollAnswerInput extends AccountPollMessageKey {
+/** A supergroup message showing a poll, as an account addresses it. */
+export type SupergroupAccountPollMessageKey = AccountSupergroupMessageKey;
+
+interface SetPrivateAccountPollAnswerInput extends PrivateAccountPollMessageKey {
   /**
    * The positions of the chosen options, counted from 0, in any order; a repeated position counts
    * once. None retracts the account's answer.
@@ -29,26 +36,38 @@ interface SetAccountPollAnswerInput extends AccountPollMessageKey {
   readonly optionPositions: readonly number[];
 }
 
-/**
- * Why an account cannot find a poll message: the account or bot does not exist, the supergroup
- * does not exist or the account is no member of it, the chat has no such message, or the message
- * shows no poll.
- */
-type PollMessageLookupFailureReason =
-  | AccountChatMessageLookupFailureReason
+interface SetSupergroupAccountPollAnswerInput extends SupergroupAccountPollMessageKey {
+  /**
+   * The positions of the chosen options, counted from 0, in any order; a repeated position counts
+   * once. None retracts the account's answer.
+   */
+  readonly optionPositions: readonly number[];
+}
+
+/** Why an account cannot find a poll message in its private chat with a bot. */
+type PrivatePollMessageLookupFailureReason =
+  | AccountPrivateChatMessageLookupFailureReason
+  | 'message_has_no_poll';
+
+/** Why an account cannot find a poll message in a supergroup. */
+type SupergroupPollMessageLookupFailureReason =
+  | AccountSupergroupMessageLookupFailureReason
   | 'message_has_no_poll';
 
 /** A poll an account found through a message showing it, with the account's own answer. */
-interface AccountPollAnswer {
+interface AccountPollAnswer<Message extends ChatMessage> {
   readonly poll: Poll;
-  readonly message: ChatMessage;
+  readonly message: Message;
   /** The options the account chose, as positions in increasing order; none without an answer. */
   readonly chosenOptionPositions: readonly number[];
 }
 
-type GetAccountPollAnswerResult =
-  | ({ readonly found: true } & AccountPollAnswer)
-  | { readonly found: false; readonly reason: PollMessageLookupFailureReason };
+type GetAccountPollAnswerResult<
+  Message extends ChatMessage,
+  LookupFailureReason extends string,
+> =
+  | ({ readonly found: true } & AccountPollAnswer<Message>)
+  | { readonly found: false; readonly reason: LookupFailureReason };
 
 /**
  * The result of a poll's closing time arriving: the closed poll, or why it cannot close that way:
@@ -68,18 +87,24 @@ type ExpirePollResult =
  */
 type AccountPollStopFailureReason = 'poll_not_stoppable' | 'poll_already_closed';
 
-type StopAccountPollResult =
-  | { readonly stopped: true; readonly poll: Poll; readonly message: ChatMessage }
+type StopAccountPollResult<
+  Message extends ChatMessage,
+  LookupFailureReason extends string,
+> =
+  | { readonly stopped: true; readonly poll: Poll; readonly message: Message }
   | {
     readonly stopped: false;
-    readonly reason: PollMessageLookupFailureReason | AccountPollStopFailureReason;
+    readonly reason: LookupFailureReason | AccountPollStopFailureReason;
   };
 
-type SetAccountPollAnswerResult =
-  | ({ readonly answered: true } & AccountPollAnswer)
+type SetAccountPollAnswerResult<
+  Message extends ChatMessage,
+  LookupFailureReason extends string,
+> =
+  | ({ readonly answered: true } & AccountPollAnswer<Message>)
   | {
     readonly answered: false;
-    readonly reason: PollMessageLookupFailureReason | PollAnswerFailureReason;
+    readonly reason: LookupFailureReason | PollAnswerFailureReason;
   };
 
 interface PollStore {
@@ -91,16 +116,21 @@ interface PollStore {
 /** The session's transactions: each command runs in one, and emits its event into it. */
 type PollTransactions = EventEmittingTransactions;
 
+type PollAccountMessageReader = Pick<
+  AccountChatMessageReader,
+  'findPrivateMessage' | 'findSupergroupMessage'
+>;
+
 interface PollServiceDependencies {
-  readonly accountChatMessages: AccountChatMessageReader;
+  readonly accountChatMessages: PollAccountMessageReader;
   readonly polls: PollStore;
   /** Runs each vote, stop and expiry as one transaction, which receives its event. */
   readonly transactions: PollTransactions;
 }
 
-type PollMessageResolution =
-  | { readonly resolved: true; readonly message: ChatMessage; readonly poll: Poll }
-  | { readonly resolved: false; readonly reason: PollMessageLookupFailureReason };
+type PollMessageResolution<Message extends ChatMessage, LookupFailureReason extends string> =
+  | { readonly resolved: true; readonly message: Message; readonly poll: Poll }
+  | { readonly resolved: false; readonly reason: LookupFailureReason };
 
 /**
  * Carries out accounts' votes in polls, as TDLib's `setPollAnswer` does for a user: an account
@@ -114,7 +144,7 @@ type PollMessageResolution =
  * updates its event becomes are published together, or not at all.
  */
 export class PollService {
-  readonly #accountChatMessages: AccountChatMessageReader;
+  readonly #accountChatMessages: PollAccountMessageReader;
   readonly #polls: PollStore;
   readonly #transactions: PollTransactions;
 
@@ -124,84 +154,72 @@ export class PollService {
     this.#transactions = transactions;
   }
 
-  /** Returns the poll a message shows to an account that can read it, with the account's answer. */
-  getAccountPollAnswer(key: AccountPollMessageKey): GetAccountPollAnswerResult {
-    const resolution = this.#resolvePollMessage(key);
-    if (!resolution.resolved) {
-      return { found: false, reason: resolution.reason };
-    }
-    const { message, poll } = resolution;
-    return {
-      found: true,
-      poll,
-      message,
-      chosenOptionPositions: getVoterAnswer(poll, key.accountId),
-    };
+  /** Returns the poll a private-chat message shows to an account, with the account's answer. */
+  getPrivateAccountPollAnswer(
+    key: PrivateAccountPollMessageKey,
+  ): GetAccountPollAnswerResult<PrivateMessage, PrivatePollMessageLookupFailureReason> {
+    return this.#getAccountPollAnswer(
+      key.accountId,
+      this.#resolvePollMessage(this.#accountChatMessages.findPrivateMessage(key)),
+    );
+  }
+
+  /** Returns the poll a supergroup message shows to a member account, with the account's answer. */
+  getSupergroupAccountPollAnswer(
+    key: SupergroupAccountPollMessageKey,
+  ): GetAccountPollAnswerResult<SupergroupMessage, SupergroupPollMessageLookupFailureReason> {
+    return this.#getAccountPollAnswer(
+      key.accountId,
+      this.#resolvePollMessage(this.#accountChatMessages.findSupergroupMessage(key)),
+    );
   }
 
   /**
-   * Replaces an account's answer to the poll a message shows, after the poll's checks, which
-   * `checkPollAnswer` makes; no options retract the answer. A changed answer is published for the
-   * bot that sent the poll. In a poll that allows revoting, an answer that chooses the options the
-   * account already chose leaves the poll as it is and publishes nothing; a poll that disallows
-   * revoting refuses any answer from an account that has answered.
+   * Replaces an account's answer to the poll a private-chat message shows, after the poll's checks,
+   * which `checkPollAnswer` makes; no options retract the answer.
    */
-  setAccountPollAnswer(input: SetAccountPollAnswerInput): SetAccountPollAnswerResult {
-    return this.#transactions.withinTransaction(() => {
-      const resolution = this.#resolvePollMessage(input);
-      if (!resolution.resolved) {
-        return { answered: false, reason: resolution.reason };
-      }
-      const { message, poll } = resolution;
-      const chosenOptionPositions = toChosenOptionPositions(input.optionPositions);
-      const answerFailure = checkPollAnswer(poll, input.accountId, chosenOptionPositions);
-      if (answerFailure !== undefined) {
-        return { answered: false, reason: answerFailure };
-      }
-      const previousOptionPositions = getVoterAnswer(poll, input.accountId);
-      if (areSameOptionPositions(previousOptionPositions, chosenOptionPositions)) {
-        return { answered: true, poll, message, chosenOptionPositions };
-      }
-
-      const answeredPoll = this.#polls.setVoterAnswer(
-        poll.id,
-        input.accountId,
-        chosenOptionPositions,
-      );
-      this.#transactions.emit({
-        type: 'poll_answer_changed',
-        poll: answeredPoll,
-        voterId: input.accountId,
-        chosenOptionPositions,
-      });
-      return { answered: true, poll: answeredPoll, message, chosenOptionPositions };
-    });
+  setPrivateAccountPollAnswer(
+    input: SetPrivateAccountPollAnswerInput,
+  ): SetAccountPollAnswerResult<PrivateMessage, PrivatePollMessageLookupFailureReason> {
+    return this.#setAccountPollAnswer(
+      input.accountId,
+      input.optionPositions,
+      () => this.#resolvePollMessage(this.#accountChatMessages.findPrivateMessage(input)),
+    );
   }
 
   /**
-   * Stops the poll a message shows, as TDLib's `stop_poll` does for a user once
-   * `get_message_poll_id` has found the poll: the account must be able to edit the message, which
-   * only the account that sent it can, and not through a forward, and the poll must be open. The
-   * poll keeps its votes and accepts no more answers; the message keeps its content and gains no
-   * edit date. The closure is published as a bot's stop is; no bot observes an account's poll.
+   * Replaces an account's answer to the poll a supergroup message shows, after the poll's checks,
+   * which `checkPollAnswer` makes; no options retract the answer.
    */
-  stopAccountPoll(key: AccountPollMessageKey): StopAccountPollResult {
-    return this.#transactions.withinTransaction(() => {
-      const resolution = this.#resolvePollMessage(key);
-      if (!resolution.resolved) {
-        return { stopped: false, reason: resolution.reason };
-      }
-      const { message, poll } = resolution;
-      if (!canAccountEditMessage(message, key.accountId)) {
-        return { stopped: false, reason: 'poll_not_stoppable' };
-      }
-      if (poll.isClosed) {
-        return { stopped: false, reason: 'poll_already_closed' };
-      }
-      const closedPoll = this.#polls.closePoll(poll.id);
-      this.#transactions.emit({ type: 'poll_closed', poll: closedPoll });
-      return { stopped: true, poll: closedPoll, message };
-    });
+  setSupergroupAccountPollAnswer(
+    input: SetSupergroupAccountPollAnswerInput,
+  ): SetAccountPollAnswerResult<SupergroupMessage, SupergroupPollMessageLookupFailureReason> {
+    return this.#setAccountPollAnswer(
+      input.accountId,
+      input.optionPositions,
+      () => this.#resolvePollMessage(this.#accountChatMessages.findSupergroupMessage(input)),
+    );
+  }
+
+  /** Stops the poll a private-chat message shows, when the account sent it and the poll is open. */
+  stopPrivateAccountPoll(
+    key: PrivateAccountPollMessageKey,
+  ): StopAccountPollResult<PrivateMessage, PrivatePollMessageLookupFailureReason> {
+    return this.#stopAccountPoll(
+      key.accountId,
+      () => this.#resolvePollMessage(this.#accountChatMessages.findPrivateMessage(key)),
+    );
+  }
+
+  /** Stops the poll a supergroup message shows, when the account sent it and the poll is open. */
+  stopSupergroupAccountPoll(
+    key: SupergroupAccountPollMessageKey,
+  ): StopAccountPollResult<SupergroupMessage, SupergroupPollMessageLookupFailureReason> {
+    return this.#stopAccountPoll(
+      key.accountId,
+      () => this.#resolvePollMessage(this.#accountChatMessages.findSupergroupMessage(key)),
+    );
   }
 
   /**
@@ -227,12 +245,84 @@ export class PollService {
     });
   }
 
+  #getAccountPollAnswer<Message extends ChatMessage, LookupFailureReason extends string>(
+    accountId: number,
+    resolution: PollMessageResolution<Message, LookupFailureReason>,
+  ): GetAccountPollAnswerResult<Message, LookupFailureReason> {
+    if (!resolution.resolved) {
+      return { found: false, reason: resolution.reason };
+    }
+    const { message, poll } = resolution;
+    return {
+      found: true,
+      poll,
+      message,
+      chosenOptionPositions: getVoterAnswer(poll, accountId),
+    };
+  }
+
+  #setAccountPollAnswer<Message extends ChatMessage, LookupFailureReason extends string>(
+    accountId: number,
+    optionPositions: readonly number[],
+    resolve: () => PollMessageResolution<Message, LookupFailureReason>,
+  ): SetAccountPollAnswerResult<Message, LookupFailureReason> {
+    return this.#transactions.withinTransaction(() => {
+      const resolution = resolve();
+      if (!resolution.resolved) {
+        return { answered: false, reason: resolution.reason };
+      }
+      const { message, poll } = resolution;
+      const chosenOptionPositions = toChosenOptionPositions(optionPositions);
+      const answerFailure = checkPollAnswer(poll, accountId, chosenOptionPositions);
+      if (answerFailure !== undefined) {
+        return { answered: false, reason: answerFailure };
+      }
+      const previousOptionPositions = getVoterAnswer(poll, accountId);
+      if (areSameOptionPositions(previousOptionPositions, chosenOptionPositions)) {
+        return { answered: true, poll, message, chosenOptionPositions };
+      }
+
+      const answeredPoll = this.#polls.setVoterAnswer(poll.id, accountId, chosenOptionPositions);
+      this.#transactions.emit({
+        type: 'poll_answer_changed',
+        poll: answeredPoll,
+        voterId: accountId,
+        chosenOptionPositions,
+      });
+      return { answered: true, poll: answeredPoll, message, chosenOptionPositions };
+    });
+  }
+
+  #stopAccountPoll<Message extends ChatMessage, LookupFailureReason extends string>(
+    accountId: number,
+    resolve: () => PollMessageResolution<Message, LookupFailureReason>,
+  ): StopAccountPollResult<Message, LookupFailureReason> {
+    return this.#transactions.withinTransaction(() => {
+      const resolution = resolve();
+      if (!resolution.resolved) {
+        return { stopped: false, reason: resolution.reason };
+      }
+      const { message, poll } = resolution;
+      if (!canAccountEditMessage(message, accountId)) {
+        return { stopped: false, reason: 'poll_not_stoppable' };
+      }
+      if (poll.isClosed) {
+        return { stopped: false, reason: 'poll_already_closed' };
+      }
+      const closedPoll = this.#polls.closePoll(poll.id);
+      this.#transactions.emit({ type: 'poll_closed', poll: closedPoll });
+      return { stopped: true, poll: closedPoll, message };
+    });
+  }
+
   /**
-   * Finds a message the account can read, and the poll it shows, as TDLib's `get_message_poll_id`
-   * does.
+   * Resolves the poll shown by a message lookup, as TDLib's `get_message_poll_id` does.
    */
-  #resolvePollMessage(key: AccountPollMessageKey): PollMessageResolution {
-    const lookup = this.#accountChatMessages.findMessage(key);
+  #resolvePollMessage<Message extends ChatMessage, LookupFailureReason extends string>(
+    lookup:
+      | { readonly found: true; readonly message: Message }
+      | { readonly found: false; readonly reason: LookupFailureReason },
+  ): PollMessageResolution<Message, LookupFailureReason | 'message_has_no_poll'> {
     if (!lookup.found) {
       return { resolved: false, reason: lookup.reason };
     }

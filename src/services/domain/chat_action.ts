@@ -9,23 +9,45 @@ import type {
   VisibleChatAction,
 } from '../../types/virtual_chat.ts';
 
-/** Why an account cannot see the chat actions of a chat. */
-type ChatActionsLookupFailureReason =
+/** Why an account cannot see the chat actions of a private chat with a bot. */
+type PrivateChatActionsLookupFailureReason = 'account_not_found' | 'bot_not_found';
+
+/** Why an account cannot see the chat actions of a supergroup. */
+type SupergroupChatActionsLookupFailureReason =
   | 'account_not_found'
-  | 'bot_not_found'
   | 'chat_not_found'
   | 'not_a_member';
 
-export type GetChatActionsResult =
+type GetPrivateChatActionsResult =
   | { readonly found: true; readonly chatActions: readonly VisibleChatAction[] }
-  | { readonly found: false; readonly reason: ChatActionsLookupFailureReason };
+  | { readonly found: false; readonly reason: PrivateChatActionsLookupFailureReason };
 
-export type ExpireChatActionResult =
+type GetSupergroupChatActionsResult =
+  | { readonly found: true; readonly chatActions: readonly VisibleChatAction[] }
+  | { readonly found: false; readonly reason: SupergroupChatActionsLookupFailureReason };
+
+export type GetChatActionsResult = GetPrivateChatActionsResult | GetSupergroupChatActionsResult;
+
+type ExpirePrivateChatActionResult =
   | { readonly expired: true }
   | {
     readonly expired: false;
-    readonly reason: ChatActionsLookupFailureReason | 'chat_action_not_found';
+    readonly reason: PrivateChatActionsLookupFailureReason | 'chat_action_not_found';
   };
+
+type ExpireSupergroupChatActionResult =
+  | { readonly expired: true }
+  | {
+    readonly expired: false;
+    readonly reason:
+      | SupergroupChatActionsLookupFailureReason
+      | 'bot_not_found'
+      | 'chat_action_not_found';
+  };
+
+export type ExpireChatActionResult =
+  | ExpirePrivateChatActionResult
+  | ExpireSupergroupChatActionResult;
 
 /** Identifies a supergroup as one of its members sees it. */
 interface SupergroupChatActionsKey {
@@ -64,9 +86,9 @@ interface ChatActionServiceDependencies {
   readonly chatActions: ChatActionStore;
 }
 
-type ChatActionChatLookup =
+type ChatActionChatLookup<FailureReason extends string> =
   | { readonly found: true; readonly chat: ChatActionChatKey }
-  | { readonly found: false; readonly reason: ChatActionsLookupFailureReason };
+  | { readonly found: false; readonly reason: FailureReason };
 
 /**
  * Keeps the chat actions, such as typing, that bots show in their chats, as accounts' clients see
@@ -113,7 +135,7 @@ export class ChatActionService {
   }
 
   /** Returns the chat action an account's client shows in its private chat with a bot. */
-  getPrivateChatActions(key: PrivateConversationKey): GetChatActionsResult {
+  getPrivateChatActions(key: PrivateConversationKey): GetPrivateChatActionsResult {
     return this.#getChatActions(this.#findPrivateChat(key));
   }
 
@@ -121,7 +143,7 @@ export class ChatActionService {
    * Returns the chat actions a member's client shows in a supergroup, in the order the bots last
    * sent them.
    */
-  getSupergroupChatActions(key: SupergroupChatActionsKey): GetChatActionsResult {
+  getSupergroupChatActions(key: SupergroupChatActionsKey): GetSupergroupChatActionsResult {
     return this.#getChatActions(this.#findSupergroupChat(key));
   }
 
@@ -130,7 +152,7 @@ export class ChatActionService {
    * Telegram's clients do once the action times out. The bot is not told, and its next action
    * shows again.
    */
-  expirePrivateChatAction(key: PrivateConversationKey): ExpireChatActionResult {
+  expirePrivateChatAction(key: PrivateConversationKey): ExpirePrivateChatActionResult {
     return this.#expireChatAction(this.#findPrivateChat(key), key.botId);
   }
 
@@ -141,7 +163,7 @@ export class ChatActionService {
    */
   expireSupergroupChatAction(
     { accountId, chatId, botId }: SupergroupBotChatActionKey,
-  ): ExpireChatActionResult {
+  ): ExpireSupergroupChatActionResult {
     const lookup = this.#findSupergroupChat({ accountId, chatId });
     if (lookup.found && this.#bots.getById(botId) === undefined) {
       return { expired: false, reason: 'bot_not_found' };
@@ -149,13 +171,22 @@ export class ChatActionService {
     return this.#expireChatAction(lookup, botId);
   }
 
-  #getChatActions(lookup: ChatActionChatLookup): GetChatActionsResult {
+  #getChatActions<FailureReason extends string>(
+    lookup: ChatActionChatLookup<FailureReason>,
+  ):
+    | { readonly found: true; readonly chatActions: readonly VisibleChatAction[] }
+    | { readonly found: false; readonly reason: FailureReason } {
     return lookup.found
       ? { found: true, chatActions: this.#chatActions.getActions(lookup.chat) }
       : lookup;
   }
 
-  #expireChatAction(lookup: ChatActionChatLookup, botId: number): ExpireChatActionResult {
+  #expireChatAction<FailureReason extends string>(
+    lookup: ChatActionChatLookup<FailureReason>,
+    botId: number,
+  ):
+    | { readonly expired: true }
+    | { readonly expired: false; readonly reason: FailureReason | 'chat_action_not_found' } {
     if (!lookup.found) {
       return { expired: false, reason: lookup.reason };
     }
@@ -164,7 +195,9 @@ export class ChatActionService {
       : { expired: false, reason: 'chat_action_not_found' };
   }
 
-  #findPrivateChat(conversation: PrivateConversationKey): ChatActionChatLookup {
+  #findPrivateChat(
+    conversation: PrivateConversationKey,
+  ): ChatActionChatLookup<PrivateChatActionsLookupFailureReason> {
     if (this.#accounts.getById(conversation.accountId) === undefined) {
       return { found: false, reason: 'account_not_found' };
     }
@@ -174,7 +207,9 @@ export class ChatActionService {
     return { found: true, chat: { type: 'private', conversation } };
   }
 
-  #findSupergroupChat({ accountId, chatId }: SupergroupChatActionsKey): ChatActionChatLookup {
+  #findSupergroupChat(
+    { accountId, chatId }: SupergroupChatActionsKey,
+  ): ChatActionChatLookup<SupergroupChatActionsLookupFailureReason> {
     if (this.#accounts.getById(accountId) === undefined) {
       return { found: false, reason: 'account_not_found' };
     }

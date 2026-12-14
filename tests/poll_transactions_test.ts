@@ -128,7 +128,7 @@ function createPollFixture() {
   const pollMessageId = pollMessage.message.message_id;
   const pollMessageKey = {
     accountId: adaId,
-    chat: { type: 'private', botId: alpha.id },
+    botId: alpha.id,
     messageId: pollMessageId,
   } as const;
 
@@ -139,7 +139,7 @@ function createPollFixture() {
     pollId: pollMessage.message.poll.id,
     pollMessageId,
     vote: (optionPositions: readonly number[]) =>
-      session.polls.setAccountPollAnswer({ ...pollMessageKey, optionPositions }),
+      session.polls.setPrivateAccountPollAnswer({ ...pollMessageKey, optionPositions }),
     /**
      * Makes the session's views of a poll for the bot that sent it fail, as a projector that
      * breaks an invariant would, until the returned function is called.
@@ -156,7 +156,7 @@ function createPollFixture() {
     },
     /** The poll and its message as Ada sees them, and Alpha's updates and calls. */
     readState: () => {
-      const answer = session.polls.getAccountPollAnswer(pollMessageKey);
+      const answer = session.polls.getPrivateAccountPollAnswer(pollMessageKey);
       if (!answer.found) {
         throw new Error(`Expected Ada to find the poll: ${answer.reason}`);
       }

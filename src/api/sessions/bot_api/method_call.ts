@@ -1,4 +1,4 @@
-import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { ClientErrorStatusCode, ServerErrorStatusCode } from 'hono/utils/http-status';
 
 import type { BotApiCallTransport } from '../../../types/bot_activity.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
@@ -195,40 +195,60 @@ interface BotApiCommandMethod extends BotApiMethodRecord {
 /** A Bot API method the emulator implements, under its current name. */
 export type BotApiMethod = BotApiPollingMethod | BotApiCommandMethod;
 
-/** Telegram's JSON answer to a Bot API method, with the HTTP status that carries it. */
+/** Any Bot API HTTP error status other than 429, which carries `parameters.retry_after`. */
+export type BotApiOrdinaryErrorCode = Exclude<
+  ClientErrorStatusCode | ServerErrorStatusCode,
+  429
+>;
+
+/** A defined value carried in a successful Bot API answer's `result` field. */
+type BotApiResultValue = string | number | boolean | null | object;
+
+/**
+ * Telegram's JSON answer to a Bot API method. The HTTP transport derives the response status
+ * directly from `body` (`200` when `body.ok`, otherwise `body.error_code`).
+ */
 export type BotApiMethodAnswer =
   | {
-    readonly status: 200;
     readonly body: {
       readonly ok: true;
-      readonly result: unknown;
+      readonly result: BotApiResultValue;
       /** Telegram describes the outcome of a few methods, such as `setWebhook`. */
       readonly description?: string;
     };
   }
   | {
-    readonly status: ContentfulStatusCode;
     readonly body: {
       readonly ok: false;
-      readonly error_code: ContentfulStatusCode;
+      readonly error_code: BotApiOrdinaryErrorCode;
+      readonly description: string;
+      readonly parameters?: never;
+    };
+  }
+  | {
+    readonly body: {
+      readonly ok: false;
+      readonly error_code: 429;
       readonly description: string;
       /** Telegram tells a rate-limited bot how many seconds to wait before retrying. */
-      readonly parameters?: { readonly retry_after: number };
+      readonly parameters: { readonly retry_after: number };
     };
   };
 
-export function botApiResult(result: unknown, description?: string): BotApiMethodAnswer {
+export function botApiResult(result: BotApiResultValue, description?: string): BotApiMethodAnswer {
+  if (result === undefined) {
+    throw new TypeError('Bot API result must not be undefined');
+  }
   return {
-    status: 200,
     body: { ok: true, result, ...(description === undefined ? {} : { description }) },
   };
 }
 
 export function botApiError(
-  errorCode: ContentfulStatusCode,
+  errorCode: BotApiOrdinaryErrorCode,
   description: string,
 ): BotApiMethodAnswer {
-  return { status: errorCode, body: { ok: false, error_code: errorCode, description } };
+  return { body: { ok: false, error_code: errorCode, description } };
 }
 
 /**
@@ -237,8 +257,12 @@ export function botApiError(
  * `Retry-After` header.
  */
 export function botApiRetryAfterError(retryAfterSeconds: number): BotApiMethodAnswer {
+  if (!Number.isSafeInteger(retryAfterSeconds) || retryAfterSeconds < 1) {
+    throw new RangeError(
+      `retry_after must be a positive safe integer, received ${retryAfterSeconds}`,
+    );
+  }
   return {
-    status: 429,
     body: {
       ok: false,
       error_code: 429,

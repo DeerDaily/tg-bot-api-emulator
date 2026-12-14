@@ -6,7 +6,6 @@ import {
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { refuseSupergroupRequest } from './chat_access_refusals.ts';
-import { viewSupergroupChatMessageForAccount } from './chat_message_view.ts';
 
 type MessageReactions = EmulationSession['messageReactions'];
 
@@ -88,7 +87,7 @@ function presentMessageReactions(
   accountId: number,
 ) {
   return {
-    message: viewSupergroupChatMessageForAccount(botMessageViews, message, accountId),
+    message: botMessageViews.viewSupergroupMessage(message, accountId),
     reactions: reactions.map(({ userId, emojis }) => ({
       user_id: userId,
       reaction: emojis.map((emoji) => ({ type: 'emoji' as const, emoji })),

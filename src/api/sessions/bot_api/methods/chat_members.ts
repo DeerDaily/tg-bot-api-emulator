@@ -191,7 +191,7 @@ export const CHAT_MEMBER_METHODS: readonly BotApiMethod[] = [
           reason: excludeMissingBotFailure(context.bot, result.reason),
         });
       }
-      const administrators = result.administrators
+      const administrators = [result.owner, ...result.administrators]
         .map(({ userId, status }) => viewChatMember(context, { chatId, userId, status }))
         .filter(({ user }) => includesOtherBots || !user.is_bot || user.id === context.bot.id);
       return botApiResult(administrators);

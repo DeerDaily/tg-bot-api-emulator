@@ -116,7 +116,15 @@ Deno.test('a queued answer whose record fails stays queued for the next call', a
     found: true,
     responses: [{ retryAfterSeconds: 5, remainingCount: 1 }],
   });
-  assertEquals(answer.answered && answer.answer.status, 429);
+  assertEquals(
+    answer.answered && !answer.answer.body.ok ? answer.answer.body : answer,
+    {
+      ok: false,
+      error_code: 429,
+      description: 'Too Many Requests: retry after 5',
+      parameters: { retry_after: 5 },
+    },
+  );
   assertEquals(session.botRateLimits.listRateLimitResponses(alpha.id), {
     found: true,
     responses: [],
@@ -239,15 +247,70 @@ Deno.test('a queued answer taken in a transaction that aborts stays queued', () 
   const answers = new QueuedBotApiAnswerRepository<QueuedRateLimitResponses>(journal);
   answers.enqueue(1, { retryAfterSeconds: 5, remainingCount: 2 });
   answers.enqueue(1, { methodName: 'sendMessage', retryAfterSeconds: 7, remainingCount: 1 });
-  const queuedBefore = answers.list(1);
+  const expectedInitialQueue: readonly QueuedRateLimitResponses[] = [
+    { retryAfterSeconds: 5, remainingCount: 2 },
+    { methodName: 'sendMessage', retryAfterSeconds: 7, remainingCount: 1 },
+  ];
+  assertEquals(answers.list(1), expectedInitialQueue);
 
   journal.begin();
-  answers.take(1, 'sendMessage');
-  answers.take(1, 'sendMessage');
-  answers.take(1, 'sendMessage');
+  const firstTake = answers.take(1, 'sendMessage');
+  const queueAfterFirstTake = answers.list(1);
+  const secondTake = answers.take(1, 'sendMessage');
+  const queueAfterSecondTake = answers.list(1);
+  const thirdTake = answers.take(1, 'sendMessage');
+  const queueAfterThirdTake = answers.list(1);
+  const exhaustedTakeInTx = answers.take(1, 'sendMessage');
   journal.abort();
 
-  assertEquals(answers.list(1), queuedBefore);
+  assertEquals(
+    [
+      firstTake,
+      queueAfterFirstTake,
+      secondTake,
+      queueAfterSecondTake,
+      thirdTake,
+      queueAfterThirdTake,
+      exhaustedTakeInTx,
+    ],
+    [
+      { retryAfterSeconds: 5, remainingCount: 2 },
+      [
+        { retryAfterSeconds: 5, remainingCount: 1 },
+        { methodName: 'sendMessage', retryAfterSeconds: 7, remainingCount: 1 },
+      ],
+      { retryAfterSeconds: 5, remainingCount: 1 },
+      [{ methodName: 'sendMessage', retryAfterSeconds: 7, remainingCount: 1 }],
+      { methodName: 'sendMessage', retryAfterSeconds: 7, remainingCount: 1 },
+      [],
+      undefined,
+    ],
+    'Expected staged takes to return pre-decrement entries and drain the queue before abort',
+  );
+  assertEquals(
+    answers.list(1),
+    expectedInitialQueue,
+    'Expected abort to restore the full original queue',
+  );
+
+  // Consuming outside the aborted transaction still yields all three entries before exhaustion.
+  assertEquals(
+    [
+      answers.take(1, 'sendMessage'),
+      answers.take(1, 'sendMessage'),
+      answers.take(1, 'sendMessage'),
+      answers.take(1, 'sendMessage'),
+      answers.list(1),
+    ],
+    [
+      { retryAfterSeconds: 5, remainingCount: 2 },
+      { retryAfterSeconds: 5, remainingCount: 1 },
+      { methodName: 'sendMessage', retryAfterSeconds: 7, remainingCount: 1 },
+      undefined,
+      [],
+    ],
+    'Expected the restored queue to remain consumable through exhaustion',
+  );
 });
 
 /**

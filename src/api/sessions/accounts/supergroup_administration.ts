@@ -44,7 +44,9 @@ export function registerSupergroupAdministrationRoutes(registrar: SessionControl
       if (result.found) {
         return {
           status: 200,
-          body: { administrators: presentAdministratorsForAccount(result.administrators) },
+          body: {
+            administrators: presentAdministratorsForAccount(result.owner, result.administrators),
+          },
         };
       }
       switch (result.reason) {
@@ -166,8 +168,8 @@ export function registerSupergroupAdministrationRoutes(registrar: SessionControl
     changeSupergroupTitleContract,
     ({ params: { accountId, chatId }, body }, session) => {
       const result = session.sharedChatAdministration
-        .changeSupergroupTitle({
-          actor: { kind: 'account', accountId },
+        .changeSupergroupTitleAsAccount({
+          actorAccountId: accountId,
           chatId,
           title: body.title,
         });
@@ -189,8 +191,8 @@ export function registerSupergroupAdministrationRoutes(registrar: SessionControl
     changeSupergroupDescriptionContract,
     ({ params: { accountId, chatId }, body }, session) => {
       const result = session.sharedChatAdministration
-        .changeSupergroupDescription({
-          actor: { kind: 'account', accountId },
+        .changeSupergroupDescriptionAsAccount({
+          actorAccountId: accountId,
           chatId,
           description: body.description,
         });
@@ -214,8 +216,8 @@ export function registerSupergroupAdministrationRoutes(registrar: SessionControl
     setSupergroupDefaultPermissionsContract,
     ({ params: { accountId, chatId }, body }, session) => {
       const result = session.sharedChatAdministration
-        .changeDefaultPermissions({
-          actor: { kind: 'account', accountId },
+        .changeDefaultPermissionsAsAccount({
+          actorAccountId: accountId,
           chatId,
           permissions: toGrantedPermissions(body.permissions),
         });
@@ -349,16 +351,13 @@ function refuseRestriction(
 
 /**
  * A missing account or supergroup is not found, and an account that is not a member, or may not
- * make the change, is forbidden from it. Only bots are refused for their former membership.
+ * make the change, is forbidden from it.
  */
 function refuseSupergroupChange(
-  reason:
-    | 'actor_not_found'
-    | 'chat_not_found'
-    | 'not_a_member'
-    | 'not_enough_rights'
-    | 'bot_not_a_member'
-    | 'bot_kicked',
+  reason: Extract<
+    ReturnType<SupergroupAdministration['changeDefaultPermissionsAsAccount']>,
+    { readonly changed: false }
+  >['reason'],
 ): ControlOperationResponse<typeof setSupergroupDefaultPermissionsContract> {
   switch (reason) {
     case 'actor_not_found':
@@ -367,9 +366,6 @@ function refuseSupergroupChange(
     case 'not_a_member':
     case 'not_enough_rights':
       return { status: 403, body: { reason } };
-    case 'bot_not_a_member':
-    case 'bot_kicked':
-      throw new Error(`Account refused as a bot: ${reason}`);
     default: {
       const unhandledReason: never = reason;
       throw new Error(`Unhandled supergroup change failure: ${unhandledReason}`);
@@ -377,46 +373,34 @@ function refuseSupergroupChange(
   }
 }
 
-/** The owner or an administrator of a supergroup, as a member account inspects it. */
-type AdministratorStandingForAccount = Extract<
+type FoundAdministratorsForAccount = Extract<
   ReturnType<SupergroupAdministration['getAdministratorsForAccount']>,
   { readonly found: true }
->['administrators'][number];
+>;
 
 /**
  * Shows the owner and administrators of a supergroup as a member account inspects them: the
  * owner first, then each administrator with every supergroup right, held or not, the user that
  * last set its rights, and whether the account may edit it.
- *
- * @throws {Error} when the list does not start with the supergroup's one owner, which a supergroup
- * always has.
  */
 function presentAdministratorsForAccount(
-  administrators: readonly AdministratorStandingForAccount[],
+  owner: FoundAdministratorsForAccount['owner'],
+  administrators: FoundAdministratorsForAccount['administrators'],
 ): ControlOperationResult<typeof getSupergroupAdministratorsContract>['administrators'] {
-  const [owner, ...others] = administrators;
-  if (owner?.status.status !== 'owner') {
-    throw new Error('A supergroup lists its administrators without its owner first');
-  }
   return [
     {
       user_id: owner.userId,
       status: 'owner' as const,
       ...presentCustomTitle(owner.status.customTitle),
     },
-    ...others.map(({ userId, status, canBeEdited }) => {
-      if (status.status === 'owner') {
-        throw new Error(`Supergroup administrator ${userId} is a second owner`);
-      }
-      return {
-        user_id: userId,
-        status: 'administrator' as const,
-        rights: presentAdministratorRights(status.rights),
-        ...presentCustomTitle(status.customTitle),
-        promoted_by_user_id: status.promotedById,
-        can_be_edited: canBeEdited,
-      };
-    }),
+    ...administrators.map(({ userId, status, canBeEdited }) => ({
+      user_id: userId,
+      status: 'administrator' as const,
+      rights: presentAdministratorRights(status.rights),
+      ...presentCustomTitle(status.customTitle),
+      promoted_by_user_id: status.promotedById,
+      can_be_edited: canBeEdited,
+    })),
   ];
 }
 

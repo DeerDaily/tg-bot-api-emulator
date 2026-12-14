@@ -134,9 +134,12 @@ function botApiCallResponse(context: Context, outcome: BotApiCallOutcome): Respo
 }
 
 /** Sends a Bot API method's answer as the JSON body of an HTTP response. */
-function botApiResponse(context: Context, { status, body }: BotApiMethodAnswer): Response {
-  const retryAfterSeconds = body.ok ? undefined : body.parameters?.retry_after;
-  return retryAfterSeconds === undefined
-    ? context.json(body, status)
-    : context.json(body, status, { 'Retry-After': String(retryAfterSeconds) });
+function botApiResponse(context: Context, { body }: BotApiMethodAnswer): Response {
+  if (body.ok) {
+    return context.json(body, 200);
+  }
+  if (body.error_code === 429) {
+    return context.json(body, 429, { 'Retry-After': String(body.parameters.retry_after) });
+  }
+  return context.json(body, body.error_code);
 }

@@ -8,11 +8,7 @@ import {
 } from '../../contracts/poll_answers.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
-import { refusePrivateChatRequest, refuseSupergroupRequest } from './chat_access_refusals.ts';
-import {
-  viewPrivateChatMessageForBot,
-  viewSupergroupChatMessageForAccount,
-} from './chat_message_view.ts';
+import { refuseSupergroupRequest } from './chat_access_refusals.ts';
 
 type Polls = EmulationSession['polls'];
 
@@ -24,19 +20,15 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
   registrar.registerRead(
     getAccountPollAnswerContract,
     ({ params: { accountId, botId, messageId } }, { polls, botMessageViews }) => {
-      const result = polls.getAccountPollAnswer({
-        accountId,
-        chat: { type: 'private', botId },
-        messageId,
-      });
+      const result = polls.getPrivateAccountPollAnswer({ accountId, botId, messageId });
       if (!result.found) {
-        return refusePrivateChatRequest(result.reason, "a poll answer's lookup");
+        return { status: 404, body: { reason: result.reason } };
       }
       return {
         status: 200,
         body: {
           poll_answer: presentPollAnswer(result),
-          message: viewPrivateChatMessageForBot(botMessageViews, result.message),
+          message: botMessageViews.viewPrivateMessageForBot(result.message),
         },
       };
     },
@@ -48,9 +40,9 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
       { params: { accountId, botId, messageId }, body: { option_ids } },
       { polls, botMessageViews },
     ) => {
-      const result = polls.setAccountPollAnswer({
+      const result = polls.setPrivateAccountPollAnswer({
         accountId,
-        chat: { type: 'private', botId },
+        botId,
         messageId,
         optionPositions: option_ids,
       });
@@ -61,7 +53,7 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
         status: 200,
         body: {
           poll_answer: presentPollAnswer(result),
-          message: viewPrivateChatMessageForBot(botMessageViews, result.message),
+          message: botMessageViews.viewPrivateMessageForBot(result.message),
         },
       };
     },
@@ -70,11 +62,7 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
   registrar.registerRead(
     getSupergroupAccountPollAnswerContract,
     ({ params: { accountId, chatId, messageId } }, { polls, botMessageViews }) => {
-      const result = polls.getAccountPollAnswer({
-        accountId,
-        chat: { type: 'supergroup', chatId },
-        messageId,
-      });
+      const result = polls.getSupergroupAccountPollAnswer({ accountId, chatId, messageId });
       if (!result.found) {
         return refuseSupergroupRequest(result.reason);
       }
@@ -82,7 +70,7 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
         status: 200,
         body: {
           poll_answer: presentPollAnswer(result),
-          message: viewSupergroupChatMessageForAccount(botMessageViews, result.message, accountId),
+          message: botMessageViews.viewSupergroupMessage(result.message, accountId),
         },
       };
     },
@@ -94,20 +82,20 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
       { params: { accountId, chatId, messageId }, body: { option_ids } },
       { polls, botMessageViews },
     ) => {
-      const result = polls.setAccountPollAnswer({
+      const result = polls.setSupergroupAccountPollAnswer({
         accountId,
-        chat: { type: 'supergroup', chatId },
+        chatId,
         messageId,
         optionPositions: option_ids,
       });
       if (!result.answered) {
-        return refusePollAnswer(result.reason);
+        return refuseSupergroupPollAnswer(result.reason);
       }
       return {
         status: 200,
         body: {
           poll_answer: presentPollAnswer(result),
-          message: viewSupergroupChatMessageForAccount(botMessageViews, result.message, accountId),
+          message: botMessageViews.viewSupergroupMessage(result.message, accountId),
         },
       };
     },
@@ -117,9 +105,9 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
   registrar.registerAction(
     retractAccountPollAnswerContract,
     ({ params: { accountId, botId, messageId } }, session) => {
-      const result = session.polls.setAccountPollAnswer({
+      const result = session.polls.setPrivateAccountPollAnswer({
         accountId,
-        chat: { type: 'private', botId },
+        botId,
         messageId,
         optionPositions: [],
       });
@@ -130,24 +118,21 @@ export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): vo
   registrar.registerAction(
     retractSupergroupAccountPollAnswerContract,
     ({ params: { accountId, chatId, messageId } }, session) => {
-      const result = session.polls.setAccountPollAnswer({
+      const result = session.polls.setSupergroupAccountPollAnswer({
         accountId,
-        chat: { type: 'supergroup', chatId },
+        chatId,
         messageId,
         optionPositions: [],
       });
-      if (result.answered) {
-        return { status: 204 };
-      }
-      return refusePollAnswer(result.reason);
+      return result.answered ? { status: 204 } : refuseSupergroupPollAnswer(result.reason);
     },
   );
 }
 
 /** A poll an account found, with its own answer. */
-type AccountPollAnswer = Omit<
-  Extract<ReturnType<Polls['getAccountPollAnswer']>, { readonly found: true }>,
-  'found'
+type AccountPollAnswer = Pick<
+  Extract<ReturnType<Polls['getPrivateAccountPollAnswer']>, { readonly found: true }>,
+  'poll' | 'chosenOptionPositions'
 >;
 
 /**
@@ -164,82 +149,52 @@ function presentPollAnswer({ poll, chosenOptionPositions }: AccountPollAnswer) {
   };
 }
 
-/** Why an account's poll answer was refused. */
-type PollAnswerFailureReason = Extract<
-  ReturnType<Polls['setAccountPollAnswer']>,
+type PrivatePollAnswerFailureReason = Extract<
+  ReturnType<Polls['setPrivateAccountPollAnswer']>,
   { readonly answered: false }
 >['reason'];
 
-/** A refused poll answer's status, with the body naming its reason. */
-type PollAnswerRefusal =
-  | {
-    readonly status: 400;
-    readonly body: { readonly reason: 'multiple_answers_not_allowed' | 'poll_option_not_found' };
-  }
-  | { readonly status: 403; readonly body: { readonly reason: 'not_a_member' } }
-  | {
-    readonly status: 404;
-    readonly body: {
-      readonly reason:
-        | 'account_not_found'
-        | 'bot_not_found'
-        | 'chat_not_found'
-        | 'message_not_found'
-        | 'message_has_no_poll';
-    };
-  }
-  | {
-    readonly status: 409;
-    readonly body: {
-      readonly reason:
-        | 'poll_closed'
-        | 'answer_retraction_not_allowed'
-        | 'answer_change_not_allowed';
-    };
-  };
+type SupergroupPollAnswerFailureReason = Extract<
+  ReturnType<Polls['setSupergroupAccountPollAnswer']>,
+  { readonly answered: false }
+>['reason'];
 
 /**
- * A chat or message the account cannot find, or one without a poll, is not found; a chat the
- * account is no member of forbids voting; an answer the poll cannot accept is rejected; and an
- * answer the poll's state or settings forbid, such as a change of an answer that cannot be
- * changed, conflicts with it.
+ * Refuses a poll answer in a private chat: missing account/bot/message or non-poll message is 404,
+ * invalid option choice is 400, and poll state conflicts are 409.
  */
-function refusePollAnswer(reason: PollAnswerFailureReason): PollAnswerRefusal {
+function refusePrivatePollAnswer(reason: PrivatePollAnswerFailureReason) {
   switch (reason) {
     case 'account_not_found':
     case 'bot_not_found':
-    case 'chat_not_found':
     case 'message_not_found':
     case 'message_has_no_poll':
-      return { status: 404, body: { reason } };
-    case 'not_a_member':
-      return { status: 403, body: { reason } };
+      return { status: 404, body: { reason } } as const;
     case 'multiple_answers_not_allowed':
     case 'poll_option_not_found':
-      return { status: 400, body: { reason } };
+      return { status: 400, body: { reason } } as const;
     case 'poll_closed':
     case 'answer_retraction_not_allowed':
     case 'answer_change_not_allowed':
-      return { status: 409, body: { reason } };
+      return { status: 409, body: { reason } } as const;
     default: {
       const unhandledReason: never = reason;
-      throw new Error(`Unhandled poll answer failure: ${unhandledReason}`);
+      throw new Error(`Unhandled private poll answer failure: ${unhandledReason}`);
     }
   }
 }
 
 /**
- * Refuses a poll answer in a private chat as `refusePollAnswer` does.
- *
- * @throws {Error} for an account that is not a member, which only a supergroup can refuse.
+ * Refuses a poll answer in a supergroup: non-members are forbidden (403), missing chats are 404,
+ * and common reasons map as for private chats.
  */
-function refusePrivatePollAnswer(
-  reason: PollAnswerFailureReason,
-): Exclude<PollAnswerRefusal, { readonly status: 403 }> {
-  const refusal = refusePollAnswer(reason);
-  // Only a supergroup has members; a private chat never refuses an answer as `not_a_member`.
-  if (refusal.status === 403) {
-    throw new Error(`A private chat refused a poll answer as ${refusal.body.reason}`);
+function refuseSupergroupPollAnswer(reason: SupergroupPollAnswerFailureReason) {
+  switch (reason) {
+    case 'not_a_member':
+      return { status: 403, body: { reason } } as const;
+    case 'chat_not_found':
+      return { status: 404, body: { reason } } as const;
+    default:
+      return refusePrivatePollAnswer(reason);
   }
-  return refusal;
 }

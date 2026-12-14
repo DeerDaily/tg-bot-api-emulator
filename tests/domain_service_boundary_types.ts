@@ -5,6 +5,9 @@
  * failure leakage and pin narrow success message types so accidental widening fails `deno task
  * check` without registering empty runtime tests.
  */
+import type { AccountChatMessageReader } from '../src/services/domain/account_chat_message.ts';
+import type { ChatActionService } from '../src/services/domain/chat_action.ts';
+import type { MediaFileService } from '../src/services/domain/media_file.ts';
 import type {
   BotDeletionResult,
   BotPrivateChatDeletionTypes,
@@ -40,11 +43,14 @@ import type {
   BotToBotPrivateChatSendingTypes,
   MessageSendingService,
 } from '../src/services/domain/message_sending.ts';
+import type { PollService } from '../src/services/domain/poll.ts';
 import type { ReplyInterfaceService } from '../src/services/domain/reply_interface.ts';
 import type {
   SharedChatFailureReason,
   SharedUsersFailureReason,
 } from '../src/services/domain/requested_peer_sharing.ts';
+import type { SharedChatAdministrationService } from '../src/services/domain/shared_chat_administration.ts';
+import type { PrivateConversation, Supergroup } from '../src/types/virtual_chat.ts';
 import type {
   BotToBotPrivateMessage,
   PrivateMessage,
@@ -276,13 +282,40 @@ type _MessagePinningBoundaries = [
   >,
   ExpectTrue<
     Excludes<
-      MethodReason<MessagePinningService, 'unpinMessageByAccount'>,
-      'bot_not_found' | 'bot_not_a_member' | 'bot_kicked' | 'conversation_not_started'
+      MethodReason<
+        MessagePinningService,
+        'pinPrivateMessageByAccount' | 'unpinPrivateMessageByAccount'
+      >,
+      | 'bot_not_found'
+      | 'bot_not_a_member'
+      | 'bot_kicked'
+      | 'conversation_not_started'
+      | 'not_a_member'
+      | 'not_enough_rights'
     >
   >,
   ExpectTrue<
     Excludes<
-      MethodReason<MessagePinningService, 'getPinnedMessages'>,
+      MethodReason<
+        MessagePinningService,
+        'pinSupergroupMessageByAccount' | 'unpinSupergroupMessageByAccount'
+      >,
+      | 'bot_not_found'
+      | 'bot_not_a_member'
+      | 'bot_kicked'
+      | 'conversation_not_started'
+      | 'bot_blocked'
+    >
+  >,
+  ExpectTrue<
+    Excludes<
+      MethodReason<MessagePinningService, 'getPrivatePinnedMessages'>,
+      'bot_blocked' | 'not_enough_rights' | 'not_a_member'
+    >
+  >,
+  ExpectTrue<
+    Excludes<
+      MethodReason<MessagePinningService, 'getSupergroupPinnedMessages'>,
       'bot_blocked' | 'not_enough_rights'
     >
   >,
@@ -312,3 +345,294 @@ type _ReplyInterfaceBoundaries = [
     >
   >,
 ];
+
+/**
+ * Concrete call-expression type checks for narrowed account/bot domain boundaries.
+ * Never invoked at runtime; checked by `deno task check`.
+ */
+function _checkNarrowedAccountDomainCalls(
+  accountChatMessages: AccountChatMessageReader,
+  chatActions: ChatActionService,
+  messagePinning: MessagePinningService,
+  polls: PollService,
+  mediaFiles: MediaFileService,
+  sharedChatAdministration: SharedChatAdministrationService,
+): void {
+  // AccountChatMessageReader pairs message kind and chat kind in every lookup.
+  const privateLookup = accountChatMessages.findPrivateMessage({
+    accountId: 1,
+    botId: 2,
+    messageId: 3,
+  });
+  const supergroupLookup = accountChatMessages.findSupergroupMessage({
+    accountId: 1,
+    chatId: -100,
+    messageId: 3,
+  });
+  type _AccountMessageLookupChecks = [
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof privateLookup, { readonly found: true }>['message'],
+        PrivateMessage
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof privateLookup, { readonly found: true }>['chat'],
+        PrivateConversation
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof privateLookup>,
+        'account_not_found' | 'bot_not_found' | 'message_not_found'
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof privateLookup>, 'chat_not_found' | 'not_a_member'>>,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof supergroupLookup, { readonly found: true }>['message'],
+        SupergroupMessage
+      >
+    >,
+    ExpectTrue<
+      IsExactly<Extract<typeof supergroupLookup, { readonly found: true }>['chat'], Supergroup>
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof supergroupLookup>,
+        'account_not_found' | 'chat_not_found' | 'not_a_member' | 'message_not_found'
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof supergroupLookup>, 'bot_not_found'>>,
+  ];
+
+  // ChatActionService keeps supergroup membership reasons out of private results.
+  const privateActions = chatActions.getPrivateChatActions({ accountId: 1, botId: 2 });
+  const privateExpiry = chatActions.expirePrivateChatAction({ accountId: 1, botId: 2 });
+  const supergroupActions = chatActions.getSupergroupChatActions({ accountId: 1, chatId: -100 });
+  type _ChatActionChecks = [
+    ExpectTrue<IsExactly<ReasonOf<typeof privateActions>, 'account_not_found' | 'bot_not_found'>>,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof privateExpiry>,
+        'account_not_found' | 'bot_not_found' | 'chat_action_not_found'
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof privateActions>, 'chat_not_found' | 'not_a_member'>>,
+    ExpectTrue<Excludes<ReasonOf<typeof privateExpiry>, 'chat_not_found' | 'not_a_member'>>,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof supergroupActions>,
+        'account_not_found' | 'chat_not_found' | 'not_a_member'
+      >
+    >,
+  ];
+
+  // MessagePinningService keeps private pins typed as PrivateMessage and excludes 403 reasons.
+  const privatePins = messagePinning.getPrivatePinnedMessages({
+    accountId: 1,
+    chat: { type: 'private', peerId: 2 },
+  });
+  const supergroupPins = messagePinning.getSupergroupPinnedMessages({
+    accountId: 1,
+    chat: { type: 'supergroup', chatId: -100 },
+  });
+  const privatePin = messagePinning.pinPrivateMessageByAccount({
+    fromAccountId: 1,
+    chat: { type: 'private', peerId: 2 },
+    messageId: 3,
+    isSilent: false,
+  });
+  const supergroupPin = messagePinning.pinSupergroupMessageByAccount({
+    fromAccountId: 1,
+    chat: { type: 'supergroup', chatId: -100 },
+    messageId: 3,
+    isSilent: false,
+  });
+  type _PinningCallChecks = [
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof privatePins, { readonly found: true }>['messages'],
+        readonly PrivateMessage[]
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof supergroupPins, { readonly found: true }>['messages'],
+        readonly SupergroupMessage[]
+      >
+    >,
+    ExpectTrue<IsExactly<ReasonOf<typeof privatePins>, 'pinner_not_found' | 'chat_not_found'>>,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof supergroupPins>,
+        'pinner_not_found' | 'chat_not_found' | 'not_a_member'
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof privatePin>, 'not_a_member' | 'not_enough_rights'>>,
+    ExpectTrue<Excludes<ReasonOf<typeof supergroupPin>, 'bot_blocked'>>,
+  ];
+
+  // PollService pairs message type and failure reasons per chat kind.
+  const privatePollAnswer = polls.getPrivateAccountPollAnswer({
+    accountId: 1,
+    botId: 2,
+    messageId: 3,
+  });
+  const supergroupPollAnswer = polls.getSupergroupAccountPollAnswer({
+    accountId: 1,
+    chatId: -100,
+    messageId: 3,
+  });
+  const privatePollVote = polls.setPrivateAccountPollAnswer({
+    accountId: 1,
+    botId: 2,
+    messageId: 3,
+    optionPositions: [0],
+  });
+  const privatePollStop = polls.stopPrivateAccountPoll({
+    accountId: 1,
+    botId: 2,
+    messageId: 3,
+  });
+  const supergroupPollStop = polls.stopSupergroupAccountPoll({
+    accountId: 1,
+    chatId: -100,
+    messageId: 3,
+  });
+  type _PollCallChecks = [
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof privatePollAnswer, { readonly found: true }>['message'],
+        PrivateMessage
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof supergroupPollAnswer, { readonly found: true }>['message'],
+        SupergroupMessage
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof privatePollVote>, 'chat_not_found' | 'not_a_member'>>,
+    ExpectTrue<Excludes<ReasonOf<typeof privatePollStop>, 'chat_not_found' | 'not_a_member'>>,
+    ExpectTrue<
+      IsExactly<
+        Extract<ReasonOf<typeof privatePollStop>, 'poll_not_stoppable'>,
+        'poll_not_stoppable'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof supergroupPollStop, { readonly stopped: true }>['message'],
+        SupergroupMessage
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof supergroupPollStop>, 'bot_not_found'>>,
+  ];
+
+  // MediaFileService account upload helpers exclude bot_upload_too_big.
+  const bytes = new Uint8Array([1]);
+  const accountDoc = mediaFiles.prepareAccountDocumentUpload({ content: bytes, fileName: 'a.txt' });
+  const accountVideo = mediaFiles.prepareAccountVideoUpload({
+    content: bytes,
+    attributes: { durationSeconds: 1, width: 1, height: 1 },
+  });
+  const accountVoice = mediaFiles.prepareAccountVoiceUpload({ content: bytes, durationSeconds: 1 });
+  const accountAudio = mediaFiles.prepareAccountAudioUpload({
+    content: bytes,
+    attributes: { durationSeconds: 1 },
+  });
+  type _AccountUploadChecks = [
+    ExpectTrue<IsExactly<ReasonOf<typeof accountDoc>, 'file_empty'>>,
+    ExpectTrue<IsExactly<ReasonOf<typeof accountVideo>, 'file_empty'>>,
+    ExpectTrue<IsExactly<ReasonOf<typeof accountVoice>, 'file_empty'>>,
+    ExpectTrue<IsExactly<ReasonOf<typeof accountAudio>, 'file_empty'>>,
+    ExpectTrue<
+      Excludes<
+        | ReasonOf<typeof accountDoc>
+        | ReasonOf<typeof accountVideo>
+        | ReasonOf<typeof accountVoice>
+        | ReasonOf<typeof accountAudio>,
+        'bot_upload_too_big'
+      >
+    >,
+  ];
+
+  // SharedChatAdministrationService splits owner from administrators and separates account vs bot actors.
+  const accountAdmins = sharedChatAdministration.getAdministratorsForAccount({
+    observerAccountId: 1,
+    chatId: -100,
+  });
+  const botAdmins = sharedChatAdministration.getChatAdministrators({
+    observerBotId: 2,
+    chatId: -100,
+  });
+  const accountTitle = sharedChatAdministration.changeSupergroupTitleAsAccount({
+    actorAccountId: 1,
+    chatId: -100,
+    title: 'Team',
+  });
+  const botTitle = sharedChatAdministration.changeSupergroupTitleAsBot({
+    actorBotId: 2,
+    chatId: -100,
+    title: 'Team',
+  });
+  const accountPerms = sharedChatAdministration.changeDefaultPermissionsAsAccount({
+    actorAccountId: 1,
+    chatId: -100,
+    permissions: new Set(),
+  });
+  const botPerms = sharedChatAdministration.changeDefaultPermissionsAsBot({
+    actorBotId: 2,
+    chatId: -100,
+    permissions: new Set(),
+  });
+  type _SharedChatAdminChecks = [
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof accountAdmins, { readonly found: true }>['owner']['status']['status'],
+        'owner'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<
+          typeof accountAdmins,
+          { readonly found: true }
+        >['administrators'][number]['status']['status'],
+        'administrator'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof botAdmins, { readonly found: true }>['owner']['status']['status'],
+        'owner'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<
+          typeof botAdmins,
+          { readonly found: true }
+        >['administrators'][number]['status']['status'],
+        'administrator'
+      >
+    >,
+    ExpectTrue<Excludes<ReasonOf<typeof accountTitle>, 'bot_not_a_member' | 'bot_kicked'>>,
+    ExpectTrue<Excludes<ReasonOf<typeof accountPerms>, 'bot_not_a_member' | 'bot_kicked'>>,
+    ExpectTrue<Excludes<ReasonOf<typeof botTitle>, 'not_a_member'>>,
+    ExpectTrue<Excludes<ReasonOf<typeof botPerms>, 'not_a_member'>>,
+    ExpectTrue<IsExactly<Extract<ReasonOf<typeof botTitle>, 'actor_not_found'>, 'actor_not_found'>>,
+    ExpectTrue<IsExactly<Extract<ReasonOf<typeof botPerms>, 'bot_kicked'>, 'bot_kicked'>>,
+  ];
+  void [
+    null as unknown as _AccountMessageLookupChecks,
+    null as unknown as _ChatActionChecks,
+    null as unknown as _PinningCallChecks,
+    null as unknown as _PollCallChecks,
+    null as unknown as _AccountUploadChecks,
+    null as unknown as _SharedChatAdminChecks,
+  ];
+}
+void _checkNarrowedAccountDomainCalls;

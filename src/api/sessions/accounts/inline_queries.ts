@@ -1,4 +1,3 @@
-import { viewPrivateChatMessageForBot } from './chat_message_view.ts';
 import { basePath } from 'hono/route';
 
 import {
@@ -94,7 +93,7 @@ export function registerInlineQueryRoutes(registrar: SessionControlRegistrar): v
         }
         : {
           status: 201,
-          body: { message: viewPrivateChatMessageForBot(botMessageViews, message) },
+          body: { message: botMessageViews.viewPrivateMessageForBot(message) },
         };
     },
   });

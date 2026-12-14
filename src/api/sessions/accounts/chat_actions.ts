@@ -6,7 +6,7 @@ import {
 } from '../../contracts/chat_actions.ts';
 import type { VisibleChatAction } from '../../../types/virtual_chat.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
-import { refusePrivateChatRequest, refuseSupergroupRequest } from './chat_access_refusals.ts';
+import { refuseSupergroupRequest } from './chat_access_refusals.ts';
 
 /**
  * Routes through which an account reads the chat actions, such as typing, that bots show in its
@@ -27,7 +27,7 @@ export function registerChatActionRoutes(registrar: SessionControlRegistrar): vo
           body: { chat_actions: result.chatActions.map(presentChatActionForAccount) },
         };
       }
-      return refusePrivateChatRequest(result.reason, 'its chat actions');
+      return { status: 404, body: { reason: result.reason } };
     },
   );
 
@@ -41,7 +41,7 @@ export function registerChatActionRoutes(registrar: SessionControlRegistrar): vo
       if (result.expired) {
         return { status: 204 };
       }
-      return refusePrivateChatRequest(result.reason, 'a chat action expiry');
+      return { status: 404, body: { reason: result.reason } };
     },
   );
 

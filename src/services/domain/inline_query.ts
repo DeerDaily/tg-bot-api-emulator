@@ -38,7 +38,11 @@ import type {
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { AccountChatAddress, SharedChat } from '../../types/virtual_chat.ts';
-import type { ChatMessage, FormattedText } from '../../types/virtual_message.ts';
+import type {
+  FormattedText,
+  PrivateMessage,
+  SupergroupMessage,
+} from '../../types/virtual_message.ts';
 import type { FormattedTextFixingContext } from '../../text_entities/formatted_text.ts';
 import type {
   AudioUploadPreparation,
@@ -296,7 +300,7 @@ type InlineResultWebMediaFailureReason = 'web_media_unavailable' | 'web_media_in
 type InlineResultPermissionFailureReason = 'inline_bots_not_permitted' | 'send_permission_missing';
 
 type CommitInlineQueryResultChoiceResult =
-  | { readonly chosen: true; readonly message: ChatMessage }
+  | { readonly chosen: true; readonly message: PrivateMessage | SupergroupMessage }
   | { readonly chosen: false; readonly reason: ChooseInlineQueryResultFailureReason };
 
 type PreparedInlineQueryResultChoice =
@@ -320,7 +324,7 @@ type PreparedInlineQueryResultChoice =
  * session ended while its media was downloaded, which sent and reported nothing.
  */
 type ChooseInlineQueryResultResult =
-  | { readonly chosen: true; readonly message: ChatMessage }
+  | { readonly chosen: true; readonly message: PrivateMessage | SupergroupMessage }
   | {
     readonly chosen: false;
     readonly reason: ChooseInlineQueryResultFailureReason | 'session_ended';
@@ -843,7 +847,7 @@ export class InlineQueryService {
     result: InlineQueryResult,
     content: InlineResultSendingContent,
   ):
-    | { readonly sent: true; readonly message: ChatMessage }
+    | { readonly sent: true; readonly message: PrivateMessage | SupergroupMessage }
     | {
       readonly sent: false;
       readonly reason: 'not_a_member' | 'bot_blocked' | InlineResultPermissionFailureReason;

@@ -4,10 +4,8 @@ import {
 } from '../../contracts/poll_answers.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
-import {
-  viewPrivateChatMessageForBot,
-  viewSupergroupChatMessageForAccount,
-} from './chat_message_view.ts';
+
+type Polls = EmulationSession['polls'];
 
 /**
  * Routes through which an account stops the poll it sent in a message of its private chat with a
@@ -18,17 +16,13 @@ export function registerPollClosureRoutes(registrar: SessionControlRegistrar): v
   registrar.registerAction(
     stopAccountPollContract,
     ({ params: { accountId, botId, messageId } }, { polls, botMessageViews }) => {
-      const result = polls.stopAccountPoll({
-        accountId,
-        chat: { type: 'private', botId },
-        messageId,
-      });
+      const result = polls.stopPrivateAccountPoll({ accountId, botId, messageId });
       if (!result.stopped) {
-        return refusePollClosure(result.reason);
+        return refusePrivatePollClosure(result.reason);
       }
       return {
         status: 200,
-        body: { message: viewPrivateChatMessageForBot(botMessageViews, result.message) },
+        body: { message: botMessageViews.viewPrivateMessageForBot(result.message) },
       };
     },
   );
@@ -36,50 +30,61 @@ export function registerPollClosureRoutes(registrar: SessionControlRegistrar): v
   registrar.registerAction(
     stopSupergroupAccountPollContract,
     ({ params: { accountId, chatId, messageId } }, { polls, botMessageViews }) => {
-      const result = polls.stopAccountPoll({
-        accountId,
-        chat: { type: 'supergroup', chatId },
-        messageId,
-      });
+      const result = polls.stopSupergroupAccountPoll({ accountId, chatId, messageId });
       if (!result.stopped) {
-        return refusePollClosure(result.reason);
+        return refuseSupergroupPollClosure(result.reason);
       }
       return {
         status: 200,
         body: {
-          message: viewSupergroupChatMessageForAccount(botMessageViews, result.message, accountId),
+          message: botMessageViews.viewSupergroupMessage(result.message, accountId),
         },
       };
     },
   );
 }
 
+type PrivatePollClosureFailureReason = Extract<
+  ReturnType<Polls['stopPrivateAccountPoll']>,
+  { readonly stopped: false }
+>['reason'];
+
+type SupergroupPollClosureFailureReason = Extract<
+  ReturnType<Polls['stopSupergroupAccountPoll']>,
+  { readonly stopped: false }
+>['reason'];
+
 /**
- * A chat or message the account cannot find, or one without a poll, is not found; a chat the
- * account is no member of, or a poll it did not send through that message, forbids stopping it;
- * and a closed poll conflicts with stopping it again.
+ * A private chat or message the account cannot find, or one without a poll, is not found; a poll
+ * the account did not send through that message forbids stopping it; and a closed poll conflicts
+ * with stopping it again.
  */
-function refusePollClosure(
-  reason: Extract<
-    ReturnType<EmulationSession['polls']['stopAccountPoll']>,
-    { readonly stopped: false }
-  >['reason'],
-) {
+function refusePrivatePollClosure(reason: PrivatePollClosureFailureReason) {
   switch (reason) {
     case 'account_not_found':
     case 'bot_not_found':
-    case 'chat_not_found':
     case 'message_not_found':
     case 'message_has_no_poll':
       return { status: 404, body: { reason } } as const;
-    case 'not_a_member':
     case 'poll_not_stoppable':
       return { status: 403, body: { reason } } as const;
     case 'poll_already_closed':
       return { status: 409, body: { reason } } as const;
     default: {
       const unhandledReason: never = reason;
-      throw new Error(`Unhandled poll closure failure: ${unhandledReason}`);
+      throw new Error(`Unhandled private poll closure failure: ${unhandledReason}`);
     }
+  }
+}
+
+/** Refuses a supergroup poll closure, adding non-member (403) and missing supergroup (404). */
+function refuseSupergroupPollClosure(reason: SupergroupPollClosureFailureReason) {
+  switch (reason) {
+    case 'not_a_member':
+      return { status: 403, body: { reason } } as const;
+    case 'chat_not_found':
+      return { status: 404, body: { reason } } as const;
+    default:
+      return refusePrivatePollClosure(reason);
   }
 }
