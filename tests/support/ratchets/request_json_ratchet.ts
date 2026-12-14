@@ -2,15 +2,18 @@
  * AST scanner and ratchet helpers for unchecked `requestJson<Body>(...)` calls imported from
  * `tests/support/emulation_api.ts`.
  *
- * Uses `Deno.lint.runPlugin` (available under `deno test`) to parse TypeScript syntax accurately.
- * Tracks direct, renamed, and namespace static imports resolved to `tests/support/emulation_api.ts`
- * while respecting lexical shadowing and ignoring declarations, type references, comments, strings,
- * and unrelated `requestJson` helpers (such as the schema-checked `clients/typescript/utils.ts`).
+ * Uses `Deno.lint.runPlugin` (available under `deno test`) to parse TypeScript syntax with Deno's
+ * typed AST. Tracks direct, renamed, and namespace static imports resolved to
+ * `tests/support/emulation_api.ts`, including parenthesized instantiation expressions
+ * `(requestJson<T>)(...)`, non-null assertions `requestJson!<T>(...)`, optional chaining, and
+ * static template-literal property access (`ns[\`requestJson\`]<T>(...)`), while respecting lexical
+ * and function-scoped `var` shadowing and ignoring declarations, type references, comments,
+ * strings, and unrelated `requestJson` helpers (such as `clients/typescript/utils.ts`).
  *
  * Scope boundary: indirect re-exports through barrel modules and local value aliasing such as
  * `const f = requestJson` are outside static binding tracking.
  */
-import { listTypeScriptFiles } from './count_baseline.ts';
+import { encodeRelativePathToUrl, listTypeScriptFiles } from './count_baseline.ts';
 
 /** Roots scanned for unchecked `requestJson<Body>(...)` calls. */
 const REQUEST_JSON_SCAN_ROOTS = ['tests', 'clients'] as const;
@@ -29,10 +32,11 @@ export const REQUEST_JSON_UPDATE_TASK = 'deno task ratchet:request-json:update-b
 export const REQUEST_JSON_GRANULARITY_NOTE =
   'Note: per-file counts allow replacing one unchecked `requestJson<T>` call with another within the same file.';
 
-interface AstNode {
-  readonly type: string;
-  readonly parent?: AstNode;
-  readonly [key: string]: unknown;
+type LintNode = Deno.lint.Node | Deno.lint.TSParameterProperty;
+
+interface TrackedBindings {
+  readonly direct: Set<string>;
+  readonly namespace: Set<string>;
 }
 
 /**
@@ -44,17 +48,14 @@ export function countUncheckedRequestJsonCallsInSource(
   source: string,
   repoRootUrl: URL,
 ): number {
-  const normalizedRootUrl = normalizeDirUrl(repoRootUrl);
-  const fileUrl = new URL(filePath, normalizedRootUrl);
-  const targetHref = new URL(EMULATION_API_HELPER_PATH, normalizedRootUrl).href;
+  const fileUrl = encodeRelativePathToUrl(repoRootUrl, filePath);
+  const targetHref = encodeRelativePathToUrl(repoRootUrl, EMULATION_API_HELPER_PATH).href;
+  const bindings: TrackedBindings = { direct: new Set(), namespace: new Set() };
+  if (fileUrl.href === targetHref) {
+    bindings.direct.add('requestJson');
+  }
 
   let count = 0;
-  const directBindings = new Set<string>();
-  const namespaceBindings = new Set<string>();
-
-  if (fileUrl.href === targetHref) {
-    directBindings.add('requestJson');
-  }
 
   Deno.lint.runPlugin(
     {
@@ -63,25 +64,16 @@ export function countUncheckedRequestJsonCallsInSource(
         'count-unchecked-request-json': {
           create(_context) {
             return {
-              Program(rawProgram) {
-                const program = rawProgram as unknown as AstNode;
-                const body = program.body;
-                if (!Array.isArray(body)) return;
-                for (const statement of body) {
-                  collectEmulationApiBindings(
-                    statement as AstNode,
-                    fileUrl,
-                    targetHref,
-                    directBindings,
-                    namespaceBindings,
-                  );
+              Program(program) {
+                for (const statement of program.body) {
+                  if (statement.type === 'ImportDeclaration') {
+                    collectEmulationApiBindings(statement, fileUrl, targetHref, bindings);
+                  }
                 }
               },
-              CallExpression(rawCall) {
-                if (directBindings.size === 0 && namespaceBindings.size === 0) return;
-                const callNode = rawCall as unknown as AstNode;
-                if (!hasTypeArguments(callNode)) return;
-                if (matchesTrackedRequestJsonCallee(callNode, directBindings, namespaceBindings)) {
+              CallExpression(call) {
+                if (bindings.direct.size === 0 && bindings.namespace.size === 0) return;
+                if (isUncheckedTrackedRequestJsonCall(call, bindings)) {
                   count++;
                 }
               },
@@ -107,13 +99,12 @@ export function scanRepositoryUncheckedRequestJsonCalls(
   readonly scannedFiles: ReadonlySet<string>;
   readonly countsByFile: ReadonlyMap<string, number>;
 } {
-  const normalizedRootUrl = normalizeDirUrl(repoRootUrl);
-  const files = listTypeScriptFiles(normalizedRootUrl, REQUEST_JSON_SCAN_ROOTS);
+  const files = listTypeScriptFiles(repoRootUrl, REQUEST_JSON_SCAN_ROOTS);
   const countsByFile = new Map<string, number>();
 
   for (const filePath of files) {
-    const source = Deno.readTextFileSync(new URL(filePath, normalizedRootUrl));
-    const count = countUncheckedRequestJsonCallsInSource(filePath, source, normalizedRootUrl);
+    const source = Deno.readTextFileSync(encodeRelativePathToUrl(repoRootUrl, filePath));
+    const count = countUncheckedRequestJsonCallsInSource(filePath, source, repoRootUrl);
     if (count > 0) {
       countsByFile.set(filePath, count);
     }
@@ -122,207 +113,267 @@ export function scanRepositoryUncheckedRequestJsonCalls(
   return { scannedFiles: new Set(files), countsByFile };
 }
 
-function normalizeDirUrl(url: URL): URL {
-  return url.href.endsWith('/') ? url : new URL(`${url.href}/`);
-}
-
 function collectEmulationApiBindings(
-  node: AstNode,
+  declaration: Deno.lint.ImportDeclaration,
   fileUrl: URL,
   targetHref: string,
-  directBindings: Set<string>,
-  namespaceBindings: Set<string>,
+  bindings: TrackedBindings,
 ): void {
-  if (node.type !== 'ImportDeclaration') return;
-  if (node.importKind === 'type') return;
-  const sourceNode = asNode(node.source);
-  if (sourceNode === undefined || typeof sourceNode.value !== 'string') return;
-  const specifier = sourceNode.value;
+  if (declaration.importKind === 'type') return;
+  const specifier = declaration.source.value;
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) return;
   if (new URL(specifier, fileUrl).href !== targetHref) return;
 
-  const specifiers = node.specifiers;
-  if (!Array.isArray(specifiers)) return;
-  for (const rawSpecifier of specifiers) {
-    const spec = asNode(rawSpecifier);
-    if (spec === undefined) continue;
-    if (spec.type === 'ImportSpecifier') {
-      if (spec.importKind === 'type') continue;
-      const imported = asNode(spec.imported);
-      const local = asNode(spec.local);
-      if (imported === undefined || local === undefined || typeof local.name !== 'string') continue;
-      const importedName = imported.type === 'Identifier'
-        ? imported.name
-        : imported.type === 'Literal'
-        ? imported.value
-        : undefined;
-      if (importedName === 'requestJson') {
-        directBindings.add(local.name);
-      }
-    } else if (spec.type === 'ImportNamespaceSpecifier') {
-      const local = asNode(spec.local);
-      if (local !== undefined && typeof local.name === 'string') {
-        namespaceBindings.add(local.name);
-      }
+  for (const entry of declaration.specifiers) {
+    if (entry.type === 'ImportNamespaceSpecifier') {
+      bindings.namespace.add(entry.local.name);
+      continue;
+    }
+    if (entry.type !== 'ImportSpecifier' || entry.importKind === 'type') continue;
+    const importedName = entry.imported.type === 'Identifier'
+      ? entry.imported.name
+      : entry.imported.value;
+    if (importedName === 'requestJson') {
+      bindings.direct.add(entry.local.name);
     }
   }
 }
 
-function hasTypeArguments(callNode: AstNode): boolean {
-  const typeArguments = asNode(callNode.typeArguments);
-  if (typeArguments === undefined) return false;
-  return Array.isArray(typeArguments.params) && typeArguments.params.length > 0;
+/**
+ * Unwraps transparent callee wrappers (`ChainExpression`, `TSNonNullExpression`, and
+ * `TSInstantiationExpression`) while recording whether explicit type arguments were supplied on
+ * either the call or an instantiated callee expression.
+ */
+function unwrapCallTarget(call: Deno.lint.CallExpression): {
+  readonly target: Deno.lint.Expression;
+  readonly hasTypeArguments: boolean;
+} {
+  let hasTypeArguments = (call.typeArguments?.params.length ?? 0) > 0;
+  let current: Deno.lint.Expression = call.callee;
+
+  while (true) {
+    if (current.type === 'ChainExpression') {
+      current = current.expression;
+    } else if (current.type === 'TSNonNullExpression') {
+      current = current.expression;
+    } else if (current.type === 'TSInstantiationExpression') {
+      if (current.typeArguments.params.length > 0) {
+        hasTypeArguments = true;
+      }
+      current = current.expression;
+    } else {
+      return { target: current, hasTypeArguments };
+    }
+  }
 }
 
-function matchesTrackedRequestJsonCallee(
-  callNode: AstNode,
-  directBindings: ReadonlySet<string>,
-  namespaceBindings: ReadonlySet<string>,
+function isUncheckedTrackedRequestJsonCall(
+  call: Deno.lint.CallExpression,
+  bindings: TrackedBindings,
 ): boolean {
-  const callee = unwrapChain(asNode(callNode.callee));
-  if (callee === undefined) return false;
+  const { target, hasTypeArguments } = unwrapCallTarget(call);
+  if (!hasTypeArguments) return false;
 
-  if (callee.type === 'Identifier' && typeof callee.name === 'string') {
-    return directBindings.has(callee.name) && !isIdentifierShadowed(callNode, callee.name);
+  if (target.type === 'Identifier') {
+    return bindings.direct.has(target.name) && !isIdentifierShadowed(call, target.name);
   }
-
-  if (callee.type === 'MemberExpression') {
-    const object = unwrapChain(asNode(callee.object));
-    if (object === undefined || object.type !== 'Identifier' || typeof object.name !== 'string') {
-      return false;
-    }
-    if (!namespaceBindings.has(object.name) || isIdentifierShadowed(callNode, object.name)) {
-      return false;
-    }
-    const property = asNode(callee.property);
-    if (property === undefined) return false;
-    if (callee.computed === true) {
-      return property.type === 'Literal' && property.value === 'requestJson';
-    }
-    return property.type === 'Identifier' && property.name === 'requestJson';
+  if (target.type === 'MemberExpression') {
+    return isTrackedNamespaceRequestJsonMember(call, target, bindings.namespace);
   }
-
   return false;
 }
 
-function unwrapChain(node: AstNode | undefined): AstNode | undefined {
-  let current = node;
-  while (current !== undefined && current.type === 'ChainExpression') {
-    current = asNode(current.expression);
+function isTrackedNamespaceRequestJsonMember(
+  call: Deno.lint.CallExpression,
+  member: Deno.lint.MemberExpression,
+  namespaceBindings: ReadonlySet<string>,
+): boolean {
+  const object = unwrapExpressionWrappers(member.object);
+  if (object.type !== 'Identifier') return false;
+  if (!namespaceBindings.has(object.name) || isIdentifierShadowed(call, object.name)) {
+    return false;
+  }
+  return isRequestJsonPropertyKey(member);
+}
+
+function unwrapExpressionWrappers(expression: Deno.lint.Expression): Deno.lint.Expression {
+  let current = expression;
+  while (current.type === 'ChainExpression' || current.type === 'TSNonNullExpression') {
+    current = current.expression;
   }
   return current;
 }
 
+function isRequestJsonPropertyKey(member: Deno.lint.MemberExpression): boolean {
+  if (!member.computed) {
+    return member.property.type === 'Identifier' && member.property.name === 'requestJson';
+  }
+  if (member.property.type === 'Literal') {
+    return member.property.value === 'requestJson';
+  }
+  if (
+    member.property.type === 'TemplateLiteral' &&
+    member.property.expressions.length === 0 &&
+    member.property.quasis.length === 1
+  ) {
+    return member.property.quasis[0]?.cooked === 'requestJson';
+  }
+  return false;
+}
+
 /**
- * Returns true if any enclosing non-program scope declares a local binding for `name` (function
- * parameters, function expression name, catch parameter, loop variables, or block-level variable,
- * function, or class declarations).
+ * Returns true when an enclosing non-program scope shadows `name` via parameters, local block
+ * declarations, prior declarators in the same `VariableDeclaration`, shared `switch` case
+ * declarations, or function-scoped `var` declarations.
  */
-function isIdentifierShadowed(startNode: AstNode, name: string): boolean {
-  let child: AstNode = startNode;
-  let current: AstNode | undefined = startNode.parent;
+function isIdentifierShadowed(call: Deno.lint.CallExpression, name: string): boolean {
+  let child: LintNode = call;
+  let current: LintNode | undefined = call.parent;
 
   while (current !== undefined && current.type !== 'Program') {
-    if (
-      current.type === 'FunctionDeclaration' ||
-      current.type === 'FunctionExpression' ||
-      current.type === 'ArrowFunctionExpression'
-    ) {
-      if (Array.isArray(current.params)) {
-        for (const param of current.params) {
-          if (patternBindsName(asNode(param), name)) return true;
-        }
-      }
-      if (current.type === 'FunctionExpression') {
-        const id = asNode(current.id);
-        if (id !== undefined && id.type === 'Identifier' && id.name === name) {
-          return true;
-        }
-      }
-    } else if (current.type === 'CatchClause') {
-      if (patternBindsName(asNode(current.param), name)) return true;
-    } else if (current.type === 'ForStatement') {
-      const init = asNode(current.init);
-      if (init !== undefined && init !== child && declarationBindsName(init, name)) {
-        return true;
-      }
-    } else if (current.type === 'ForInStatement' || current.type === 'ForOfStatement') {
-      const left = asNode(current.left);
-      if (left !== undefined && left !== child && declarationBindsName(left, name)) {
-        return true;
-      }
-    } else if (
-      current.type === 'BlockStatement' ||
-      current.type === 'StaticBlock' ||
-      current.type === 'SwitchCase'
-    ) {
-      const statements = current.type === 'SwitchCase' ? current.consequent : current.body;
-      if (Array.isArray(statements)) {
-        for (const statement of statements) {
-          const stmtNode = asNode(statement);
-          if (stmtNode !== undefined && declarationBindsName(stmtNode, name)) {
-            return true;
-          }
-        }
-      }
+    if (nodeShadowsIdentifier(current, child, name)) {
+      return true;
     }
-
     child = current;
-    current = current.parent;
-  }
-
-  return false;
-}
-
-function declarationBindsName(node: AstNode, name: string): boolean {
-  if (node.type === 'VariableDeclaration' && Array.isArray(node.declarations)) {
-    for (const rawDeclarator of node.declarations) {
-      const declarator = asNode(rawDeclarator);
-      if (declarator !== undefined && patternBindsName(asNode(declarator.id), name)) {
-        return true;
-      }
-    }
-    return false;
-  }
-  if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') {
-    const id = asNode(node.id);
-    return id !== undefined && id.type === 'Identifier' && id.name === name;
+    current = 'parent' in current ? current.parent : undefined;
   }
   return false;
 }
 
-function patternBindsName(pattern: AstNode | undefined, name: string): boolean {
-  if (pattern === undefined) return false;
-  switch (pattern.type) {
-    case 'Identifier':
-      return pattern.name === name;
-    case 'AssignmentPattern':
-      return patternBindsName(asNode(pattern.left), name);
-    case 'RestElement':
-      return patternBindsName(asNode(pattern.argument), name);
-    case 'ArrayPattern':
-      return Array.isArray(pattern.elements) &&
-        pattern.elements.some((element) => patternBindsName(asNode(element), name));
-    case 'ObjectPattern':
-      return Array.isArray(pattern.properties) &&
-        pattern.properties.some((rawProperty) => {
-          const property = asNode(rawProperty);
-          if (property === undefined) return false;
-          return property.type === 'RestElement'
-            ? patternBindsName(asNode(property.argument), name)
-            : patternBindsName(asNode(property.value), name);
-        });
-    case 'TSParameterProperty':
-      return patternBindsName(asNode(pattern.parameter), name);
+function nodeShadowsIdentifier(
+  node: LintNode,
+  child: LintNode,
+  name: string,
+): boolean {
+  switch (node.type) {
+    case 'FunctionDeclaration':
+    case 'FunctionExpression':
+    case 'ArrowFunctionExpression':
+      return functionNodeShadowsIdentifier(node, name);
+    case 'CatchClause':
+      return node.param !== null && patternBindsName(node.param, name);
+    case 'VariableDeclaration':
+      return priorDeclaratorsBindName(node, child, name);
+    case 'ForStatement':
+      return node.init !== null && node.init !== child &&
+        node.init.type === 'VariableDeclaration' &&
+        declarationBindsName(node.init, name);
+    case 'ForInStatement':
+    case 'ForOfStatement':
+      return node.left !== child && node.left.type === 'VariableDeclaration' &&
+        declarationBindsName(node.left, name);
+    case 'BlockStatement':
+    case 'StaticBlock':
+      return statementsBindName(node.body, name);
+    case 'SwitchStatement':
+      return node.cases.some((switchCase) => statementsBindName(switchCase.consequent, name));
     default:
       return false;
   }
 }
 
-function asNode(value: unknown): AstNode | undefined {
-  if (typeof value !== 'object' || value === null || !('type' in value)) {
-    return undefined;
+function functionNodeShadowsIdentifier(
+  fn:
+    | Deno.lint.FunctionDeclaration
+    | Deno.lint.FunctionExpression
+    | Deno.lint.ArrowFunctionExpression,
+  name: string,
+): boolean {
+  if (fn.params.some((param) => patternBindsName(param, name))) return true;
+  if (fn.type === 'FunctionExpression' && fn.id?.name === name) return true;
+  return fn.body !== null && fn.body.type === 'BlockStatement' &&
+    blockHasHoistedVarBinding(fn.body, name);
+}
+
+/** Checks earlier declarators in `const a = 1, b = a<T>()` where `a` is already in scope for `b`. */
+function priorDeclaratorsBindName(
+  declaration: Deno.lint.VariableDeclaration,
+  child: LintNode,
+  name: string,
+): boolean {
+  for (const declarator of declaration.declarations) {
+    if (declarator === child) return false;
+    if (patternBindsName(declarator.id, name)) return true;
   }
-  const typeValue = (value as { readonly type: unknown }).type;
-  return typeof typeValue === 'string' ? (value as AstNode) : undefined;
+  return false;
+}
+
+function statementsBindName(statements: readonly Deno.lint.Statement[], name: string): boolean {
+  return statements.some((statement) => declarationBindsName(statement, name));
+}
+
+function declarationBindsName(node: Deno.lint.Statement, name: string): boolean {
+  if (node.type === 'VariableDeclaration') {
+    return node.declarations.some((declarator) => patternBindsName(declarator.id, name));
+  }
+  if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') {
+    return node.id?.name === name;
+  }
+  return false;
+}
+
+/** Finds `var` bindings hoisted to the enclosing function without entering nested functions. */
+function blockHasHoistedVarBinding(statement: Deno.lint.Statement, name: string): boolean {
+  switch (statement.type) {
+    case 'VariableDeclaration':
+      return statement.kind === 'var' &&
+        statement.declarations.some((declarator) => patternBindsName(declarator.id, name));
+    case 'BlockStatement':
+      return statement.body.some((child) => blockHasHoistedVarBinding(child, name));
+    case 'IfStatement':
+      return blockHasHoistedVarBinding(statement.consequent, name) ||
+        (statement.alternate !== null && blockHasHoistedVarBinding(statement.alternate, name));
+    case 'ForStatement':
+      return (statement.init?.type === 'VariableDeclaration' &&
+        blockHasHoistedVarBinding(statement.init, name)) ||
+        blockHasHoistedVarBinding(statement.body, name);
+    case 'ForInStatement':
+    case 'ForOfStatement':
+      return (statement.left.type === 'VariableDeclaration' &&
+        blockHasHoistedVarBinding(statement.left, name)) ||
+        blockHasHoistedVarBinding(statement.body, name);
+    case 'WhileStatement':
+    case 'DoWhileStatement':
+    case 'LabeledStatement':
+    case 'WithStatement':
+      return blockHasHoistedVarBinding(statement.body, name);
+    case 'SwitchStatement':
+      return statement.cases.some((switchCase) =>
+        switchCase.consequent.some((child) => blockHasHoistedVarBinding(child, name))
+      );
+    case 'TryStatement':
+      return blockHasHoistedVarBinding(statement.block, name) ||
+        (statement.handler !== null && blockHasHoistedVarBinding(statement.handler.body, name)) ||
+        (statement.finalizer !== null && blockHasHoistedVarBinding(statement.finalizer, name));
+    default:
+      return false;
+  }
+}
+
+function patternBindsName(
+  pattern: LintNode,
+  name: string,
+): boolean {
+  switch (pattern.type) {
+    case 'Identifier':
+      return pattern.name === name;
+    case 'AssignmentPattern':
+      return patternBindsName(pattern.left, name);
+    case 'RestElement':
+      return patternBindsName(pattern.argument, name);
+    case 'ArrayPattern':
+      return pattern.elements.some((element) =>
+        element !== null && patternBindsName(element, name)
+      );
+    case 'ObjectPattern':
+      return pattern.properties.some((property) =>
+        property.type === 'RestElement'
+          ? patternBindsName(property.argument, name)
+          : patternBindsName(property.value, name)
+      );
+    case 'TSParameterProperty':
+      return patternBindsName(pattern.parameter, name);
+    default:
+      return false;
+  }
 }

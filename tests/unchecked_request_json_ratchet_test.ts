@@ -65,6 +65,7 @@ Deno.test('unchecked requestJson<T> calls do not drift from the committed baseli
     scannedFiles,
     BASELINE_URL.pathname,
     BASELINE_LABEL,
+    REQUEST_JSON_UPDATE_TASK,
   );
   const result = evaluateCountRatchet(countsByFile, baseline, scannedFiles, {
     baselineLabel: BASELINE_LABEL,
@@ -77,72 +78,234 @@ Deno.test('unchecked requestJson<T> calls do not drift from the committed baseli
   }
 });
 
-Deno.test('AST scanner tracks direct, aliased, namespace, multiline, and hoisted requestJson<T> calls', () => {
-  const source = [
-    // Call before a later top-level import declaration (hoisted ESM import).
-    'async function beforeImport(api: unknown) {',
-    '  return await requestJson<{ ok: boolean }>(api as never, "GET", "/early");',
-    '}',
-    'import {',
-    '  requestJson,',
-    '  requestJson as req,',
-    '  type EmulationApi,',
-    '} from "./support/emulation_api.ts";',
-    'import * as emulation from "./support/emulation_api.ts";',
-    'async function run(api: EmulationApi) {',
-    '  const a = await requestJson<',
-    '    { items: Array<{ id: number }> }',
-    '  > (api, "GET", "/nested");',
-    '  const b = await req<string>(api, "GET", "/alias");',
-    '  const c = await emulation.requestJson<number>(api, "GET", "/ns");',
-    '  const d = await emulation?.requestJson<boolean>(api, "GET", "/opt");',
-    '  const e = await emulation["requestJson"]<string>(api, "GET", "/computed");',
-    '  const f = `${await requestJson<{ text: string }>(api, "GET", "/tpl")}`;',
-    '  // Untyped calls are safe and not counted:',
-    '  const untyped = await requestJson(api, "GET", "/untyped");',
-    '  return [a, b, c, d, e, f, untyped, beforeImport];',
-    '}',
-  ].join('\n');
+Deno.test('AST scanner individually counts every direct, aliased, namespace, wrapper, and hoisted call form', () => {
+  const cases: readonly {
+    readonly label: string;
+    readonly filePath?: string;
+    readonly source: string;
+  }[] = [
+    {
+      label: 'direct import',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => requestJson<{ ok: boolean }>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'renamed import',
+      source: `
+        import { requestJson as req, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => req<string>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'namespace dot member',
+      source: `
+        import * as emulation from './support/emulation_api.ts';
+        export const f = (api: emulation.EmulationApi) => emulation.requestJson<number>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'namespace optional chain member',
+      source: `
+        import * as emulation from './support/emulation_api.ts';
+        export const f = (api: emulation.EmulationApi) => emulation?.requestJson<boolean>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'namespace computed string literal',
+      source: `
+        import * as emulation from './support/emulation_api.ts';
+        export const f = (api: emulation.EmulationApi) => emulation['requestJson']<string>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'namespace computed static template literal',
+      source: `
+        import * as emulation from './support/emulation_api.ts';
+        export const f = (api: emulation.EmulationApi) => emulation[\`requestJson\`]<{ id: number }>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'parenthesized TSInstantiationExpression callee',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => (requestJson<{ name: string }>)(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'TSNonNullExpression callee',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => requestJson!<boolean>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'multiline nested generics with whitespace',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => requestJson<
+          { items: Array<{ id: number }> }
+        > (api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'call inside template literal substitution',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = async (api: EmulationApi) => \`\${await requestJson<{ text: string }>(api, 'GET', '/')}\`;
+      `,
+    },
+    {
+      label: 'call before later top-level import declaration',
+      source: `
+        export const f = (api: EmulationApi) => requestJson<{ ok: boolean }>(api, 'GET', '/');
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+      `,
+    },
+    {
+      label: 'filename containing hash character',
+      filePath: 'tests/case#1.ts',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => requestJson<{ ok: boolean }>(api, 'GET', '/');
+      `,
+    },
+  ];
 
-  assertEquals(
-    countUncheckedRequestJsonCallsInSource('tests/sample_test.ts', source, REPO_ROOT_URL),
-    7,
-  );
+  for (const { label, filePath = 'tests/sample_test.ts', source } of cases) {
+    assertEquals(
+      countUncheckedRequestJsonCallsInSource(filePath, source, REPO_ROOT_URL),
+      1,
+      `Expected exactly 1 unchecked call for form: ${label}`,
+    );
+  }
 });
 
-Deno.test('AST scanner ignores comments, strings, type references, shadowed locals, and unrelated requestJson imports', () => {
-  const source = [
-    'import { requestJson as clientRequestJson } from "../clients/typescript/utils.ts";',
-    'import { requestJson, type EmulationApi } from "./support/emulation_api.ts";',
-    'import type * as apiTypes from "./support/emulation_api.ts";',
-    '',
-    '// requestJson<{ comment: true }>(api, "GET", "/comment")',
-    "const text = \"requestJson<{ str: true }>(api, 'GET', '/str')\";",
-    'type ReturnBody = Awaited<ReturnType<typeof requestJson<{ id: number }>>>["body"];',
-    'type TypeOnlyNs = typeof apiTypes.requestJson;',
-    '',
-    'function shadowedParam(requestJson: <T>() => T) {',
-    '  return requestJson<string>();',
-    '}',
-    'function shadowedLocal() {',
-    '  const requestJson = <T>() => undefined as unknown as T;',
-    '  return requestJson<number>();',
-    '}',
-    'function shadowedFunction() {',
-    '  function requestJson<T>(): T { return undefined as unknown as T; }',
-    '  return requestJson<boolean>();',
-    '}',
-    'function unrelatedImport() {',
-    '  return clientRequestJson<unknown>(fetch, {} as never);',
-    '}',
-    'const obj = { requestJson: <T>() => undefined as unknown as T };',
-    'const methodCall = obj.requestJson<string>();',
-    'export { text, shadowedParam, shadowedLocal, shadowedFunction, unrelatedImport, methodCall };',
-    'export type { EmulationApi, ReturnBody, TypeOnlyNs };',
-  ].join('\n');
+Deno.test('AST scanner ignores untyped calls, type references, shadowed bindings, and unrelated imports', () => {
+  const cases: readonly { readonly label: string; readonly source: string }[] = [
+    {
+      label: 'untyped call',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => requestJson(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'comments, strings, and type references',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        import type * as apiTypes from './support/emulation_api.ts';
+        // requestJson<{ comment: true }>(api, 'GET', '/comment')
+        export const text = "requestJson<{ str: true }>(api, 'GET', '/str')";
+        export type ReturnBody = Awaited<ReturnType<typeof requestJson<{ id: number }>>>['body'];
+        export type TypeOnlyNs = typeof apiTypes.requestJson;
+        export type Api = EmulationApi;
+      `,
+    },
+    {
+      label: 'unrelated requestJson from client utils',
+      source: `
+        import { requestJson as clientRequestJson } from '../clients/typescript/utils.ts';
+        export const f = () => clientRequestJson<unknown>(fetch, {} as never);
+      `,
+    },
+    {
+      label: 'for-loop prior declarator shadowing with untyped helper used outside',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        const asList = <T>(value: T): T[] => [value];
+        export async function run(api: EmulationApi) {
+          await requestJson(api, 'GET', '/');
+          for (const requestJson = asList, data = requestJson<string>('a'); data.length; data.pop()) {
+            void data;
+          }
+        }
+      `,
+    },
+    {
+      label: 'shared switch-block lexical shadowing across cases',
+      source: `
+        import { requestJson } from './support/emulation_api.ts';
+        export function run(tag: number) {
+          switch (tag) {
+            case 1:
+              const requestJson = <T>(v: T) => v;
+              return requestJson<number>(1);
+            default:
+              return requestJson<string>('a');
+          }
+        }
+      `,
+    },
+    {
+      label: 'function-scoped var shadowing across branches',
+      source: `
+        import { requestJson } from './support/emulation_api.ts';
+        export function run(flag: boolean) {
+          if (flag) {
+            var requestJson = <T>(v: T) => v;
+          }
+          return requestJson<string>('a');
+        }
+      `,
+    },
+    {
+      label: 'parameter, local const, local function, and catch shadowing',
+      source: `
+        import { requestJson } from './support/emulation_api.ts';
+        export function a(requestJson: <T>() => T) { return requestJson<string>(); }
+        export function b() { const requestJson = <T>() => 1 as T; return requestJson<number>(); }
+        export function c() { function requestJson<T>(): T { return 1 as T; } return requestJson<boolean>(); }
+        export function d() { try {} catch (requestJson) { return (requestJson as <T>() => T)<string>(); } }
+      `,
+    },
+    {
+      label: 'unrelated object method named requestJson',
+      source: `
+        import { requestJson } from './support/emulation_api.ts';
+        const obj = { requestJson: <T>() => undefined as unknown as T };
+        export const value = [requestJson, obj.requestJson<string>()];
+      `,
+    },
+  ];
 
-  assertEquals(
-    countUncheckedRequestJsonCallsInSource('tests/ignored_test.ts', source, REPO_ROOT_URL),
-    0,
+  for (const { label, source } of cases) {
+    assertEquals(
+      countUncheckedRequestJsonCallsInSource('tests/ignored_test.ts', source, REPO_ROOT_URL),
+      0,
+      `Expected 0 unchecked calls for ignored case: ${label}`,
+    );
+  }
+});
+
+Deno.test('unbaselined file with a direct unchecked call fails the ratchet naming all three alternatives', () => {
+  const newFile = 'tests/brand_new_api_test.ts';
+  const count = countUncheckedRequestJsonCallsInSource(
+    newFile,
+    `
+      import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+      export const read = (api: EmulationApi) => (requestJson<{ ok: boolean }>)(api, 'GET', '/');
+    `,
+    REPO_ROOT_URL,
   );
+  assertEquals(count, 1);
+
+  const result = evaluateCountRatchet(
+    new Map([[newFile, count]]),
+    new Map(),
+    new Set([newFile]),
+    {
+      baselineLabel: BASELINE_LABEL,
+      increaseGuidance: REQUEST_JSON_INCREASE_GUIDANCE,
+      updateTaskCommand: REQUEST_JSON_UPDATE_TASK,
+      extraContext: REQUEST_JSON_GRANULARITY_NOTE,
+    },
+  );
+  assertEquals(result.passed, false);
+  const message = result.failures.join('\n');
+  assertEquals(message.includes(`${newFile}: baseline 0 -> actual 1 (+1)`), true);
+  assertEquals(message.includes('clients/typescript/mod.ts'), true);
+  assertEquals(message.includes('requestJsonWithSchema'), true);
+  assertEquals(message.includes('untyped `requestJson` (`unknown`)'), true);
 });

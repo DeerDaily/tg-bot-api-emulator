@@ -23,7 +23,11 @@ Deno.test('parseDenoCheckDiagnostics counts primary locations, ignores related n
     'error: Type checking failed.',
   ].join('\r\n');
 
-  const single = parseDenoCheckDiagnostics(singleErrorOutput, REPO_ROOT, ALLOWED_FILES);
+  const single = validateDenoCheckRun(
+    { code: 1, signal: null, combinedOutput: singleErrorOutput },
+    REPO_ROOT,
+    ALLOWED_FILES,
+  );
   assertEquals(single.diagnostics, [
     { code: '2532', filePath: 'src/a.ts', line: 12, column: 15 },
   ]);
@@ -58,7 +62,11 @@ Deno.test('parseDenoCheckDiagnostics counts primary locations, ignores related n
     'error: Type checking failed.',
   ].join('\n');
 
-  const multi = parseDenoCheckDiagnostics(multiErrorOutput, REPO_ROOT, ALLOWED_FILES);
+  const multi = validateDenoCheckRun(
+    { code: 1, signal: null, combinedOutput: multiErrorOutput },
+    REPO_ROOT,
+    ALLOWED_FILES,
+  );
   assertEquals(multi.diagnostics, [
     { code: '2322', filePath: 'src/a.ts', line: 861, column: 5 },
     { code: '2345', filePath: 'src/with space.ts', line: 4, column: 9 },
@@ -77,11 +85,15 @@ Deno.test('parseDenoCheckDiagnostics counts primary locations, ignores related n
     '    at file:///C:/work/repo/src/a.ts:1:1',
     'error: Type checking failed.',
   ].join('\n');
-  const winParsed = parseDenoCheckDiagnostics(winOutput, winRoot, ALLOWED_FILES);
+  const winParsed = validateDenoCheckRun(
+    { code: 1, signal: null, combinedOutput: winOutput },
+    winRoot,
+    ALLOWED_FILES,
+  );
   assertEquals(winParsed.diagnostics, [{ code: '2532', filePath: 'src/a.ts', line: 1, column: 1 }]);
 });
 
-Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun fail closed on malformed, truncated, or out-of-scope runs', () => {
+Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun reject missing imports, truncated output, unexpected exits, and invalid URLs', () => {
   // Clean 0-error exit succeeds.
   const clean = validateDenoCheckRun(
     { code: 0, signal: null, combinedOutput: 'Check src/a.ts\n' },
@@ -89,6 +101,98 @@ Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun fail closed on mal
     ALLOWED_FILES,
   );
   assertEquals(clean.diagnostics, []);
+
+  // Captured TS2307 module-resolution error is rejected instead of counted as indexed-access debt.
+  const ts2307Output = [
+    'Check tests/c_test.ts',
+    "TS2307 [ERROR]: Cannot find module './missing.ts' or its corresponding type declarations.",
+    "import { some } from './missing.ts';",
+    '                     ~~~~~~~~~~~~~~',
+    '    at file:///workspace/repo/tests/c_test.ts:1:22',
+    '',
+    'error: Type checking failed.',
+  ].join('\n');
+  assertThrows(
+    () =>
+      validateDenoCheckRun(
+        { code: 1, signal: null, combinedOutput: ts2307Output },
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'module-resolution error TS2307',
+  );
+
+  // Truncated 1-error output missing final failure trailer fails.
+  assertThrows(
+    () =>
+      validateDenoCheckRun(
+        {
+          code: 1,
+          signal: null,
+          combinedOutput:
+            "TS2532 [ERROR]: Object is possibly 'undefined'.\n    at file:///workspace/repo/src/a.ts:1:1",
+        },
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'expected exactly one final "error: Type checking failed." trailer',
+  );
+
+  // Truncated 2-error output with summary but missing failure trailer fails.
+  assertThrows(
+    () =>
+      validateDenoCheckRun(
+        {
+          code: 1,
+          signal: null,
+          combinedOutput: [
+            "TS2532 [ERROR]: Object is possibly 'undefined'.",
+            '    at file:///workspace/repo/src/a.ts:1:1',
+            "TS2532 [ERROR]: Object is possibly 'undefined'.",
+            '    at file:///workspace/repo/src/a.ts:2:1',
+            'Found 2 errors.',
+          ].join('\n'),
+        },
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'expected exactly one final "error: Type checking failed." trailer',
+  );
+
+  // Unexpected non-1 exit status (e.g. 101 panic) fails even with a valid diagnostic and trailer.
+  assertThrows(
+    () =>
+      validateDenoCheckRun(
+        {
+          code: 101,
+          signal: null,
+          combinedOutput: [
+            "TS2532 [ERROR]: Object is possibly 'undefined'.",
+            '    at file:///workspace/repo/src/a.ts:1:1',
+            'error: Type checking failed.',
+          ].join('\n'),
+        },
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'unexpected status 101',
+  );
+
+  // Exit 0 with failure trailer alone fails.
+  assertThrows(
+    () =>
+      validateDenoCheckRun(
+        { code: 0, signal: null, combinedOutput: 'error: Type checking failed.\n' },
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'exited 0 despite emitting failure output',
+  );
 
   // Missing primary location fails.
   assertThrows(
@@ -151,7 +255,25 @@ Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun fail closed on mal
     'Expected a "Found N errors." summary line',
   );
 
-  // Unexpected Deno error line (such as module/config error) fails even alongside TS diagnostics.
+  // Out-of-order diagnostic after summary fails.
+  assertThrows(
+    () =>
+      parseDenoCheckDiagnostics(
+        [
+          "TS2532 [ERROR]: Object is possibly 'undefined'.",
+          '    at file:///workspace/repo/src/a.ts:1:1',
+          'Found 1 errors.',
+          "TS2532 [ERROR]: Object is possibly 'undefined'.",
+          '    at file:///workspace/repo/src/a.ts:2:1',
+        ].join('\n'),
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'after summary/trailer',
+  );
+
+  // Unexpected Deno error line fails even alongside TS diagnostics.
   assertThrows(
     () =>
       parseDenoCheckDiagnostics(
@@ -165,6 +287,21 @@ Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun fail closed on mal
       ),
     Error,
     'Unexpected Deno error line',
+  );
+
+  // File URL with non-empty host authority is rejected even with matching pathname.
+  assertThrows(
+    () =>
+      parseDenoCheckDiagnostics(
+        [
+          "TS2532 [ERROR]: Object is possibly 'undefined'.",
+          '    at file://another-host/workspace/repo/src/a.ts:1:1',
+        ].join('\n'),
+        REPO_ROOT,
+        ALLOWED_FILES,
+      ),
+    Error,
+    'without host authority',
   );
 
   // Path outside repo root fails.
@@ -221,20 +358,17 @@ Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun fail closed on mal
     'exited with status 1 but emitted no parseable TypeScript diagnostics',
   );
 
-  // Zero exit with parsed diagnostics fails.
+  // Error context preserves lines around a failing middle block in large output.
+  const paddingBefore = Array.from({ length: 40 }, (_, i) => `Check src/pad_before_${i}.ts`);
+  const paddingAfter = Array.from({ length: 40 }, (_, i) => `Check src/pad_after_${i}.ts`);
+  const middleFailureOutput = [
+    ...paddingBefore,
+    'TS2532 [ERROR]: Middle block missing location marker UNIQUE_MIDDLE_DIAGNOSTIC',
+    ...paddingAfter,
+  ].join('\n');
   assertThrows(
-    () =>
-      validateDenoCheckRun(
-        {
-          code: 0,
-          signal: null,
-          combinedOutput:
-            "TS2532 [ERROR]: Object is possibly 'undefined'.\n    at file:///workspace/repo/src/a.ts:1:1",
-        },
-        REPO_ROOT,
-        ALLOWED_FILES,
-      ),
+    () => parseDenoCheckDiagnostics(middleFailureOutput, REPO_ROOT, ALLOWED_FILES),
     Error,
-    'exited 0 despite emitting 1 diagnostics',
+    'UNIQUE_MIDDLE_DIAGNOSTIC',
   );
 });

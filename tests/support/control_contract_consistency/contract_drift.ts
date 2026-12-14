@@ -92,7 +92,7 @@ function findParameterDrift(
   operation: DocumentedOperation,
   location: Extract<ParameterLocation, 'path' | 'query'>,
   contractParameters: z.ZodObject | undefined,
-  serialization: { readonly [name: string]: QueryParameterSerialization },
+  serialization: { readonly [name: string]: QueryParameterSerialization | undefined },
   compare: SchemaComparison,
 ): string[] {
   const documented = new Map(

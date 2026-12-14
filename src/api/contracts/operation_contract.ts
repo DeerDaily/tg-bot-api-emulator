@@ -95,7 +95,9 @@ export interface ControlOperationContract {
   readonly params?: z.ZodObject;
   readonly query?: z.ZodObject;
   /** How each query parameter that is not one `name=value` pair is written, by its name. */
-  readonly querySerialization?: { readonly [name: string]: QueryParameterSerialization };
+  readonly querySerialization?: {
+    readonly [name: string]: QueryParameterSerialization | undefined;
+  };
   readonly body?: RequestBodyContract;
   readonly success: SuccessResponseContract;
   readonly refusals: { readonly [status: number]: z.ZodType };
@@ -121,33 +123,45 @@ const ROUTE_WRITTEN_HEADER_NAMES: ReadonlySet<string> = new Set(
 );
 
 /** Compile-time constraint forbidding `actionReceipt` on literal `GET` operations. */
-type ReceiptConstraint<Contract extends ControlOperationContract> = [Contract['method']] extends
-  ['GET'] ? { readonly success: { readonly actionReceipt?: never } }
+type ReceiptConstraint<Method extends ControlHttpMethod> = [Method] extends ['GET']
+  ? { readonly success: { readonly actionReceipt?: never } }
   : unknown;
 
-/** The declared query parameter names of a contract, or `never` when `query` is absent. */
-type ContractQueryKeys<Contract extends ControlOperationContract> = Contract['query'] extends
-  { readonly shape: infer Shape } ? Extract<keyof Shape, string>
+/** Collects keys from every member of a union (unlike `keyof`, which intersects union keys). */
+type DefinedKeysOfUnion<Value> = Value extends unknown ? {
+    [Key in keyof Value]: [Exclude<Value[Key], undefined>] extends [never] ? never : Key;
+  }[keyof Value]
   : never;
+
+/** Normalizes string and numeric literal property keys to their `Object.keys` string form. */
+type StringifiedPropertyKey<Key> = Key extends string | number ? `${Key}` : never;
+
+/** The declared query parameter names of a contract, or `never` when `query` is absent. */
+type ContractQueryKeys<Query> = Query extends { readonly shape: infer Shape }
+  ? StringifiedPropertyKey<keyof Shape>
+  : never;
+
+type QuerySerializationKeys<Serialization> = StringifiedPropertyKey<
+  DefinedKeysOfUnion<Exclude<Serialization, undefined>>
+>;
+
+type InvalidSerializationKeys<Query, Serialization> = string extends
+  QuerySerializationKeys<Serialization> ? never
+  : Exclude<QuerySerializationKeys<Serialization>, ContractQueryKeys<Query>>;
 
 /**
  * Compile-time constraint forbidding `querySerialization` keys absent from `query.shape` on
- * literal contracts, while allowing widened `ControlOperationContract` values to reach runtime
- * checks.
+ * literal contracts (including conditional union maps and numeric keys), while allowing widened
+ * `ControlOperationContract` values to reach runtime checks.
  */
-type QueryConstraint<Contract extends ControlOperationContract> =
-  Contract['querySerialization'] extends { readonly [name: string]: QueryParameterSerialization }
-    ? string extends keyof Contract['querySerialization'] ? unknown
-    : Exclude<keyof Contract['querySerialization'], ContractQueryKeys<Contract>> extends never
-      ? unknown
-    : {
-      readonly querySerialization: {
-        readonly [
-          Key in Exclude<keyof Contract['querySerialization'], ContractQueryKeys<Contract>>
-        ]: never;
-      };
-    }
-    : unknown;
+type QueryConstraint<Query, Serialization> = [
+  InvalidSerializationKeys<Query, Serialization>,
+] extends [never] ? unknown
+  : {
+    readonly querySerialization: {
+      readonly [Key in InvalidSerializationKeys<Query, Serialization>]?: never;
+    };
+  };
 
 /**
  * Declares an operation's contract, keeping its literal types for the server and client to infer
@@ -159,8 +173,16 @@ type QueryConstraint<Contract extends ControlOperationContract> =
  * headers name one header twice or name a header the route writes, `Content-Type` or a receipt's,
  * in any letter case, or a refusal status is not an error status.
  */
-export function defineControlOperation<const Contract extends ControlOperationContract>(
-  contract: Contract & NoInfer<ReceiptConstraint<Contract> & QueryConstraint<Contract>>,
+export function defineControlOperation<
+  const Contract extends ControlOperationContract,
+  const Method extends ControlHttpMethod = Contract['method'],
+>(
+  contract:
+    & Contract
+    & { readonly method: Method }
+    & NoInfer<
+      ReceiptConstraint<Method> & QueryConstraint<Contract['query'], Contract['querySerialization']>
+    >,
 ): Contract {
   const placeholders = readPathPlaceholders(contract.path);
   const uniquePlaceholders = new Set(placeholders);
@@ -177,7 +199,8 @@ export function defineControlOperation<const Contract extends ControlOperationCo
     );
   }
   const queryParameterNames = Object.keys(contract.query?.shape ?? {});
-  for (const name of Object.keys(contract.querySerialization ?? {})) {
+  for (const [name, mode] of Object.entries(contract.querySerialization ?? {})) {
+    if (mode === undefined) continue;
     if (!queryParameterNames.includes(name)) {
       throw new Error(`${contract.operationId} serializes ${name}, which is no query parameter`);
     }

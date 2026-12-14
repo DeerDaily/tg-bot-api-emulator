@@ -5,8 +5,9 @@
  * Runs `deno check` with a sibling temporary config that enables `noUncheckedIndexedAccess: true`
  * on top of `deno.json`, verifies via a known-bad smoke fixture outside the four scanned roots that
  * the flag is actively enforced, parses primary diagnostic locations strictly (failing closed on
- * partial parses, summary mismatches, signals, or infrastructure errors), and compares per-file
- * counts against `tests/support/ratchets/indexed_access_baseline.json`.
+ * partial parses, summary mismatches, missing failure trailers, module-resolution errors such as
+ * TS2307, signals, or infrastructure errors), and compares per-file counts against
+ * `tests/support/ratchets/indexed_access_baseline.json`.
  *
  * Usage:
  * - Check: `deno task indexed-access:check`
@@ -24,7 +25,7 @@ import {
 } from './count_baseline.ts';
 
 /** Source roots checked under `noUncheckedIndexedAccess`, matching `deno task check`. */
-export const INDEXED_ACCESS_SCAN_ROOTS = ['src', 'tests', 'clients', 'docs/clients'] as const;
+const INDEXED_ACCESS_SCAN_ROOTS = ['src', 'tests', 'clients', 'docs/clients'] as const;
 
 const DENO_IMPORT_ALLOWLIST = 'cdn.jsdelivr.net,cdn.skypack.dev,jsr.io';
 const REPO_ROOT_URL = new URL('../../../', import.meta.url);
@@ -40,9 +41,10 @@ const DIAGNOSTIC_HEADER_PATTERN = /^TS(\d+) \[ERROR\]:/;
 const PRIMARY_LOCATION_PATTERN = /^ {4}at (file:\/\/.+):(\d+):(\d+)$/;
 const SUMMARY_LINE_PATTERN = /^Found (\d+) errors?\.$/;
 const EXPECTED_TYPECHECK_FAILURE_LINE = 'error: Type checking failed.';
+const DISALLOWED_INFRASTRUCTURE_TS_CODES = new Set(['2307']);
 
 /** One primary TypeScript diagnostic parsed from `deno check` output. */
-export interface ParsedTypeScriptDiagnostic {
+interface ParsedTypeScriptDiagnostic {
   readonly code: string;
   readonly filePath: string;
   readonly line: number;
@@ -53,12 +55,23 @@ export interface ParsedTypeScriptDiagnostic {
 export interface ParsedDenoCheckOutput {
   readonly diagnostics: readonly ParsedTypeScriptDiagnostic[];
   readonly countsByFile: ReadonlyMap<string, number>;
+  readonly summaryCount: number | undefined;
+  readonly failureTrailerCount: number;
+  readonly failureTrailerIsFinal: boolean;
+}
+
+class RatchetFailureError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RatchetFailureError';
+  }
 }
 
 /**
  * Parses `deno check` output into primary diagnostics and per-file counts, failing closed on any
  * malformed diagnostic block, missing or ambiguous primary location, mismatched summary total,
- * unexpected `error:` line, or file path outside `repoRootUrl` / `allowedFiles`.
+ * module-resolution failure (such as TS2307), unexpected `error:` line, or file path outside
+ * `repoRootUrl` / `allowedFiles`.
  */
 export function parseDenoCheckDiagnostics(
   rawOutput: string,
@@ -68,37 +81,58 @@ export function parseDenoCheckDiagnostics(
 ): ParsedDenoCheckOutput {
   const normalized = rawOutput.replace(/\r\n?/g, '\n').replace(ANSI_ESCAPE_PATTERN, '');
   const lines = normalized.split('\n');
-  const rootPath = normalizeDirectoryPath(decodeFileUrlPath(normalizeDirUrl(repoRootUrl)));
+  const rootPath = normalizeDirectoryPath(decodeLocalFileUrlPath(normalizeDirUrl(repoRootUrl)));
 
   const diagnostics: ParsedTypeScriptDiagnostic[] = [];
   const countsByFile = new Map<string, number>();
 
   let summaryCount: number | undefined;
-  let currentHeader: { readonly code: string; readonly lineNumber: number } | undefined;
+  let failureTrailerCount = 0;
+  let lastNonEmptyLineIndex = -1;
+  let lastFailureTrailerLineIndex = -1;
+  let currentHeader: { readonly code: string; readonly lineIndex: number } | undefined;
   let currentPrimaryLocations: {
     readonly fileUrl: string;
     readonly line: number;
     readonly column: number;
+    readonly lineIndex: number;
   }[] = [];
 
   const flushCurrentBlock = (): void => {
     if (currentHeader === undefined) return;
     if (currentPrimaryLocations.length !== 1) {
       throw buildParseError(
-        `Expected exactly 1 primary location for TS${currentHeader.code} at output line ${currentHeader.lineNumber}, found ${currentPrimaryLocations.length}`,
-        normalized,
+        `Expected exactly 1 primary location for TS${currentHeader.code} at output line ${
+          currentHeader.lineIndex + 1
+        }, found ${currentPrimaryLocations.length}`,
+        lines,
+        currentHeader.lineIndex,
       );
     }
     const primary = currentPrimaryLocations[0];
     if (primary === undefined) {
-      throw buildParseError('Unexpected empty primary location list', normalized);
+      throw buildParseError(
+        'Unexpected empty primary location list',
+        lines,
+        currentHeader.lineIndex,
+      );
+    }
+    if (DISALLOWED_INFRASTRUCTURE_TS_CODES.has(currentHeader.code)) {
+      throw buildParseError(
+        `Encountered module-resolution error TS${currentHeader.code} at output line ${
+          currentHeader.lineIndex + 1
+        }; fix broken imports before checking or updating the noUncheckedIndexedAccess baseline`,
+        lines,
+        currentHeader.lineIndex,
+      );
     }
     const resolvedPath = resolveDiagnosticFilePath(
       primary.fileUrl,
       rootPath,
       allowedFiles,
       allowExternalFilePath,
-      normalized,
+      lines,
+      primary.lineIndex,
     );
     diagnostics.push({
       code: currentHeader.code,
@@ -113,32 +147,54 @@ export function parseDenoCheckDiagnostics(
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? '';
+    if (line.trim().length > 0) {
+      lastNonEmptyLineIndex = index;
+    }
+
     const headerMatch = DIAGNOSTIC_HEADER_PATTERN.exec(line);
     if (headerMatch !== null) {
+      if (summaryCount !== undefined || failureTrailerCount > 0) {
+        throw buildParseError(
+          `Found diagnostic header TS${headerMatch[1]} after summary/trailer at output line ${
+            index + 1
+          }`,
+          lines,
+          index,
+        );
+      }
       flushCurrentBlock();
       const code = headerMatch[1];
       if (code === undefined) {
-        throw buildParseError(`Missing error code at output line ${index + 1}`, normalized);
+        throw buildParseError(`Missing error code at output line ${index + 1}`, lines, index);
       }
-      currentHeader = { code, lineNumber: index + 1 };
+      currentHeader = { code, lineIndex: index };
       currentPrimaryLocations = [];
       continue;
     }
 
     const summaryMatch = SUMMARY_LINE_PATTERN.exec(line);
     if (summaryMatch !== null) {
+      if (failureTrailerCount > 0) {
+        throw buildParseError(
+          `Found diagnostic summary line after failure trailer at output line ${index + 1}`,
+          lines,
+          index,
+        );
+      }
       flushCurrentBlock();
       if (summaryCount !== undefined) {
         throw buildParseError(
           `Found duplicate diagnostic summary line at output line ${index + 1}`,
-          normalized,
+          lines,
+          index,
         );
       }
       const parsedTotal = Number(summaryMatch[1]);
       if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 1) {
         throw buildParseError(
           `Invalid diagnostic summary count "${summaryMatch[1]}" at output line ${index + 1}`,
-          normalized,
+          lines,
+          index,
         );
       }
       summaryCount = parsedTotal;
@@ -150,9 +206,12 @@ export function parseDenoCheckDiagnostics(
       if (line.trim() !== EXPECTED_TYPECHECK_FAILURE_LINE) {
         throw buildParseError(
           `Unexpected Deno error line: ${JSON.stringify(line)}`,
-          normalized,
+          lines,
+          index,
         );
       }
+      failureTrailerCount++;
+      lastFailureTrailerLineIndex = index;
       continue;
     }
 
@@ -169,10 +228,16 @@ export function parseDenoCheckDiagnostics(
         ) {
           throw buildParseError(
             `Malformed primary location at output line ${index + 1}: ${line}`,
-            normalized,
+            lines,
+            index,
           );
         }
-        currentPrimaryLocations.push({ fileUrl, line: lineNum, column: colNum });
+        currentPrimaryLocations.push({
+          fileUrl,
+          line: lineNum,
+          column: colNum,
+          lineIndex: index,
+        });
       }
     }
   }
@@ -182,22 +247,32 @@ export function parseDenoCheckDiagnostics(
   if (summaryCount !== undefined && summaryCount !== diagnostics.length) {
     throw buildParseError(
       `Diagnostic summary reported ${summaryCount} errors, but parser found ${diagnostics.length} primary diagnostics`,
-      normalized,
+      lines,
+      Math.max(0, lastNonEmptyLineIndex),
     );
   }
   if (summaryCount === undefined && diagnostics.length > 1) {
     throw buildParseError(
       `Expected a "Found N errors." summary line for ${diagnostics.length} diagnostics, but none was present`,
-      normalized,
+      lines,
+      Math.max(0, lastNonEmptyLineIndex),
     );
   }
 
-  return { diagnostics, countsByFile };
+  return {
+    diagnostics,
+    countsByFile,
+    summaryCount,
+    failureTrailerCount,
+    failureTrailerIsFinal: failureTrailerCount === 1 &&
+      lastFailureTrailerLineIndex === lastNonEmptyLineIndex,
+  };
 }
 
 /**
  * Validates process termination state alongside parsed diagnostics, failing closed on OS signals,
- * nonzero exits without diagnostics, or zero exits with diagnostics.
+ * unexpected exit codes, missing or misplaced failure trailers, contradictory success output, or
+ * nonzero exits without diagnostics.
  */
 export function validateDenoCheckRun(
   result: {
@@ -209,33 +284,64 @@ export function validateDenoCheckRun(
   allowedFiles: ReadonlySet<string> | undefined,
   options?: { readonly allowExternalFilePath?: string },
 ): ParsedDenoCheckOutput {
+  const normalizedLines = result.combinedOutput
+    .replace(/\r\n?/g, '\n')
+    .replace(ANSI_ESCAPE_PATTERN, '')
+    .split('\n');
+  const tailLineIndex = Math.max(0, normalizedLines.length - 1);
+
   if (result.signal !== null) {
     throw buildParseError(
       `deno check terminated by signal ${result.signal}`,
-      result.combinedOutput,
+      normalizedLines,
+      tailLineIndex,
     );
   }
+
   const parsed = parseDenoCheckDiagnostics(
     result.combinedOutput,
     repoRootUrl,
     allowedFiles,
     options,
   );
+
   if (result.code === 0) {
-    if (parsed.diagnostics.length > 0) {
+    if (
+      parsed.diagnostics.length > 0 ||
+      parsed.failureTrailerCount > 0 ||
+      parsed.summaryCount !== undefined
+    ) {
       throw buildParseError(
-        `deno check exited 0 despite emitting ${parsed.diagnostics.length} diagnostics`,
-        result.combinedOutput,
+        `deno check exited 0 despite emitting failure output (${parsed.diagnostics.length} diagnostics, ${parsed.failureTrailerCount} failure trailers)`,
+        normalizedLines,
+        tailLineIndex,
       );
     }
     return parsed;
   }
-  if (parsed.diagnostics.length === 0) {
+
+  if (result.code !== 1) {
     throw buildParseError(
-      `deno check exited with status ${result.code} but emitted no parseable TypeScript diagnostics`,
-      result.combinedOutput,
+      `deno check exited with unexpected status ${result.code}; expected exit status 1 for TypeScript diagnostics`,
+      normalizedLines,
+      tailLineIndex,
     );
   }
+  if (parsed.diagnostics.length === 0) {
+    throw buildParseError(
+      `deno check exited with status 1 but emitted no parseable TypeScript diagnostics`,
+      normalizedLines,
+      tailLineIndex,
+    );
+  }
+  if (!parsed.failureTrailerIsFinal) {
+    throw buildParseError(
+      `deno check output was incomplete or malformed: expected exactly one final "${EXPECTED_TYPECHECK_FAILURE_LINE}" trailer, found ${parsed.failureTrailerCount}`,
+      normalizedLines,
+      tailLineIndex,
+    );
+  }
+
   return parsed;
 }
 
@@ -250,15 +356,24 @@ if (import.meta.main) {
   try {
     runIndexedAccessRatchet({ updateBaseline });
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    console.error(formatToolchainContext());
+    if (error instanceof RatchetFailureError) {
+      console.error(error.message);
+    } else {
+      console.error(error instanceof Error ? error.message : String(error));
+      console.error(formatToolchainContext());
+    }
     Deno.exit(1);
   }
 }
 
 function runIndexedAccessRatchet({ updateBaseline }: { readonly updateBaseline: boolean }): void {
-  const repoRootPath = decodeFileUrlPath(normalizeDirUrl(REPO_ROOT_URL)).replace(/\/$/, '');
+  const repoRootPath = decodeLocalFileUrlPath(normalizeDirUrl(REPO_ROOT_URL)).replace(/\/$/, '');
   const scannedFiles = new Set(listTypeScriptFiles(REPO_ROOT_URL, INDEXED_ACCESS_SCAN_ROOTS));
+
+  if (updateBaseline) {
+    verifyOrdinaryTypeCheckPreflight();
+  }
+
   const tempConfigPath = createTempIndexedAccessConfig(repoRootPath);
 
   try {
@@ -312,6 +427,7 @@ function runIndexedAccessRatchet({ updateBaseline }: { readonly updateBaseline: 
       scannedFiles,
       DEFAULT_BASELINE_URL.pathname,
       INDEXED_ACCESS_BASELINE_LABEL,
+      INDEXED_ACCESS_UPDATE_TASK,
     );
     const gate = evaluateCountRatchet(parsed.countsByFile, baseline, scannedFiles, {
       baselineLabel: INDEXED_ACCESS_BASELINE_LABEL,
@@ -322,11 +438,9 @@ function runIndexedAccessRatchet({ updateBaseline }: { readonly updateBaseline: 
     });
 
     if (!gate.passed) {
-      console.error('noUncheckedIndexedAccess ratchet check failed:\n');
-      for (const failure of gate.failures) {
-        console.error(failure);
-      }
-      Deno.exit(1);
+      throw new RatchetFailureError(
+        `noUncheckedIndexedAccess ratchet check failed:\n\n${gate.failures.join('\n')}`,
+      );
     }
 
     console.log(
@@ -340,8 +454,29 @@ function runIndexedAccessRatchet({ updateBaseline }: { readonly updateBaseline: 
 }
 
 /**
+ * Ensures ordinary `deno check` (without `noUncheckedIndexedAccess`) passes before updating the
+ * baseline, so missing imports or unrelated compiler errors can never be recorded as indexed-access
+ * debt or suppress downstream errors.
+ */
+function verifyOrdinaryTypeCheckPreflight(): void {
+  const preflightRun = runDenoCheck('deno.json', [...INDEXED_ACCESS_SCAN_ROOTS]);
+  if (preflightRun.signal !== null || preflightRun.code !== 0) {
+    const lines = preflightRun.combinedOutput
+      .replace(/\r\n?/g, '\n')
+      .replace(ANSI_ESCAPE_PATTERN, '')
+      .split('\n');
+    throw buildParseError(
+      'Ordinary `deno check` failed before updating the noUncheckedIndexedAccess baseline; fix all baseline compiler/import errors first',
+      lines,
+      0,
+    );
+  }
+}
+
+/**
  * Proves that the generated config and `deno check` invocation genuinely enforce
- * `noUncheckedIndexedAccess` by checking a known-bad one-line fixture outside the repository roots.
+ * `noUncheckedIndexedAccess` by checking a known-bad one-line fixture outside the four scanned
+ * roots.
  */
 function verifyIndexedAccessSmokeFixture(repoRootPath: string, tempConfigPath: string): void {
   const smokeFilePath = Deno.makeTempFileSync({
@@ -403,10 +538,15 @@ function createTempIndexedAccessConfig(repoRootPath: string): string {
     prefix: '.deno-indexed-access-',
     suffix: '.json',
   });
-  Deno.writeTextFileSync(
-    tempConfigPath,
-    `${JSON.stringify({ ...configRecord, compilerOptions: mergedCompilerOptions }, null, 2)}\n`,
-  );
+  try {
+    Deno.writeTextFileSync(
+      tempConfigPath,
+      `${JSON.stringify({ ...configRecord, compilerOptions: mergedCompilerOptions }, null, 2)}\n`,
+    );
+  } catch (error) {
+    safeRemoveFile(tempConfigPath);
+    throw error;
+  }
   return tempConfigPath;
 }
 
@@ -422,7 +562,7 @@ function runDenoCheck(
       `--allow-import=${DENO_IMPORT_ALLOWLIST}`,
       ...targets,
     ],
-    cwd: decodeFileUrlPath(normalizeDirUrl(REPO_ROOT_URL)).replace(/\/$/, ''),
+    cwd: decodeLocalFileUrlPath(normalizeDirUrl(REPO_ROOT_URL)).replace(/\/$/, ''),
     env: { NO_COLOR: '1' },
     stdout: 'piped',
     stderr: 'piped',
@@ -465,20 +605,28 @@ function resolveDiagnosticFilePath(
   normalizedRootDirPath: string,
   allowedFiles: ReadonlySet<string> | undefined,
   allowExternalFilePath: string | undefined,
-  rawOutput: string,
+  lines: readonly string[],
+  errorLineIndex: number,
 ): string {
   let decodedPath: string;
   try {
-    decodedPath = normalizeFilePath(decodeFileUrlPath(new URL(fileUrlText)));
-  } catch {
-    throw buildParseError(`Invalid diagnostic file URL: ${fileUrlText}`, rawOutput);
+    decodedPath = normalizeFilePath(decodeLocalFileUrlPath(new URL(fileUrlText)));
+  } catch (error) {
+    throw buildParseError(
+      `Invalid local diagnostic file URL ${fileUrlText}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+      lines,
+      errorLineIndex,
+    );
   }
 
   if (allowExternalFilePath !== undefined) {
     if (decodedPath !== normalizeFilePath(allowExternalFilePath)) {
       throw buildParseError(
         `Diagnostic location ${decodedPath} did not match expected smoke fixture ${allowExternalFilePath}`,
-        rawOutput,
+        lines,
+        errorLineIndex,
       );
     }
     return decodedPath;
@@ -487,7 +635,8 @@ function resolveDiagnosticFilePath(
   if (!decodedPath.startsWith(normalizedRootDirPath)) {
     throw buildParseError(
       `Diagnostic location ${decodedPath} is outside repository root ${normalizedRootDirPath}`,
-      rawOutput,
+      lines,
+      errorLineIndex,
     );
   }
   const relativePath = decodedPath.slice(normalizedRootDirPath.length);
@@ -496,7 +645,8 @@ function resolveDiagnosticFilePath(
       `Diagnostic location ${relativePath} is outside scanned roots (${
         INDEXED_ACCESS_SCAN_ROOTS.join(', ')
       })`,
-      rawOutput,
+      lines,
+      errorLineIndex,
     );
   }
   return relativePath;
@@ -506,9 +656,12 @@ function normalizeDirUrl(url: URL): URL {
   return url.href.endsWith('/') ? url : new URL(`${url.href}/`);
 }
 
-function decodeFileUrlPath(url: URL): string {
+function decodeLocalFileUrlPath(url: URL): string {
   if (url.protocol !== 'file:') {
     throw new Error(`Expected file:// URL, received ${url.href}`);
+  }
+  if (url.hostname !== '') {
+    throw new Error(`Expected local file:/// URL without host authority, received ${url.href}`);
   }
   const decoded = decodeURIComponent(url.pathname);
   // Strip the leading slash before a Windows drive letter (`/C:/...` -> `C:/...`).
@@ -528,11 +681,18 @@ function formatToolchainContext(): string {
   return `Toolchain: Deno ${Deno.version.deno} / TypeScript ${Deno.version.typescript}.`;
 }
 
-function buildParseError(reason: string, rawOutput: string): Error {
-  const excerpt = rawOutput.length > 2000
-    ? `${rawOutput.slice(0, 1000)}\n...\n${rawOutput.slice(-1000)}`
-    : rawOutput;
-  return new Error(`${reason}\nRaw deno check output:\n${excerpt}`);
+function buildParseError(
+  reason: string,
+  lines: readonly string[],
+  focusLineIndex: number,
+): Error {
+  const start = Math.max(0, focusLineIndex - 12);
+  const end = Math.min(lines.length, focusLineIndex + 13);
+  const contextLines = lines
+    .slice(start, end)
+    .map((line, offset) => `${start + offset + 1}: ${line}`)
+    .join('\n');
+  return new Error(`${reason}\nOutput context around line ${focusLineIndex + 1}:\n${contextLines}`);
 }
 
 function safeRemoveFile(path: string): void {

@@ -42,6 +42,30 @@ function _checkControlOperationContractConstraints(): void {
     refusals: {},
   });
 
+  // Conditional querySerialization preserves literal method and status.
+  const makeConditionalRead = (useFilter: boolean) =>
+    defineControlOperation({
+      operationId: 'conditionalRead',
+      method: 'GET',
+      path: '/items',
+      query: z.strictObject({ filter: z.string(), raw: z.string() }),
+      querySerialization: useFilter ? { filter: 'json' } : { raw: 'json' },
+      success: { status: 204, body: { kind: 'empty' } },
+      refusals: {},
+    });
+  const conditionalRead = makeConditionalRead(true);
+
+  // Numeric query keys normalize to their string form matching Object.keys.
+  const numericQueryKeyRead = defineControlOperation({
+    operationId: 'numericQueryKeyRead',
+    method: 'GET',
+    path: '/items',
+    query: z.strictObject({ 0: z.string() }),
+    querySerialization: { 0: 'json' },
+    success: { status: 204, body: { kind: 'empty' } },
+    refusals: {},
+  });
+
   // Widened ControlOperationContract still passes compile-time checks to reach runtime guards.
   const widened: ControlOperationContract = validAction;
   defineControlOperation(widened);
@@ -61,7 +85,44 @@ function _checkControlOperationContractConstraints(): void {
       IsExactly<typeof readBotActivityContract.querySerialization.parameters_json, 'json'>
     >,
     ExpectTrue<IsExactly<typeof explicitUndefinedReceipt.method, 'GET'>>,
+    ExpectTrue<IsExactly<typeof conditionalRead.method, 'GET'>>,
+    ExpectTrue<IsExactly<typeof conditionalRead.success.status, 204>>,
+    ExpectTrue<IsExactly<typeof numericQueryKeyRead.method, 'GET'>>,
   ];
+
+  // Negative: GET + actionReceipt still fails with a conditional querySerialization map.
+  const makeBadConditionalGet = (useFilter: boolean) => {
+    const badSuccess = {
+      status: 204,
+      body: { kind: 'empty' },
+      actionReceipt: 'before_action',
+    } as const;
+    return defineControlOperation({
+      operationId: 'badConditionalGet',
+      method: 'GET',
+      path: '/items',
+      query: z.strictObject({ filter: z.string(), raw: z.string() }),
+      querySerialization: useFilter ? { filter: 'json' } : { raw: 'json' },
+      // @ts-expect-error GET operations cannot declare actionReceipt even with conditional querySerialization.
+      success: badSuccess,
+      refusals: {},
+    });
+  };
+  void makeBadConditionalGet;
+
+  // Negative: typo in only one branch of a conditional querySerialization map fails.
+  const makeBadConditionalTypo = (condition: boolean) =>
+    defineControlOperation({
+      operationId: 'badConditionalTypo',
+      method: 'GET',
+      path: '/items',
+      query: z.strictObject({ known: z.string() }),
+      // @ts-expect-error Undeclared key in one conditional branch is rejected.
+      querySerialization: condition ? { known: 'json' } : { typo: 'json' },
+      success: { status: 204, body: { kind: 'empty' } },
+      refusals: {},
+    });
+  void makeBadConditionalTypo;
 
   // Negative: GET + before_action receipt.
   const badGetBeforeActionSuccess = {
@@ -127,16 +188,14 @@ function _checkControlOperationContractConstraints(): void {
   });
 
   // Negative: querySerialization mixing valid and invalid keys.
+  const mixedSerialization = { filter: 'deepObject', extra: 'json' } as const;
   defineControlOperation({
     operationId: 'badSerializationMixed',
     method: 'GET',
     path: '/items',
     query: z.strictObject({ filter: z.string() }),
-    querySerialization: {
-      filter: 'deepObject',
-      // @ts-expect-error Extra key is not declared in query.shape.
-      extra: 'json',
-    },
+    // @ts-expect-error Extra key is not declared in query.shape.
+    querySerialization: mixedSerialization,
     success: { status: 204, body: { kind: 'empty' } },
     refusals: {},
   });

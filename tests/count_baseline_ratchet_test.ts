@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import {
   buildCountBaseline,
+  encodeRelativePathToUrl,
   evaluateCountRatchet,
   parseCountBaseline,
   serializeCountBaseline,
@@ -114,7 +115,7 @@ Deno.test('parseCountBaseline validates schema, canonical paths, duplicates, spe
     );
   }
 
-  // Stale or renamed files fail closed.
+  // Stale or renamed files fail closed and include the refresh command when provided.
   assertThrows(
     () =>
       parseCountBaseline(
@@ -122,10 +123,17 @@ Deno.test('parseCountBaseline validates schema, canonical paths, duplicates, spe
         scanned,
         'stale.json',
         'Test baseline',
+        'deno task test:update-baseline',
       ),
     Error,
-    'stale or out-of-scope file tests/removed_test.ts',
+    'deno task test:update-baseline',
   );
+
+  // Special URL characters in filesystem names are encoded per segment rather than truncated.
+  const encodedUrl = encodeRelativePathToUrl(new URL('file:///repo/'), 'tests/case#1?v=2.ts');
+  assertEquals(encodedUrl.href, 'file:///repo/tests/case%231%3Fv%3D2.ts');
+  assertEquals(encodedUrl.hash, '');
+  assertEquals(encodedUrl.search, '');
 });
 
 Deno.test('evaluateCountRatchet enforces strict bidirectional parity and build/serialize round-trips deterministically', () => {

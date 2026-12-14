@@ -52,6 +52,26 @@ function compareAscii(left: string, right: string): number {
 }
 
 /**
+ * Encodes a canonical repo-relative filesystem path as a `file://` URL under `repoRootUrl`,
+ * escaping every path segment so characters such as `#`, `?`, `%`, or spaces are preserved
+ * literally rather than interpreted as URL fragments or queries.
+ */
+export function encodeRelativePathToUrl(
+  repoRootUrl: URL,
+  relativePath: string,
+  { trailingSlash = false }: { readonly trailingSlash?: boolean } = {},
+): URL {
+  const normalizedRootUrl = repoRootUrl.href.endsWith('/')
+    ? repoRootUrl
+    : new URL(`${repoRootUrl.href}/`);
+  const encoded = relativePath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  return new URL(trailingSlash ? `${encoded}/` : encoded, normalizedRootUrl);
+}
+
+/**
  * Recursively lists `.ts` files under `roots` relative to `repoRootUrl`, sorted in ASCII order and
  * skipping symlinks and generated directories.
  */
@@ -60,11 +80,9 @@ export function listTypeScriptFiles(
   roots: readonly string[],
 ): string[] {
   const files: string[] = [];
-  const rootPrefix = repoRootUrl.href.endsWith('/') ? repoRootUrl.href : `${repoRootUrl.href}/`;
-  const normalizedRootUrl = new URL(rootPrefix);
 
   function walk(relativeDir: string): void {
-    const dirUrl = new URL(`${relativeDir}/`, normalizedRootUrl);
+    const dirUrl = encodeRelativePathToUrl(repoRootUrl, relativeDir, { trailingSlash: true });
     const entries: Deno.DirEntry[] = [];
     for (const entry of Deno.readDirSync(dirUrl)) {
       entries.push(entry);
@@ -101,12 +119,16 @@ export function parseCountBaseline(
   scannedFiles: ReadonlySet<string>,
   sourceName: string,
   baselineLabel: string,
+  updateTaskCommand?: string,
 ): ReadonlyMap<string, number> {
   const parsed = parseCountBaselineRaw(text, sourceName, baselineLabel);
   for (const filePath of parsed.keys()) {
     if (!scannedFiles.has(filePath)) {
+      const refreshHint = updateTaskCommand === undefined
+        ? ''
+        : `; refresh the baseline locally with \`${updateTaskCommand}\``;
       throw new Error(
-        `${baselineLabel} ${sourceName} lists stale or out-of-scope file ${filePath}`,
+        `${baselineLabel} ${sourceName} lists stale or out-of-scope file ${filePath}${refreshHint}`,
       );
     }
   }
@@ -208,31 +230,14 @@ export function evaluateCountRatchet(
   scannedFiles: ReadonlySet<string>,
   messages: CountRatchetMessages,
 ): CountRatchetResult {
-  const outOfScopeFiles: string[] = [];
-  for (const filePath of actualCountsByFile.keys()) {
-    if (!scannedFiles.has(filePath)) {
-      outOfScopeFiles.push(filePath);
-    }
-  }
-  for (const filePath of baselineCountsByFile.keys()) {
-    if (!scannedFiles.has(filePath) && !outOfScopeFiles.includes(filePath)) {
-      outOfScopeFiles.push(filePath);
-    }
-  }
-  outOfScopeFiles.sort(compareAscii);
-
-  const increases: CountDrift[] = [];
-  const decreases: CountDrift[] = [];
-  const sortedScanned = [...scannedFiles].sort(compareAscii);
-  for (const filePath of sortedScanned) {
-    const baselineCount = baselineCountsByFile.get(filePath) ?? 0;
-    const actualCount = actualCountsByFile.get(filePath) ?? 0;
-    if (actualCount > baselineCount) {
-      increases.push({ filePath, baselineCount, actualCount });
-    } else if (actualCount < baselineCount) {
-      decreases.push({ filePath, baselineCount, actualCount });
-    }
-  }
+  const { increases, decreases, staleBaselineFiles, outOfScopeActualFiles } = diffCountsByFile(
+    baselineCountsByFile,
+    actualCountsByFile,
+    scannedFiles,
+  );
+  const outOfScopeFiles = [...new Set([...outOfScopeActualFiles, ...staleBaselineFiles])].sort(
+    compareAscii,
+  );
 
   const failures: string[] = [];
   if (outOfScopeFiles.length > 0) {
@@ -240,6 +245,7 @@ export function evaluateCountRatchet(
       `${messages.baselineLabel} encountered out-of-scope or stale path(s): ${
         outOfScopeFiles.join(', ')
       }`,
+      `If files were removed or renamed, refresh the baseline locally with \`${messages.updateTaskCommand}\` and review the diff.`,
     );
   }
   if (increases.length > 0) {
@@ -283,26 +289,43 @@ export function summarizeBaselineUpdate(
   nextCountsByFile: ReadonlyMap<string, number>,
   scannedFiles: ReadonlySet<string>,
 ): BaselineUpdateSummary {
+  const { increases, decreases, staleBaselineFiles } = diffCountsByFile(
+    previousBaseline,
+    nextCountsByFile,
+    scannedFiles,
+  );
+  return { increases, decreases, removedFiles: staleBaselineFiles };
+}
+
+function diffCountsByFile(
+  baselineCountsByFile: ReadonlyMap<string, number>,
+  actualCountsByFile: ReadonlyMap<string, number>,
+  scannedFiles: ReadonlySet<string>,
+): {
+  readonly increases: readonly CountDrift[];
+  readonly decreases: readonly CountDrift[];
+  readonly staleBaselineFiles: readonly string[];
+  readonly outOfScopeActualFiles: readonly string[];
+} {
+  const outOfScopeActualFiles = [...actualCountsByFile.keys()]
+    .filter((filePath) => !scannedFiles.has(filePath))
+    .sort(compareAscii);
+  const staleBaselineFiles = [...baselineCountsByFile.keys()]
+    .filter((filePath) => !scannedFiles.has(filePath))
+    .sort(compareAscii);
+
   const increases: CountDrift[] = [];
   const decreases: CountDrift[] = [];
-  const removedFiles: string[] = [];
-
-  for (const filePath of [...previousBaseline.keys()].sort(compareAscii)) {
-    if (!scannedFiles.has(filePath)) {
-      removedFiles.push(filePath);
-    }
-  }
-  const allScanned = [...scannedFiles].sort(compareAscii);
-  for (const filePath of allScanned) {
-    const baselineCount = previousBaseline.get(filePath) ?? 0;
-    const actualCount = nextCountsByFile.get(filePath) ?? 0;
+  for (const filePath of [...scannedFiles].sort(compareAscii)) {
+    const baselineCount = baselineCountsByFile.get(filePath) ?? 0;
+    const actualCount = actualCountsByFile.get(filePath) ?? 0;
     if (actualCount > baselineCount) {
       increases.push({ filePath, baselineCount, actualCount });
     } else if (actualCount < baselineCount) {
       decreases.push({ filePath, baselineCount, actualCount });
     }
   }
-  return { increases, decreases, removedFiles };
+  return { increases, decreases, staleBaselineFiles, outOfScopeActualFiles };
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
