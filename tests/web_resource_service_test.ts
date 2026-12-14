@@ -2,9 +2,12 @@ import { WebResourceRepository } from '../src/repositories/web_resource/web_reso
 import { WebFileDownloader } from '../src/services/domain/web_file_download.ts';
 import { WebResourceService } from '../src/services/domain/web_resource.ts';
 import { createRealTimeScheduler } from './support/scheduler.ts';
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 
 Deno.test('WebResourceService serves what a test registered for each spelling of a URL', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const registration = webResources.registerWebResource({
     url: 'https://Example.com/files/report.pdf#page=2',
     status: 200,
@@ -46,7 +49,9 @@ Deno.test('WebResourceService serves what a test registered for each spelling of
 });
 
 Deno.test('WebResourceService refuses invalid URLs and answers unregistered ones as unreachable', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const registration = webResources.registerWebResource({
     url: 'ftp://example.com/report.pdf',
     status: 200,
@@ -71,7 +76,9 @@ Deno.test('WebResourceService refuses invalid URLs and answers unregistered ones
 });
 
 Deno.test('WebResourceService serves URLs with userinfo, which TDLib reads', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const registration = webResources.registerWebResource({
     url: 'https://user:secret@example.com/private.pdf',
     status: 200,
@@ -93,7 +100,9 @@ Deno.test('WebResourceService serves URLs with userinfo, which TDLib reads', asy
 });
 
 Deno.test('WebResourceService refuses header values a response cannot carry', () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   for (
     const header of [{ contentType: 'text/plain\r\nX-Injected: 1' }, {
       location: '/next\nX-Injected: 1',
@@ -112,7 +121,9 @@ Deno.test('WebResourceService refuses header values a response cannot carry', ()
 });
 
 Deno.test('WebResourceService declares the length of the body it serves', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   webResources.registerWebResource({
     url: 'https://example.com/none',
     status: 204,
@@ -125,7 +136,9 @@ Deno.test('WebResourceService declares the length of the body it serves', async 
 });
 
 Deno.test('WebResourceService refuses statuses a response cannot carry', () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   for (const status of [101, 199, 600, 200.5]) {
     const registration = webResources.registerWebResource({
       url: 'https://example.com/a.pdf',

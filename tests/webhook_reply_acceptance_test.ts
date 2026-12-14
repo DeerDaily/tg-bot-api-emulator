@@ -12,6 +12,7 @@ import { BotUpdateRepository } from '../src/repositories/bot_update/bot_update.t
 import { BotUpdateSubscriptionRepository } from '../src/repositories/bot_update_subscription/bot_update_subscription.ts';
 import { BotWebhookRepository } from '../src/repositories/bot_webhook/bot_webhook.ts';
 import { TelegramIdentityRepository } from '../src/repositories/telegram_identity/telegram_identity.ts';
+import { WebhookAttemptRepository } from '../src/repositories/webhook_attempt/webhook_attempt.ts';
 import { BotActivityService } from '../src/services/bot_activity/bot_activity.ts';
 import { BotUpdateConsumerService } from '../src/services/update_consumers/bot_update_consumer.ts';
 import { BotUpdatePollingService } from '../src/services/update_polling/bot_update_polling.ts';
@@ -60,7 +61,7 @@ Deno.test('the next update of a queue is delivered while the previous reply is s
     const deliveredBeforeRelease = fixture.receivedRequests.map(({ updateId }) => updateId);
 
     // Neither expiry nor a replacement webhook sends the accepted update again.
-    const expiry = await webhookAttempts.expireAttempt(botId, 1);
+    const expiry = await expireAttempt(webhookAttempts, botId, 1);
     updateConsumers.setWebhook(botId, { ...webhookRequest(), url: REPLACEMENT_WEBHOOK_URL });
     heldReplies.releaseAll();
     await heldReplies.waitForFinishedCount(2);
@@ -125,7 +126,7 @@ Deno.test('An attempt whose webhook answered completely is accepted before its r
     assertEquals(
       [
         heldReplies.startedCount,
-        await webhookAttempts.expireAttempt(botId, 1),
+        await expireAttempt(webhookAttempts, botId, 1),
         listAttempts(webhookAttempts, botId).map(describeAttemptState),
         updateConsumers.getWebhookInfo(botId).pending_update_count,
       ],
@@ -457,7 +458,7 @@ async function applyControl(control: AttemptControl, fixture: AcceptanceFixture)
       updateConsumers.deleteWebhook(botId, { dropPendingUpdates: false });
       return undefined;
     case 'expiry':
-      return await webhookAttempts.expireAttempt(botId, 1);
+      return await expireAttempt(webhookAttempts, botId, 1);
   }
 }
 
@@ -533,10 +534,10 @@ function createAcceptanceFixture(
   respond: (request: Request) => Response | Promise<Response>,
 ) {
   const journal = createTestChangeJournal();
-  const bots = new BotRepository();
+  const bots = new BotRepository(journal);
   const virtualUsers = new VirtualUserService({
     identities: new TelegramIdentityRepository(journal),
-    accounts: new AccountRepository(),
+    accounts: new AccountRepository(journal),
     bots,
   });
   const botId =
@@ -549,6 +550,8 @@ function createAcceptanceFixture(
   });
   const webhookAttempts = new WebhookAttemptScheduler({
     bots,
+    attempts: new WebhookAttemptRepository(journal),
+    transactions: { runAfterPublication: (effect) => journal.notifyAfterPublication(effect) },
     attemptTimeoutMilliseconds: WEBHOOK_ATTEMPT_TIMEOUT_MILLISECONDS,
     scheduler: createRealTimeScheduler(),
   });
@@ -614,6 +617,17 @@ function createAcceptanceFixture(
     /** Resolves once the webhook has received `count` requests, failing after a second. */
     waitForRequestCount: (count: number) => requestCounter.waitForCount(count),
   };
+}
+
+async function expireAttempt(
+  webhookAttempts: WebhookAttemptScheduler,
+  botId: number,
+  attemptId: number,
+) {
+  const admission = webhookAttempts.admitAttemptExpiry(botId, attemptId);
+  return admission.expired
+    ? { expired: true as const, attempt: await admission.waitForSettlement() }
+    : admission;
 }
 
 function listAttempts(

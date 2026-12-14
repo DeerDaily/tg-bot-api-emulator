@@ -155,16 +155,17 @@ function expiryOf(result: ExpireChatActionResult): string {
 }
 
 function createChatActionFixture() {
-  const identities = new TelegramIdentityRepository(createTestChangeJournal());
-  const accounts = new AccountRepository();
-  const bots = new BotRepository();
+  const journal = createTestChangeJournal();
+  const identities = new TelegramIdentityRepository(journal);
+  const accounts = new AccountRepository(journal);
+  const bots = new BotRepository(journal);
   const virtualUsers = new VirtualUserService({ identities, accounts, bots });
-  const sharedChats = new SharedChatRepository(createTestChangeJournal());
+  const sharedChats = new SharedChatRepository(journal);
   const chatActions = new ChatActionService({
     accounts,
     bots,
     sharedChats,
-    chatActions: new ChatActionRepository(createTestChangeJournal()),
+    chatActions: new ChatActionRepository(journal),
   });
   return {
     chatActions,

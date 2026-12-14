@@ -31,7 +31,6 @@ import {
   type BotApiStepCall,
   type BotApiStepResult,
   commandMethodOfSteps,
-  handledMethodOfSteps,
   proceedWith,
   startSteps,
 } from '../method_steps.ts';
@@ -104,11 +103,11 @@ type MyCommandsTarget = Omit<
 
 /**
  * The methods that read or change how the bot presents itself: its identity, commands, default
- * administrator rights, menu button and descriptions. Each change is executed as a command in its
- * call's transaction; the reads change nothing, and answer from their handlers.
+ * administrator rights, menu button and descriptions. Each executes as a command in its call's
+ * transaction.
  */
 export const BOT_PROFILE_METHODS: readonly BotApiMethod[] = [
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getMe',
     recordsActivity: true,
     parameters: getMeParametersSchema,
@@ -140,7 +139,7 @@ export const BOT_PROFILE_METHODS: readonly BotApiMethod[] = [
       });
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getMyCommands',
     recordsActivity: true,
     parameters: myCommandsTargetParametersSchema,
@@ -205,7 +204,7 @@ export const BOT_PROFILE_METHODS: readonly BotApiMethod[] = [
       return botApiResult(true);
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getMyDefaultAdministratorRights',
     recordsActivity: true,
     parameters: getMyDefaultAdministratorRightsParametersSchema,
@@ -263,7 +262,7 @@ export const BOT_PROFILE_METHODS: readonly BotApiMethod[] = [
         });
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getChatMenuButton',
     recordsActivity: true,
     parameters: getChatMenuButtonParametersSchema,
@@ -306,7 +305,7 @@ export const BOT_PROFILE_METHODS: readonly BotApiMethod[] = [
         languageCode,
       }),
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getMyDescription',
     recordsActivity: true,
     parameters: myDescriptionTargetParametersSchema,
@@ -325,7 +324,7 @@ export const BOT_PROFILE_METHODS: readonly BotApiMethod[] = [
         });
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getMyShortDescription',
     recordsActivity: true,
     parameters: myDescriptionTargetParametersSchema,

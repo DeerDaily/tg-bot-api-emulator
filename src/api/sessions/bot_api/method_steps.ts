@@ -111,7 +111,6 @@ export interface BotApiStepCall<Parameters> {
  */
 interface BotApiMethodOfSteps<Schema extends z.ZodType, Prepared> {
   readonly name: string;
-  readonly recordsActivity: boolean;
   readonly parameters: Schema;
   readonly steps: (call: BotApiStepCall<z.output<Schema>>) => BotApiSteps<Prepared>;
 }
@@ -122,6 +121,7 @@ interface BotApiMethodOfSteps<Schema extends z.ZodType, Prepared> {
  */
 interface BotApiCommandMethodOfSteps<Schema extends z.ZodType, Prepared>
   extends BotApiMethodOfSteps<Schema, Prepared> {
+  readonly recordsActivity: true;
   /**
    * Checks every condition that depends on the session's state, then changes the session and
    * answers the call, as a command's `execute` does.
@@ -152,6 +152,7 @@ export function commandMethodOfSteps<Schema extends z.ZodType, Prepared>(
  */
 interface BotApiWaitingCommandMethodOfSteps<Schema extends z.ZodType, Prepared, Ready>
   extends BotApiMethodOfSteps<Schema, Prepared> {
+  readonly recordsActivity: true;
   /**
    * Waits for what the steps read names, checking the session's commit gate as soon as each of
    * its waits ends, as `BotApiMethodContext` describes: `SESSION_ENDED` once the session has
@@ -194,28 +195,29 @@ export function waitingCommandMethodOfSteps<Schema extends z.ZodType, Prepared, 
 }
 
 /**
- * A method whose handler runs its steps, then `execute`, which answers the call and commits its
- * own changes, as a `BotApiMethodHandler` does; one that waits, as a long poll does, checks its
- * session as such a handler does.
+ * The long-polling `getUpdates` method: its steps validate parameters, then `execute` runs its own
+ * wait and confirmation transactions outside a single call-wide transaction.
  */
-interface BotApiHandledMethodOfSteps<Schema extends z.ZodType, Prepared>
+interface BotApiPollingMethodOfSteps<Schema extends z.ZodType, Prepared>
   extends BotApiMethodOfSteps<Schema, Prepared> {
+  readonly name: 'getUpdates';
+  readonly recordsActivity: false;
   readonly execute: (
     context: BotApiMethodContext,
     prepared: Prepared,
   ) => BotApiMethodOutcome | Promise<BotApiMethodOutcome>;
-  /** The answer a call receives once its session has ended, as a method record declares it. */
-  readonly answerOnceSessionEnded?: BotApiMethodAnswer;
+  /** The answer a long poll receives once its session has ended. */
+  readonly answerOnceSessionEnded: BotApiMethodAnswer;
 }
 
-/** The method record of a method that `BotApiHandledMethodOfSteps` defines. */
-export function handledMethodOfSteps<Schema extends z.ZodType, Prepared>(
-  { execute, answerOnceSessionEnded, ...method }: BotApiHandledMethodOfSteps<Schema, Prepared>,
+/** The method record for `getUpdates`, the sole self-managed long-polling Bot API method. */
+export function pollingMethodOfSteps<Schema extends z.ZodType, Prepared>(
+  { execute, answerOnceSessionEnded, ...method }: BotApiPollingMethodOfSteps<Schema, Prepared>,
 ): BotApiMethod {
   return {
     name: method.name,
     recordsActivity: method.recordsActivity,
-    ...(answerOnceSessionEnded === undefined ? {} : { answerOnceSessionEnded }),
+    answerOnceSessionEnded,
     handler: (context, parameters, uploadedFiles) => {
       const result = runSteps(method, context, parameters, uploadedFiles);
       return result.proceeds ? execute(context, result.value) : result.answer;

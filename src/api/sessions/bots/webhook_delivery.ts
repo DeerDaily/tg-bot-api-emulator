@@ -80,17 +80,20 @@ export function createWebhookDeliveryRoutes(mountPath: string): Hono<SessionRout
     webhookDeliveryRoutes,
     mountPath,
     expireWebhookAttemptContract,
-    async ({ params: { botId, webhookAttemptId } }, context) => {
-      const result = await context.get('emulationSession').webhookAttempts.expireAttempt(
+    ({ params: { botId, webhookAttemptId } }, context) => {
+      const admission = context.get('emulationSession').webhookAttempts.admitAttemptExpiry(
         botId,
         webhookAttemptId,
       );
-      if (result.expired) {
-        return { status: 200, body: presentWebhookAttempt(result.attempt) };
+      if (!admission.expired) {
+        return admission.reason === 'attempt_not_in_flight'
+          ? { status: 409, body: { reason: admission.reason } }
+          : { status: 404, body: { reason: admission.reason } };
       }
-      return result.reason === 'attempt_not_in_flight'
-        ? { status: 409, body: { reason: result.reason } }
-        : { status: 404, body: { reason: result.reason } };
+      return admission.waitForSettlement().then((attempt) => ({
+        status: 200 as const,
+        body: presentWebhookAttempt(attempt),
+      }));
     },
   );
 

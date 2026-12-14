@@ -8,7 +8,7 @@ import { type BotApiFamilyContext, type BotApiMethod, botApiResult } from '../me
 import {
   answerWith,
   type BotApiStepResult,
-  handledMethodOfSteps,
+  commandMethodOfSteps,
   proceedWith,
   startSteps,
 } from '../method_steps.ts';
@@ -28,7 +28,7 @@ type PreparedBotFile = Extract<
 
 /** The methods that prepare a file for the bot to download. */
 export const FILE_METHODS: readonly BotApiMethod[] = [
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getFile',
     recordsActivity: true,
     parameters: getFileParametersSchema,

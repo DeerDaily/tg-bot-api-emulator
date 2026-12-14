@@ -18,6 +18,7 @@ import {
   TEST_PUBLIC_ORIGIN,
 } from './support/emulation_api.ts';
 import { buildSessionServices } from './support/session_services.ts';
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 
 Deno.test('A body that is not JSON is an invalid_json issue of the whole body', async () => {
   await using testSession = await createTestSession();
@@ -499,16 +500,19 @@ function createUncheckedTestApi(
 function createExhaustedIdentityLifecycle(): SessionLifecycleService {
   return new SessionLifecycleService({
     sessionRepository: new SessionRepository(),
-    createEmulationSession: (id, options) => ({
-      ...buildSessionServices({ id, ...options }),
-      virtualUsers: new VirtualUserService({
-        identities: {
-          reserveIdentity: () => ({ reserved: false, reason: 'identity_limit_reached' }),
-        },
-        accounts: new AccountRepository(),
-        bots: new BotRepository(),
-      }),
-    }),
+    createEmulationSession: (id, options) => {
+      const journal = createTestChangeJournal();
+      return {
+        ...buildSessionServices({ id, ...options }),
+        virtualUsers: new VirtualUserService({
+          identities: {
+            reserveIdentity: () => ({ reserved: false, reason: 'identity_limit_reached' }),
+          },
+          accounts: new AccountRepository(journal),
+          bots: new BotRepository(journal),
+        }),
+      };
+    },
     generateSessionId: () => crypto.randomUUID(),
   });
 }

@@ -23,8 +23,27 @@ interface BotLookup {
   getById(botId: number): VirtualBot | undefined;
 }
 
+/** Staged storage for control-visible webhook delivery scheduling, attempts, and expiry holds. */
+interface WebhookAttemptStore {
+  getScheduling(botId: number): WebhookScheduling | undefined;
+  setScheduling(botId: number, scheduling: WebhookScheduling): void;
+  getAttempt(attemptId: number): WebhookAttempt | undefined;
+  setAttempt(attempt: WebhookAttempt): void;
+  listAttemptsOfBot(botId: number): readonly WebhookAttempt[];
+  hasPendingExpiry(attemptId: number): boolean;
+  reserveExpiry(attemptId: number): void;
+  clearPendingExpiry(attemptId: number): void;
+}
+
+interface WebhookAttemptTransactions {
+  /** Runs an irreversible delivery trigger only after the enclosing transaction publishes. */
+  runAfterPublication(effect: () => void): void;
+}
+
 interface WebhookAttemptSchedulerDependencies {
   readonly bots: BotLookup;
+  readonly attempts: WebhookAttemptStore;
+  readonly transactions: WebhookAttemptTransactions;
   /**
    * How long an automatically scheduled attempt may take before its deadline arrives, which is
    * `WEBHOOK_ATTEMPT_TIMEOUT_MILLISECONDS` outside tests.
@@ -84,11 +103,17 @@ type ReleaseWebhookRetryResult =
     readonly reason: 'bot_not_found' | 'attempt_not_found' | 'retry_not_waiting';
   };
 
-type ExpireWebhookAttemptResult =
+type AttemptExpiryAdmission =
   | {
     readonly expired: true;
-    /** The attempt once its outcome is decided. */
-    readonly attempt: WebhookAttempt;
+    /**
+     * Read-only waiter that subscribes to settlement and resolves with the attempt once its
+     * outcome is decided. Subscribing synchronously inside a transaction before returning the
+     * promise is safe when the caller publishes before awaiting it; callers must discard this
+     * waiter if the enclosing transaction aborts, as a retained waiter could otherwise observe a
+     * later settlement of the same attempt.
+     */
+    waitForSettlement(): Promise<WebhookAttempt>;
   }
   | {
     readonly expired: false;
@@ -127,18 +152,25 @@ interface OpenWebhookAttempt {
  */
 export class WebhookAttemptScheduler {
   readonly #bots: BotLookup;
+  readonly #attempts: WebhookAttemptStore;
+  readonly #transactions: WebhookAttemptTransactions;
   readonly #attemptTimeoutMilliseconds: number;
   readonly #scheduler: Scheduler;
-  readonly #schedulingByBotId = new Map<number, WebhookScheduling>();
-  /** Every attempt of the session, in the order they began, which is also the order of their IDs. */
-  readonly #attemptsById = new Map<number, WebhookAttempt>();
   readonly #openAttemptsById = new Map<number, OpenWebhookAttempt>();
   #lastAttemptId = 0;
 
   constructor(
-    { bots, attemptTimeoutMilliseconds, scheduler }: WebhookAttemptSchedulerDependencies,
+    {
+      bots,
+      attempts,
+      transactions,
+      attemptTimeoutMilliseconds,
+      scheduler,
+    }: WebhookAttemptSchedulerDependencies,
   ) {
     this.#bots = bots;
+    this.#attempts = attempts;
+    this.#transactions = transactions;
     this.#attemptTimeoutMilliseconds = attemptTimeoutMilliseconds;
     this.#scheduler = scheduler;
   }
@@ -155,7 +187,7 @@ export class WebhookAttemptScheduler {
     if (this.#bots.getById(botId) === undefined) {
       return { found: false, reason: 'bot_not_found' };
     }
-    this.#schedulingByBotId.set(botId, scheduling);
+    this.#attempts.setScheduling(botId, scheduling);
     return { found: true, scheduling };
   }
 
@@ -166,7 +198,7 @@ export class WebhookAttemptScheduler {
     }
     return {
       found: true,
-      attempts: [...this.#attemptsById.values()].filter((attempt) => attempt.botId === botId),
+      attempts: this.#attempts.listAttemptsOfBot(botId),
     };
   }
 
@@ -184,18 +216,18 @@ export class WebhookAttemptScheduler {
     if (releasedAttempt === undefined || openAttempt === undefined) {
       return { released: false, reason: 'retry_not_waiting' };
     }
-    this.#attemptsById.set(attemptId, releasedAttempt);
-    openAttempt.retryRelease.abort();
+    this.#attempts.setAttempt(releasedAttempt);
+    this.#transactions.runAfterPublication(() => openAttempt.retryRelease.abort());
     return { released: true, attempt: releasedAttempt };
   }
 
   /**
-   * Makes the deadline of the bot's attempt in flight arrive, as its timeout passing does, and
-   * resolves with the attempt once its outcome is decided. An attempt whose webhook answered
-   * completely is accepted at once, so it is no longer in flight, and neither is one whose delivery
-   * stopped, which is being cancelled.
+   * Synchronously admits expiring the bot's in-flight attempt, reserving it in the current
+   * transaction and deferring its deadline abort until publication. Returns a lazy waiter that
+   * resolves with the attempt once its outcome is decided. A reservation prevents a second expiry;
+   * the attempt remains `in_flight` until delivery settles it.
    */
-  async expireAttempt(botId: number, attemptId: number): Promise<ExpireWebhookAttemptResult> {
+  admitAttemptExpiry(botId: number, attemptId: number): AttemptExpiryAdmission {
     if (this.#bots.getById(botId) === undefined) {
       return { expired: false, reason: 'bot_not_found' };
     }
@@ -204,17 +236,27 @@ export class WebhookAttemptScheduler {
       return { expired: false, reason: 'attempt_not_found' };
     }
     const openAttempt = this.#openAttemptsById.get(attemptId);
-    // An attempt whose deadline has already arrived is about to fail, and one whose delivery
-    // stopped is about to be cancelled, so neither is expired.
+    // A reserved attempt remains visibly `in_flight` until settlement, while duplicate expiry
+    // admissions, already-aborted deadlines, and stopped deliveries are refused as not in flight.
     if (
       attempt.status !== 'in_flight' || openAttempt === undefined ||
+      this.#attempts.hasPendingExpiry(attemptId) ||
       openAttempt.deadline.signal.aborted || openAttempt.deliverySignal.aborted
     ) {
       return { expired: false, reason: 'attempt_not_in_flight' };
     }
-    openAttempt.deadline.abort();
-    await openAttempt.settled.promise;
-    return { expired: true, attempt: this.#getAttempt(attemptId) };
+    this.#attempts.reserveExpiry(attemptId);
+    this.#transactions.runAfterPublication(() => {
+      this.#attempts.clearPendingExpiry(attemptId);
+      openAttempt.deadline.abort();
+    });
+    return {
+      expired: true,
+      waitForSettlement: async () => {
+        await openAttempt.settled.promise;
+        return this.#getAttempt(attemptId);
+      },
+    };
   }
 
   /**
@@ -234,7 +276,7 @@ export class WebhookAttemptScheduler {
       settled: Promise.withResolvers(),
       deliverySignal,
     };
-    this.#attemptsById.set(identity.id, { ...identity, status: 'in_flight' });
+    this.#attempts.setAttempt({ ...identity, status: 'in_flight' });
     this.#openAttemptsById.set(identity.id, openAttempt);
     // An automatic attempt's timeout lasts until the attempt settles.
     const attemptSettlement = new AbortController();
@@ -253,7 +295,7 @@ export class WebhookAttemptScheduler {
         return false;
       }
       attemptSettlement.abort();
-      this.#attemptsById.set(identity.id, endedAttempt);
+      this.#attempts.setAttempt(endedAttempt);
       openAttempt.settled.resolve();
       return true;
     };
@@ -261,7 +303,7 @@ export class WebhookAttemptScheduler {
     const endRetry = (status: 'released' | 'cancelled') => {
       const endedAttempt = endWebhookRetry(this.#getAttempt(identity.id), status);
       if (endedAttempt !== undefined) {
-        this.#attemptsById.set(identity.id, endedAttempt);
+        this.#attempts.setAttempt(endedAttempt);
       }
     };
     const close = () => {
@@ -305,17 +347,17 @@ export class WebhookAttemptScheduler {
   }
 
   #getSchedulingOf(botId: number): WebhookScheduling {
-    return this.#schedulingByBotId.get(botId) ?? DEFAULT_WEBHOOK_SCHEDULING;
+    return this.#attempts.getScheduling(botId) ?? DEFAULT_WEBHOOK_SCHEDULING;
   }
 
   /** Finds an attempt of the bot; another bot's attempt is not found. */
   #findAttempt(botId: number, attemptId: number): WebhookAttempt | undefined {
-    const attempt = this.#attemptsById.get(attemptId);
+    const attempt = this.#attempts.getAttempt(attemptId);
     return attempt?.botId === botId ? attempt : undefined;
   }
 
   #getAttempt(attemptId: number): WebhookAttempt {
-    const attempt = this.#attemptsById.get(attemptId);
+    const attempt = this.#attempts.getAttempt(attemptId);
     if (attempt === undefined) {
       throw new Error(`Webhook attempt ${attemptId} was begun but is not recorded`);
     }

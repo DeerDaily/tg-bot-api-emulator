@@ -105,7 +105,7 @@ export async function callBotApiMethod(
 
 /**
  * Answers a call that names no method the emulator implements, however the call arrived, and
- * records it as bot activity, unless its session has ended.
+ * records it as bot activity when the request named a method, unless its session has ended.
  */
 export function rejectUnknownBotApiMethod(
   context: BotApiCallContext,
@@ -114,16 +114,19 @@ export function rejectUnknownBotApiMethod(
   uploadedFiles: BotApiUploadedFiles,
 ): BotApiCallOutcome {
   const answer = botApiError(404, 'Not Found: method not found');
-  const recording = context.session.transactions.execute(() =>
+  const execution = context.session.transactions.execute(() => {
+    if (requestedMethodName.length === 0) {
+      return;
+    }
     recordBotApiCall(context, {
       methodName: requestedMethodName,
       requestedMethodName,
       parameters,
       uploadedFiles,
       chatId: findNamedChatId(context, parameters),
-    }, answer)
-  );
-  return recording.executed ? { answered: true, answer } : SESSION_ENDED_CALL_OUTCOME;
+    }, answer);
+  });
+  return execution.executed ? { answered: true, answer } : SESSION_ENDED_CALL_OUTCOME;
 }
 
 /**

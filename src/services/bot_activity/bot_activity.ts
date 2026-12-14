@@ -90,6 +90,12 @@ export class BotActivityService {
   }
 
   recordBotApiCall(call: RecordedBotApiCall): void {
+    if (call.method.length === 0) {
+      throw new RangeError('Recorded Bot API call method must not be empty');
+    }
+    if (call.requestedMethod.length === 0) {
+      throw new RangeError('Recorded Bot API call requestedMethod must not be empty');
+    }
     this.#log.append({ kind: 'bot_api_call', ...call });
   }
 

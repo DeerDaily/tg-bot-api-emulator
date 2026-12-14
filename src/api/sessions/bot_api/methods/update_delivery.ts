@@ -13,7 +13,7 @@ import {
   answerWith,
   type BotApiStepResult,
   commandMethodOfSteps,
-  handledMethodOfSteps,
+  pollingMethodOfSteps,
   proceedWith,
   startSteps,
 } from '../method_steps.ts';
@@ -76,9 +76,9 @@ type SetWebhookParameters = z.output<typeof setWebhookParametersSchema>;
 type UpdateDeliveryContext = BotApiFamilyContext<'botUpdateConsumers'>;
 
 /**
- * The methods by which a bot receives updates: polling with `getUpdates`, or a webhook. Setting and
- * deleting a webhook execute as commands in their call's transaction; a `getUpdates` call executes
- * a command when it arrives, and another when its long poll's wait ends.
+ * The methods by which a bot receives updates: polling with `getUpdates`, or a webhook. Webhook
+ * methods execute as commands in their call's transaction; `getUpdates` is the sole self-managed
+ * polling method, executing a command when it arrives and another when its long poll's wait ends.
  */
 export const UPDATE_DELIVERY_METHODS: readonly BotApiMethod[] = [
   commandMethodOfSteps({
@@ -96,7 +96,7 @@ export const UPDATE_DELIVERY_METHODS: readonly BotApiMethod[] = [
       return botApiResult(true, SET_WEBHOOK_OUTCOME_DESCRIPTIONS[outcome]);
     },
   }),
-  handledMethodOfSteps({
+  pollingMethodOfSteps({
     name: 'getUpdates',
     recordsActivity: false,
     parameters: getUpdatesParametersSchema,
@@ -125,7 +125,7 @@ export const UPDATE_DELIVERY_METHODS: readonly BotApiMethod[] = [
     // passes does; it confirms nothing.
     answerOnceSessionEnded: botApiResult([]),
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getWebhookInfo',
     recordsActivity: true,
     parameters: getWebhookInfoParametersSchema,

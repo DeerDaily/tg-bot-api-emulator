@@ -28,6 +28,7 @@ import { QueuedBotApiAnswerRepository } from '../repositories/queued_bot_api_ans
 import { SharedChatRepository } from '../repositories/shared_chat/shared_chat.ts';
 import { TelegramIdentityRepository } from '../repositories/telegram_identity/telegram_identity.ts';
 import { WebResourceRepository } from '../repositories/web_resource/web_resource.ts';
+import { WebhookAttemptRepository } from '../repositories/webhook_attempt/webhook_attempt.ts';
 import { MessageBoxRepository } from '../repositories/message_box/message_box.ts';
 import { createAccountChatMessageReader } from '../services/domain/account_chat_message.ts';
 import { BotActivityService } from '../services/bot_activity/bot_activity.ts';
@@ -106,15 +107,14 @@ export function createEmulationSession(
 ): EmulationSession {
   const sessionEnd = new AbortController();
   const lifetime = new SessionLifetime(sessionEnd.signal);
-  // The repositories given the journal stage their writes in the session's transactions; the
-  // others' writes are final at once.
+  // Every repository of the session stages its writes in the session's transactions.
   const journal = new SessionChangeJournal({
     reportNotificationFailure: (error) =>
       console.error('A consumer failed on being notified of a published change', error),
   });
   const identities = new TelegramIdentityRepository(journal);
-  const accounts = new AccountRepository();
-  const bots = new BotRepository();
+  const accounts = new AccountRepository(journal);
+  const bots = new BotRepository(journal);
   const virtualUsers = new VirtualUserService({ identities, accounts, bots });
   const getAccountPrivateForwardName = (userId: number) => {
     const account = accounts.getById(userId);
@@ -304,7 +304,7 @@ export function createEmulationSession(
     messageSending,
     getPrivateForwardName: getAccountPrivateForwardName,
   });
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({ webResources: new WebResourceRepository(journal) });
   const mediaFiles = new MediaFileService({
     files,
     uploadProfile,
@@ -406,6 +406,8 @@ export function createEmulationSession(
   });
   const webhookAttempts = new WebhookAttemptScheduler({
     bots,
+    attempts: new WebhookAttemptRepository(journal),
+    transactions,
     attemptTimeoutMilliseconds: WEBHOOK_ATTEMPT_TIMEOUT_MILLISECONDS,
     scheduler,
   });

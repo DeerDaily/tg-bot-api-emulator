@@ -1,7 +1,13 @@
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
+import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 
 export class AccountRepository {
-  readonly #accountsById = new Map<number, VirtualAccount>();
+  readonly #accountsById: TransactionalMap<number, VirtualAccount>;
+
+  constructor(staging: ChangeStaging) {
+    this.#accountsById = new TransactionalMap(staging);
+  }
 
   add(account: VirtualAccount): boolean {
     if (this.#accountsById.has(account.profile.id)) {
