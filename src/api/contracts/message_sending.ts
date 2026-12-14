@@ -5,7 +5,12 @@
  */
 import { z } from 'zod';
 
-import { MAX_MESSAGE_TEXT_LENGTH, messageEntityInputSchema } from './account_messages.ts';
+import {
+  MAX_ALBUM_MESSAGE_COUNT,
+  MAX_CONTACT_NAME_LENGTH,
+  MAX_TEXT_MESSAGE_LENGTH,
+} from '../../protocol/message_limits.ts';
+import { messageEntityInputSchema } from './account_messages.ts';
 import { accountPathSchema } from './accounts.ts';
 import { privateMessageSchema, supergroupMessageSchema } from './chat_messages.ts';
 import { voiceMimeTypeSchema } from './message_media.ts';
@@ -16,12 +21,6 @@ import {
   base64TextSchema,
   messageTargetSchema,
 } from './wire_fields.ts';
-
-/** The most messages of an album. */
-export const MAX_ALBUM_MESSAGE_COUNT = 10;
-
-/** The most characters of a contact's first or last name, as TDLib limits them. */
-export const MAX_CONTACT_NAME_LENGTH = 64;
 
 /** Entities an account specifies, as `messageEntityInputSchema` reads each; omitted for none. */
 export const messageEntityInputListSchema = z.array(messageEntityInputSchema).optional();
@@ -188,7 +187,7 @@ const accountContactSchema = z.strictObject({
 const sendAccountMessageRequestSchema = z.union([
   z.strictObject({
     ...sentMessageTargetShape,
-    text: z.string().min(1).max(MAX_MESSAGE_TEXT_LENGTH),
+    text: z.string().min(1).max(MAX_TEXT_MESSAGE_LENGTH),
     entities: messageEntityInputListSchema,
   }),
   z.strictObject({ ...sentMessageTargetShape, ...accountPhotoShape }),

@@ -1,3 +1,4 @@
+import { MAX_ALBUM_MESSAGE_COUNT } from '../src/protocol/message_limits.ts';
 import { assertEquals } from '@std/assert';
 import {
   type AlbumMember,
@@ -5,7 +6,6 @@ import {
   checkAlbumComposition,
   formsAlbum,
   groupRepeatedAlbums,
-  MAX_ALBUM_MESSAGE_COUNT,
   toAlbumMember,
 } from '../src/types/media_album.ts';
 import type {

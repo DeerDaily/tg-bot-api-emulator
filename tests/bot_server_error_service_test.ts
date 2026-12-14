@@ -25,9 +25,25 @@ Deno.test('BotServerErrorService answers the next matching calls in queue order'
     botServerErrors.takeServerErrorResponse(botId, 'sendMessage'),
   ];
   const remaining = botServerErrors.listServerErrorResponses(botId);
+  // Generic entry queued before method-specific entry is consumed first, and counts stop at zero.
+  botServerErrors.queueServerErrorResponses(botId, { errorCode: 500, remainingCount: 3 });
+  botServerErrors.queueServerErrorResponses(botId, {
+    methodName: 'sendMessage',
+    errorCode: 503,
+    remainingCount: 2,
+  });
+  const drained = Array.from(
+    { length: 7 },
+    () => botServerErrors.takeServerErrorResponse(botId, 'sendMessage'),
+  );
   assertEquals(
-    [errorCodes, remaining],
-    [[undefined, 500, 503, undefined, 500, undefined], { found: true, responses: [] }],
+    [errorCodes, remaining, drained, botServerErrors.listServerErrorResponses(botId)],
+    [
+      [undefined, 500, 503, undefined, 500, undefined],
+      { found: true, responses: [] },
+      [500, 500, 500, 503, 503, undefined, undefined],
+      { found: true, responses: [] },
+    ],
     'Expected each call to take the earliest matching answer, and none once all were taken',
   );
 });
@@ -59,31 +75,6 @@ Deno.test('BotServerErrorService lists remaining answers and refuses unknown bot
       { found: false, reason: 'bot_not_found' },
     ],
     'Expected the remaining answers, and unknown bots refused',
-  );
-});
-
-Deno.test('BotServerErrorService hands each queued answer to exactly one call', () => {
-  using session = buildSessionServices();
-  const { virtualUsers, botServerErrors } = session;
-  const botId = createBot(virtualUsers, 'test_bot');
-  botServerErrors.queueServerErrorResponses(botId, { errorCode: 500, remainingCount: 3 });
-  botServerErrors.queueServerErrorResponses(botId, {
-    methodName: 'sendMessage',
-    errorCode: 503,
-    remainingCount: 2,
-  });
-
-  const errorCodes = Array.from(
-    { length: 8 },
-    () => botServerErrors.takeServerErrorResponse(botId, 'sendMessage'),
-  );
-  assertEquals(
-    [errorCodes, botServerErrors.listServerErrorResponses(botId)],
-    [
-      [500, 500, 500, 503, 503, undefined, undefined, undefined],
-      { found: true, responses: [] },
-    ],
-    'Expected five failures, then calls that run, without the counts going below zero',
   );
 });
 

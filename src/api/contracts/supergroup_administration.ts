@@ -5,6 +5,10 @@
  */
 import { z } from 'zod';
 
+import {
+  CHAT_PERMISSIONS,
+  SUPERGROUP_ADMINISTRATOR_RIGHTS,
+} from '../../protocol/supergroup_rights.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import {
@@ -13,50 +17,6 @@ import {
   supergroupUserPathSchema,
 } from './supergroups.ts';
 import { telegramObjectSchema, telegramUserIdSchema } from './wire_fields.ts';
-
-/**
- * A supergroup administrator right, by the Bot API's name. Any right includes `can_manage_chat`,
- * as on Telegram.
- */
-export const SUPERGROUP_ADMINISTRATOR_RIGHTS = [
-  'can_manage_chat',
-  'can_change_info',
-  'can_delete_messages',
-  'can_invite_users',
-  'can_restrict_members',
-  'can_pin_messages',
-  'can_manage_topics',
-  'can_promote_members',
-  'can_manage_video_chats',
-  'can_post_stories',
-  'can_edit_stories',
-  'can_delete_stories',
-  'can_manage_tags',
-  'can_send_welcome_messages',
-] as const;
-
-/**
- * A permission a supergroup grants its members, by the Bot API's `ChatPermissions` name.
- * `can_send_media_messages`, which the Bot API derives from the media permissions, is none.
- */
-export const CHAT_PERMISSIONS = [
-  'can_send_messages',
-  'can_send_audios',
-  'can_send_documents',
-  'can_send_photos',
-  'can_send_videos',
-  'can_send_video_notes',
-  'can_send_voice_notes',
-  'can_send_polls',
-  'can_send_other_messages',
-  'can_add_web_page_previews',
-  'can_react_to_messages',
-  'can_edit_tag',
-  'can_change_info',
-  'can_invite_users',
-  'can_pin_messages',
-  'can_manage_topics',
-] as const;
 
 /** An object with a member of `schema` for each name. */
 function shapeOf<const Name extends string, Schema extends z.ZodType>(

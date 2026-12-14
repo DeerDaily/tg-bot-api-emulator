@@ -3,24 +3,9 @@ import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type {
   PrivateChatAddress,
   PrivateChatKey,
-  PrivateConversation,
   PrivateConversationKey,
 } from '../../types/virtual_chat.ts';
 import type { CanonicalMessageId, PrivateMessage } from '../../types/virtual_message.ts';
-
-export type PrivateConversationActivationFailureReason =
-  | 'account_not_found'
-  | 'bot_not_found';
-
-export type PrivateConversationActivationResult =
-  | {
-    readonly activated: true;
-    readonly conversation: PrivateConversation;
-  }
-  | {
-    readonly activated: false;
-    readonly reason: PrivateConversationActivationFailureReason;
-  };
 
 export interface CheckBotChatActionAccessInput {
   readonly fromBotId: number;
@@ -82,7 +67,6 @@ interface BotLookup {
 }
 
 interface PrivateConversationStore {
-  startPrivateConversation(key: PrivateConversationKey): PrivateConversation;
   isPrivateConversationStarted(key: PrivateConversationKey): boolean;
 }
 
@@ -111,7 +95,7 @@ interface PrivateMessagingServiceDependencies {
 /**
  * Reads the private conversations between accounts and bots: whether an account started one, the
  * messages a bot or an account finds there, and whether a bot may show a chat action. An account
- * starts a conversation by writing to the bot or as a test arranges it.
+ * starts a conversation by writing to the bot through `MessageSendingService`.
  * `MessageSendingService` sends, `MessageEditingService` edits, and `MessageDeletionService`
  * deletes, the messages of private chats, as they do those of every chat type.
  *
@@ -142,22 +126,6 @@ export class PrivateMessagingService {
     this.#messages = messages;
     this.#messageBoxes = messageBoxes;
     this.#blockedUsers = blockedUsers;
-  }
-
-  activatePrivateConversation(
-    input: PrivateConversationKey,
-  ): PrivateConversationActivationResult {
-    if (this.#accounts.getById(input.accountId) === undefined) {
-      return { activated: false, reason: 'account_not_found' };
-    }
-    if (this.#bots.getById(input.botId) === undefined) {
-      return { activated: false, reason: 'bot_not_found' };
-    }
-
-    return {
-      activated: true,
-      conversation: this.#privateConversations.startPrivateConversation(input),
-    };
   }
 
   /**

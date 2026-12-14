@@ -1,12 +1,12 @@
+import {
+  MAX_POLL_OPEN_PERIOD_SECONDS,
+  MIN_POLL_OPEN_PERIOD_SECONDS,
+} from '../../../protocol/message_limits.ts';
 import type { FormerSupergroupMemberFailureReason } from '../../../types/chat_membership.ts';
 import { createWrittenContact, type WrittenContact } from '../../../types/contact.ts';
 import type { GeoLocation } from '../../../types/geo_location.ts';
 import { checkAlbumComposition, toAlbumMember } from '../../../types/media_album.ts';
-import {
-  MAX_POLL_OPEN_PERIOD_SECONDS,
-  MIN_POLL_OPEN_PERIOD_SECONDS,
-  type PollClosingTime,
-} from '../../../types/poll.ts';
+import { type PollClosingTime } from '../../../types/poll.ts';
 import {
   type ChatAction,
   type ChatAddress,

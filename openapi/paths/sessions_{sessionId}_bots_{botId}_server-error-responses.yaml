@@ -42,17 +42,7 @@ post:
           schema:
             $ref: ../components/schemas/ControlValidationError.yaml
     '404':
-      description: No active test session or virtual bot has the supplied identifier.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - bot_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionOrBotNotFound.yaml
 get:
   operationId: listServerErrorResponses
   summary: List the server error answers still queued for a bot
@@ -72,20 +62,6 @@ get:
                 items:
                   $ref: ../components/schemas/ServerErrorResponses.yaml
     '400':
-      description: The bot path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidBotPathIdentifier.yaml
     '404':
-      description: No active test session or virtual bot has the supplied identifier.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - bot_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionOrBotNotFound.yaml

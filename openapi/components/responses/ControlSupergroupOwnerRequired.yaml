@@ -1,0 +1,10 @@
+description: The account does not own the supergroup.
+content:
+  application/json:
+    schema:
+      allOf:
+        - $ref: ../schemas/ControlError.yaml
+        - properties:
+            reason:
+              enum:
+                - actor_not_authorized

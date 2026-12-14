@@ -19,40 +19,11 @@ get:
           schema:
             $ref: ../components/schemas/SupergroupPollAnswerResponse.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
-      description: >-
-        The session, account, supergroup, or message of the supergroup does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupPollMessageNotFound.yaml
 put:
   operationId: answerSupergroupAccountPoll
   summary: Vote in a poll of a supergroup, or change the vote
@@ -92,34 +63,9 @@ put:
                           - multiple_answers_not_allowed
                           - poll_option_not_found
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
-      description: >-
-        The session, account, supergroup, or message of the supergroup does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupPollMessageNotFound.yaml
     '409':
       description: >-
         The poll is closed, or disallows revoting and the account has answered.
@@ -161,34 +107,9 @@ delete:
                           - multiple_answers_not_allowed
                           - poll_option_not_found
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
-      description: >-
-        The session, account, supergroup, or message of the supergroup does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupPollMessageNotFound.yaml
     '409':
       description: The poll is closed, or disallows revoting.
       content:

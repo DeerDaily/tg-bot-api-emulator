@@ -1,0 +1,5 @@
+description: The bot path identifier is invalid.
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/ControlValidationError.yaml

@@ -1,3 +1,4 @@
+import { CHAT_PERMISSIONS } from '../src/protocol/supergroup_rights.ts';
 import { assertEquals } from '@std/assert';
 import {
   type ChatMembership,
@@ -10,7 +11,6 @@ import {
 } from '../src/types/chat_membership.ts';
 import {
   ALL_CHAT_PERMISSIONS,
-  CHAT_PERMISSIONS,
   type ChatPermission,
   type ChatPermissions,
   getContentSendPermissions,

@@ -26,11 +26,7 @@ post:
           schema:
             $ref: ../components/schemas/SentSupergroupMessage.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
       description: >-
         The account is not a member of the supergroup, or did not send the message: another
@@ -46,23 +42,7 @@ post:
                       - not_a_member
                       - poll_not_stoppable
     '404':
-      description: >-
-        The session, account, supergroup, or message of the supergroup does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupPollMessageNotFound.yaml
     '409':
       description: The poll is already closed.
       content:

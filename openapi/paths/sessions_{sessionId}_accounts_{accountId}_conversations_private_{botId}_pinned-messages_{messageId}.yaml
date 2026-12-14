@@ -23,18 +23,7 @@ put:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid, or the message is a service message.
-      content:
-        application/json:
-          schema:
-            oneOf:
-              - $ref: ../components/schemas/ControlValidationError.yaml
-              - allOf:
-                  - $ref: ../components/schemas/ControlError.yaml
-                  - properties:
-                      reason:
-                        enum:
-                          - service_message_not_pinnable
+      $ref: ../components/responses/ControlInvalidPathOrServiceMessageNotPinnable.yaml
     '404':
       description: The session, account, bot, or message of their private chat does not exist.
       content:
@@ -76,18 +65,7 @@ delete:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid, or the message is a service message.
-      content:
-        application/json:
-          schema:
-            oneOf:
-              - $ref: ../components/schemas/ControlValidationError.yaml
-              - allOf:
-                  - $ref: ../components/schemas/ControlError.yaml
-                  - properties:
-                      reason:
-                        enum:
-                          - service_message_not_pinnable
+      $ref: ../components/responses/ControlInvalidPathOrServiceMessageNotPinnable.yaml
     '404':
       description: The session, account, bot, or message of their private chat does not exist.
       content:

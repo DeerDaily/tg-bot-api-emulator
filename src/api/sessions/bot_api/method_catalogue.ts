@@ -1,4 +1,4 @@
-import { toCurrentBotApiMethodName } from '../../../types/bot_api_method_name.ts';
+import { toCurrentBotApiMethodName } from '../../../protocol/bot_api_method_name.ts';
 import type { BotApiMethod } from './method_call.ts';
 import { BOT_PROFILE_METHODS } from './methods/bot_profile.ts';
 import { CHAT_INFO_METHODS } from './methods/chat_info.ts';

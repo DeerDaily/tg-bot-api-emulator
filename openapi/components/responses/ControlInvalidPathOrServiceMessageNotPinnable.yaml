@@ -1,0 +1,12 @@
+description: A path identifier is invalid, or the message is a service message.
+content:
+  application/json:
+    schema:
+      oneOf:
+        - $ref: ../schemas/ControlValidationError.yaml
+        - allOf:
+            - $ref: ../schemas/ControlError.yaml
+            - properties:
+                reason:
+                  enum:
+                    - service_message_not_pinnable

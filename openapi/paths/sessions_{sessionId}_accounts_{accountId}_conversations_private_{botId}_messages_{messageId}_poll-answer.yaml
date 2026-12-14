@@ -20,29 +20,9 @@ get:
           schema:
             $ref: ../components/schemas/PollAnswerResponse.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '404':
-      description: >-
-        The session, account, bot, or message of their private chat does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlPrivatePollMessageNotFound.yaml
 put:
   operationId: answerAccountPoll
   summary: Vote in a poll of the account's private chat with a bot, or change the vote
@@ -86,23 +66,7 @@ put:
                           - multiple_answers_not_allowed
                           - poll_option_not_found
     '404':
-      description: >-
-        The session, account, bot, or message of their private chat does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlPrivatePollMessageNotFound.yaml
     '409':
       description: >-
         The poll is closed, or disallows revoting and the account has answered.
@@ -147,23 +111,7 @@ delete:
                           - multiple_answers_not_allowed
                           - poll_option_not_found
     '404':
-      description: >-
-        The session, account, bot, or message of their private chat does not exist, or the
-        message shows no poll.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - chat_not_found
-                      - message_has_no_poll
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlPrivatePollMessageNotFound.yaml
     '409':
       description: The poll is closed, or disallows revoting.
       content:

@@ -3,10 +3,10 @@
  * a location within Earth's coordinates whose accuracy may be left out, and account IDs written in
  * decimal digits.
  */
+import { MAX_INLINE_QUERY_LENGTH } from '../../src/protocol/message_limits.ts';
 import { assertEquals } from '@std/assert';
 
 import type { ControlErrorBody } from '../../clients/typescript/mod.ts';
-import { MAX_INLINE_QUERY_LENGTH } from '../../src/types/inline_query.ts';
 import { requestJson } from '../support/emulation_api.ts';
 import { createBot, createPrivateConversationFixture } from '../support/http_fixtures.ts';
 

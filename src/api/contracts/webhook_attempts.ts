@@ -5,16 +5,10 @@
  */
 import { z } from 'zod';
 
+import { WEBHOOK_SCHEDULINGS } from '../../protocol/bot_control.ts';
 import { botNotFoundSchema, botPathSchema } from './bots.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
-
-/**
- * Who ends a bot's webhook delivery attempts and retry waits: the emulator by its own timing
- * (`automatic`, the default), or only the test, by expiring attempts and releasing retries
- * (`manual`).
- */
-export const WEBHOOK_SCHEDULINGS = ['automatic', 'manual'] as const;
 
 const webhookSchedulingSchema = z.enum(WEBHOOK_SCHEDULINGS);
 

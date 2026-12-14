@@ -4,92 +4,12 @@
  */
 import { z } from 'zod';
 
+import { REACTION_EMOJIS } from '../../protocol/message_reactions.ts';
 import { supergroupMessageSchema } from './chat_messages.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import { accountSupergroupMessagePathSchema } from './supergroups.ts';
 import { telegramUserIdSchema } from './wire_fields.ts';
-
-/**
- * The ordinary emoji that users and bots may react with, exactly as the Bot API documents
- * `ReactionTypeEmoji.emoji`, in its order. Several are written without the variation selector
- * U+FE0F that keyboards often add, such as "❤" and "☃", and Telegram matches them exactly.
- */
-export const REACTION_EMOJIS = [
-  '❤',
-  '👍',
-  '👎',
-  '🔥',
-  '🥰',
-  '👏',
-  '😁',
-  '🤔',
-  '🤯',
-  '😱',
-  '🤬',
-  '😢',
-  '🎉',
-  '🤩',
-  '🤮',
-  '💩',
-  '🙏',
-  '👌',
-  '🕊',
-  '🤡',
-  '🥱',
-  '🥴',
-  '😍',
-  '🐳',
-  '❤‍🔥',
-  '🌚',
-  '🌭',
-  '💯',
-  '🤣',
-  '⚡',
-  '🍌',
-  '🏆',
-  '💔',
-  '🤨',
-  '😐',
-  '🍓',
-  '🍾',
-  '💋',
-  '🖕',
-  '😈',
-  '😴',
-  '😭',
-  '🤓',
-  '👻',
-  '👨‍💻',
-  '👀',
-  '🎃',
-  '🙈',
-  '😇',
-  '😨',
-  '🤝',
-  '✍',
-  '🤗',
-  '🫡',
-  '🎅',
-  '🎄',
-  '☃',
-  '💅',
-  '🤪',
-  '🗿',
-  '🆒',
-  '💘',
-  '🙉',
-  '🦄',
-  '😘',
-  '💊',
-  '🙊',
-  '😎',
-  '👾',
-  '🤷‍♂',
-  '🤷',
-  '🤷‍♀',
-  '😡',
-] as const;
 
 /**
  * An ordinary emoji reaction an account chooses, as the Bot API's `ReactionTypeEmoji` writes it.

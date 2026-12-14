@@ -1,10 +1,7 @@
+import { MAX_HORIZONTAL_ACCURACY_METERS } from '../../../protocol/message_limits.ts';
 import { z } from 'zod';
 
-import {
-  createGeoLocation,
-  isPointOnEarth,
-  MAX_HORIZONTAL_ACCURACY_METERS,
-} from '../../../types/geo_location.ts';
+import { createGeoLocation, isPointOnEarth } from '../../../types/geo_location.ts';
 import {
   EMPTY_RICH_TEXT,
   type HorizontalAlignment,

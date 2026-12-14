@@ -1,11 +1,6 @@
-/**
- * The HTTP statuses of the server error answers a test can queue: `500 Internal Server Error`, as
- * the official Bot API server answers a call that failed on its side, and
- * `503 Service Unavailable`, as a server that cannot take calls for a while answers.
- */
-export const QUEUEABLE_SERVER_ERROR_CODES = [500, 503] as const;
+import type { QueueableServerErrorCode } from '../protocol/bot_control.ts';
 
-export type QueueableServerErrorCode = (typeof QUEUEABLE_SERVER_ERROR_CODES)[number];
+export type { QueueableServerErrorCode };
 
 /**
  * Server error answers that a test queues for a bot's next Bot API calls, so that the bot's

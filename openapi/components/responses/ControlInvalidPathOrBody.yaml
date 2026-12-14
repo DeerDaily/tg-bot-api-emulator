@@ -1,0 +1,5 @@
+description: A path identifier or the body is invalid.
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/ControlValidationError.yaml

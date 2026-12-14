@@ -56,16 +56,7 @@ post:
                         enum:
                           - callback_button_not_found
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
       description: >-
         The session, account, bot, or supergroup does not exist, or the chat has no message

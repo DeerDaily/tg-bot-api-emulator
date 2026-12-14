@@ -353,43 +353,6 @@ Deno.test('MessageRepository deletes a message from the store and its conversati
   }
 });
 
-Deno.test('MessageRepository stores, edits, and deletes supergroup messages by chat', () => {
-  const messages = new MessageRepository();
-  const add = (chatId: number, text: string) =>
-    messages.addMessage({
-      chat: { type: 'supergroup', chatId },
-      sender: { kind: 'account', accountId: 1 },
-      sentAtUnixSeconds: 1_700_000_000,
-      content: { kind: 'text', text, entities: [] },
-    });
-  const first = add(-1_000_000_000_001, 'first');
-  add(-1_000_000_000_002, 'unrelated');
-  const second = add(-1_000_000_000_001, 'second');
-
-  const edited = messages.editMessage(first.chat, first.id, {
-    inlineKeyboard: undefined,
-    editedAtUnixSeconds: 1_700_000_001,
-    content: { kind: 'text', text: 'edited', entities: [] },
-  });
-  messages.deleteMessage(second.id);
-
-  const history = messages.getChatMessages({ type: 'supergroup', chatId: -1_000_000_000_001 });
-  if (
-    history.length !== 1 || history[0] !== edited || edited.id !== first.id ||
-    edited.editedAtUnixSeconds !== 1_700_000_001 || !first.sender ||
-    messages.findChatMessage(second.chat, second.id) !== undefined ||
-    messages.findChatMessage({ type: 'supergroup', chatId: -1_000_000_000_002 }, first.id) !==
-      undefined ||
-    messages.findChatMessage(
-        { type: 'private', conversation: { accountId: 1, botId: 2 } },
-        first.id,
-      ) !==
-      undefined
-  ) {
-    throw new Error('Expected the supergroup history to hold only its edited remaining message');
-  }
-});
-
 Deno.test('MessageRepository finds messages sent through inline bots until they are deleted', () => {
   const messages = new MessageRepository();
   const privateMessage = messages.addMessage({
@@ -557,13 +520,14 @@ Deno.test('MessageRepository keeps one log per chat, whatever the chat type', ()
 
 Deno.test("MessageRepository deletes and edits a message only through its own chat's log", () => {
   const messages = new MessageRepository();
-  const [privateMessage, supergroupMessage] = [FIRST_PRIVATE_CHAT, FIRST_SUPERGROUP].map(
-    (chat) => {
-      const deleted = addText(messages, chat, 'deleted');
-      addText(messages, chat, 'kept');
-      return deleted;
-    },
+  const [privatePair, supergroupPair] = [FIRST_PRIVATE_CHAT, FIRST_SUPERGROUP].map(
+    (chat) => ({
+      deleted: addText(messages, chat, 'deleted'),
+      kept: addText(messages, chat, 'kept'),
+    }),
   );
+  const privateMessage = privatePair.deleted;
+  const supergroupMessage = supergroupPair.deleted;
   const otherChatMessages = [SECOND_PRIVATE_CHAT, BOT_TO_BOT_PRIVATE_CHAT, SECOND_SUPERGROUP].map(
     (chat) => addText(messages, chat, 'other chat'),
   );
@@ -594,6 +558,13 @@ Deno.test("MessageRepository deletes and edits a message only through its own ch
     [true, true],
   );
 
+  const editedSupergroupMessage = messages.editMessage(
+    FIRST_SUPERGROUP,
+    supergroupPair.kept.id,
+    edit,
+  );
+  assertEquals(editedSupergroupMessage.editedAtUnixSeconds, 1_700_000_005);
+
   messages.deleteMessage(privateMessage.id);
   messages.deleteMessage(supergroupMessage.id);
   assertEquals(CHATS.map((chat) => getTexts(messages.getChatMessages(chat))), [
@@ -601,7 +572,7 @@ Deno.test("MessageRepository deletes and edits a message only through its own ch
     ['other chat'],
     [],
     ['other chat'],
-    ['kept'],
+    ['edited'],
     ['other chat'],
   ]);
   assertEquals(

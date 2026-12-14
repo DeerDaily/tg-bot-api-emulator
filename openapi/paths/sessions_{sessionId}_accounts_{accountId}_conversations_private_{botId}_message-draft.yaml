@@ -23,21 +23,6 @@ get:
           schema:
             $ref: ../components/schemas/AccountMessageDraft.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '404':
-      description: The session, account, or bot does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - bot_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionAccountOrBotNotFound.yaml

@@ -2,6 +2,7 @@
  * Finds the documented operation an HTTP request addresses, as an OpenAPI router would: by its path
  * template, preferring a concrete path over a templated one, and by its HTTP method.
  */
+import { toCurrentBotApiMethodName } from '../../../src/protocol/bot_api_method_name.ts';
 import {
   DOCUMENTED_HTTP_METHODS,
   type DocumentedHttpMethod,
@@ -15,15 +16,6 @@ import {
  * segment after the token, matches case-insensitively.
  */
 const BOT_API_METHOD_PATH_PREFIX = '/sessions/{sessionId}/bot-api/bot{token}/';
-
-/**
- * Telegram's older Bot API method names, lowercased, that still call the methods of their current
- * names, as the descriptions of those methods' operations state.
- */
-const CURRENT_BOT_API_METHOD_NAMES_BY_OLDER_NAME: ReadonlyMap<string, string> = new Map([
-  ['kickchatmember', 'banChatMember'],
-  ['getchatmemberscount', 'getChatMemberCount'],
-]);
 
 export type OperationMatch =
   | {
@@ -85,10 +77,9 @@ export class OperationMatcher {
 /** `requestSegments` with a final older Bot API method name replaced by its current name. */
 function withCurrentBotApiMethodName(requestSegments: readonly string[]): readonly string[] {
   const methodName = requestSegments.at(-1);
-  const currentName = methodName === undefined
-    ? undefined
-    : CURRENT_BOT_API_METHOD_NAMES_BY_OLDER_NAME.get(methodName.toLowerCase());
-  return currentName === undefined
+  if (methodName === undefined) return requestSegments;
+  const currentName = toCurrentBotApiMethodName(methodName);
+  return currentName === methodName
     ? requestSegments
     : [...requestSegments.slice(0, -1), currentName];
 }

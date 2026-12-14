@@ -1,10 +1,10 @@
+import { MAX_HORIZONTAL_ACCURACY_METERS } from '../../../../protocol/message_limits.ts';
 import { z } from 'zod';
 
 import {
   createGeoLocation,
   type GeoLocation,
   isPointOnEarth,
-  MAX_HORIZONTAL_ACCURACY_METERS,
 } from '../../../../types/geo_location.ts';
 import {
   MAX_MEDIA_DURATION_SECONDS,

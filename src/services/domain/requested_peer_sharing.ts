@@ -1,3 +1,4 @@
+import { SUPERGROUP_ADMINISTRATOR_RIGHTS } from '../../protocol/supergroup_rights.ts';
 import type {
   ChatAdministratorRightName,
   DefaultAdministratorRights,
@@ -5,7 +6,6 @@ import type {
 import {
   type ChatMembership,
   holdsEverySupergroupAdministratorRight,
-  SUPERGROUP_ADMINISTRATOR_RIGHTS,
   type SupergroupAdministratorRight,
 } from '../../types/chat_membership.ts';
 import type {

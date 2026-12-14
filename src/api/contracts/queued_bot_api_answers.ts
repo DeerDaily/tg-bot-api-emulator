@@ -5,15 +5,10 @@
  */
 import { z } from 'zod';
 
+import { QUEUEABLE_SERVER_ERROR_CODES } from '../../protocol/bot_control.ts';
 import { botNotFoundSchema, botPathSchema } from './bots.ts';
 import { controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
-
-/**
- * The HTTP statuses of the server error answers a test can queue: `500 Internal Server Error` and
- * `503 Service Unavailable`.
- */
-export const QUEUEABLE_SERVER_ERROR_CODES = [500, 503] as const;
 
 /** The HTTP status and `error_code` of every server error answer. */
 const serverErrorCodeSchema = z.literal(QUEUEABLE_SERVER_ERROR_CODES);

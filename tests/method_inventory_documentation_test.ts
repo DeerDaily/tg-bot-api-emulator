@@ -3,15 +3,15 @@
  * step with the method catalogue and Telegram's legacy method names, which decide what the
  * emulator answers. The inventory's grouping into areas is authored and is not checked.
  */
+import {
+  type LegacyBotApiMethodName,
+  listLegacyBotApiMethodNames,
+} from '../src/protocol/bot_api_method_name.ts';
 import { assertEquals } from 'jsr:@std/assert@^1.0.19';
 import {
   findBotApiMethod,
   listBotApiMethodNames,
 } from '../src/api/sessions/bot_api/method_catalogue.ts';
-import {
-  type LegacyBotApiMethodName,
-  listLegacyBotApiMethodNames,
-} from '../src/types/bot_api_method_name.ts';
 
 const FEATURE_INDEX_URL = new URL('../docs/features/README.md', import.meta.url);
 const INVENTORY_HEADING = '## Implemented Bot API methods';

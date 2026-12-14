@@ -1,9 +1,13 @@
 /** Wire fields that several control resources share. */
 import { z } from 'zod';
 
-/** Telegram's user IDs, which accounts and bots share: from 1 to 2^40 - 1. */
-const MIN_TELEGRAM_USER_ID = 1;
-const MAX_TELEGRAM_USER_ID = 0xff_ffff_ffff;
+import { MAX_HORIZONTAL_ACCURACY_METERS } from '../../protocol/message_limits.ts';
+import {
+  MAX_SUPERGROUP_OR_CHANNEL_ID,
+  MAX_TELEGRAM_USER_ID,
+  MIN_SUPERGROUP_OR_CHANNEL_ID,
+  MIN_TELEGRAM_USER_ID,
+} from '../../protocol/telegram_identity.ts';
 
 /** The most characters of a username. */
 const MAX_TELEGRAM_USERNAME_LENGTH = 32;
@@ -38,16 +42,9 @@ export const sessionIdParameterSchema = z.string();
 
 export const telegramUserIdSchema = z.int().min(MIN_TELEGRAM_USER_ID).max(MAX_TELEGRAM_USER_ID);
 
-/**
- * The Bot API chat IDs of supergroups, which carry Telegram's `-100` prefix: from
- * -1997852516352 to -1000000000001.
- */
-const MIN_SUPERGROUP_CHAT_ID = -1_997_852_516_352;
-const MAX_SUPERGROUP_CHAT_ID = -1_000_000_000_001;
-
 /** The Bot API chat ID of a supergroup. */
-export const supergroupChatIdSchema = z.int().min(MIN_SUPERGROUP_CHAT_ID).max(
-  MAX_SUPERGROUP_CHAT_ID,
+export const supergroupChatIdSchema = z.int().min(MIN_SUPERGROUP_OR_CHANNEL_ID).max(
+  MAX_SUPERGROUP_OR_CHANNEL_ID,
 );
 
 /**
@@ -77,9 +74,6 @@ export const messageTargetSchema = z.discriminatedUnion('type', [
   privateMessageTargetSchema,
   z.strictObject({ type: z.literal('supergroup'), chatId: supergroupChatIdSchema }),
 ]);
-
-/** The widest radius of uncertainty of a location, in meters, that TDLib's `Location` keeps. */
-export const MAX_HORIZONTAL_ACCURACY_METERS = 1500;
 
 /** A latitude, from -90 to 90 degrees, and a longitude, from -180 to 180. */
 const coordinatesShape = {

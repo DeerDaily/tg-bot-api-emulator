@@ -1,3 +1,4 @@
+import { CHAT_PERMISSIONS } from '../src/protocol/supergroup_rights.ts';
 import { assertEquals } from '@std/assert';
 import {
   type BasicGroupRegistrationFailureReason,
@@ -6,7 +7,7 @@ import {
   type ChatMemberAdditionResult,
   SharedChatRepository,
 } from '../src/repositories/shared_chat/shared_chat.ts';
-import { ALL_CHAT_PERMISSIONS, CHAT_PERMISSIONS } from '../src/types/chat_permissions.ts';
+import { ALL_CHAT_PERMISSIONS } from '../src/types/chat_permissions.ts';
 
 Deno.test('SharedChatRepository atomically registers a basic group and its initial memberships', () => {
   const sharedChats = new SharedChatRepository();

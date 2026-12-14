@@ -1,5 +1,5 @@
-import { toCurrentBotApiMethodName } from './bot_api_method_name.ts';
-import { BOT_ACTIVITY_KINDS } from './constants.ts';
+import { BOT_ACTIVITY_KINDS } from '../../src/protocol/bot_activity.ts';
+import { toCurrentBotApiMethodName } from '../../src/protocol/bot_api_method_name.ts';
 import { EmulationClientError } from './emulation_client_error.ts';
 import { type CheckedJsonPattern, checkJsonPattern } from './json_pattern.ts';
 import type {

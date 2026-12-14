@@ -1,9 +1,3 @@
-/**
- * The most characters of a contact's first or last name, as TDLib's `contact` object documents
- * them: a first name of 1–64 characters and a last name of 0–64.
- */
-export const MAX_CONTACT_NAME_LENGTH = 64;
-
 /** The most bytes of a contact's vCard, encoded in UTF-8, as the Bot API documents for `sendContact`. */
 const MAX_CONTACT_VCARD_BYTES = 2_048;
 

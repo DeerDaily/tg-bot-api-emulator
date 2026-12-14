@@ -1,7 +1,5 @@
+import { MAX_ALBUM_MESSAGE_COUNT } from '../protocol/message_limits.ts';
 import { type ChatMessage, getMessageSenderId, type MediaGroupId } from './virtual_message.ts';
-
-/** The most messages an album holds, as Telegram's servers limit it. */
-export const MAX_ALBUM_MESSAGE_COUNT = 10;
 
 /** The kinds of media an album holds. */
 export type AlbumMediaKind = 'photo' | 'document' | 'video' | 'audio';

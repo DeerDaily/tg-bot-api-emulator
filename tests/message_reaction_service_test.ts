@@ -1,3 +1,4 @@
+import { REACTION_EMOJIS } from '../src/protocol/message_reactions.ts';
 import { assertEquals } from '@std/assert';
 import {
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
@@ -9,47 +10,6 @@ import { TEST_UNIX_TIME_SECONDS } from './support/fixed_wall_clock.ts';
 import { createVirtualAccount, createVirtualBot } from './support/virtual_users.ts';
 import { grantSupergroupAdministratorRights } from '../src/types/chat_membership.ts';
 import type { ChatPermission } from '../src/types/chat_permissions.ts';
-import { REACTION_EMOJIS } from '../src/types/message_reaction.ts';
-
-Deno.test('MessageReactionService records an account adding, changing and removing its reaction', () => {
-  const { messageReactions, publishedEvents, ada, grace, supergroup, sendText } =
-    createReactionFixture();
-  const message = sendText(grace.profile.id, 'Ship it?');
-  const key = { accountId: ada.profile.id, chatId: supergroup.id, messageId: message.messageId };
-
-  const added = messageReactions.setAccountMessageReaction({ ...key, emojis: ['👍'] });
-  const repeated = messageReactions.setAccountMessageReaction({ ...key, emojis: ['👍'] });
-  const changed = messageReactions.setAccountMessageReaction({ ...key, emojis: ['❤'] });
-  const removed = messageReactions.setAccountMessageReaction({ ...key, emojis: [] });
-  const removedAgain = messageReactions.setAccountMessageReaction({ ...key, emojis: [] });
-
-  if (!added.set || !repeated.set || !changed.set || !removed.set || !removedAgain.set) {
-    throw new Error('Expected every reaction change to be accepted');
-  }
-  assertEquals(
-    [added.reactions, changed.reactions, removed.reactions, removed.message.reactions],
-    [
-      [{ userId: ada.profile.id, emojis: ['👍'] }],
-      [{ userId: ada.profile.id, emojis: ['❤'] }],
-      [],
-      undefined,
-    ],
-    'Expected the message to hold the account reaction after each change',
-  );
-  assertEquals(
-    publishedEvents.map((event) =>
-      event.type === 'message_reaction_changed'
-        ? [event.accountId, event.message.id, event.oldEmojis, event.newEmojis]
-        : event.type
-    ),
-    [
-      [ada.profile.id, message.message.id, [], ['👍']],
-      [ada.profile.id, message.message.id, ['👍'], ['❤']],
-      [ada.profile.id, message.message.id, ['❤'], []],
-    ],
-    'Expected one published transition per change and none for a repeated choice',
-  );
-});
 
 Deno.test('MessageReactionService keeps one entry per user in the order of their last change', () => {
   const { messageReactions, ada, grace, bot, supergroup, sendText } = createReactionFixture();

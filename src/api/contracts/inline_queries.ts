@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 
+import { MAX_INLINE_QUERY_LENGTH } from '../../protocol/message_limits.ts';
 import { accountPathSchema } from './accounts.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { sentChatMessageResponseSchema } from './message_sending.ts';
@@ -17,9 +18,6 @@ import {
   sharedLocationSchema,
   telegramUserIdSchema,
 } from './wire_fields.ts';
-
-/** The most characters of an inline query, counted by code point, as zod counts them. */
-export const MAX_INLINE_QUERY_LENGTH = 256;
 
 /** The most results an answer holds. */
 const MAX_INLINE_QUERY_RESULT_COUNT = 50;

@@ -4,6 +4,7 @@
     "clients/typescript/in_process/mod.ts",
     "clients/typescript/mod.ts",
     "src/main.ts",
+    "tests/domain_service_boundary_types.ts",
     "tests/support/openapi_conformance/coverage_report.ts"
   ],
   "rules": {
@@ -11,6 +12,12 @@
   },
   "boundaries": {
     "zones": [
+      {
+        "name": "protocol",
+        "patterns": [
+          "src/protocol/**/*.ts"
+        ]
+      },
       {
         "name": "domain",
         "patterns": [
@@ -190,8 +197,14 @@
     ],
     "rules": [
       {
-        "from": "domain",
+        "from": "protocol",
         "allow": []
+      },
+      {
+        "from": "domain",
+        "allow": [
+          "protocol"
+        ]
       },
       {
         "from": "session-timing",
@@ -208,7 +221,8 @@
         "from": "repositories",
         "allow": [
           "domain",
-          "change-staging"
+          "change-staging",
+          "protocol"
         ]
       },
       {
@@ -274,7 +288,8 @@
           "bot-message-view",
           "bot-activity",
           "update-consumers",
-          "webhook-delivery"
+          "webhook-delivery",
+          "protocol"
         ]
       },
       {
@@ -288,12 +303,16 @@
         "from": "bot-api-projection",
         "allow": [
           "domain"
+        ],
+        "allowTypeOnly": [
+          "protocol"
         ]
       },
       {
         "from": "text-entity-detection",
         "allow": [
-          "domain"
+          "domain",
+          "protocol"
         ]
       },
       {
@@ -308,7 +327,8 @@
           "domain",
           "http-grammar",
           "text-entity-detection",
-          "media-inspection"
+          "media-inspection",
+          "protocol"
         ],
         "allowTypeOnly": [
           "repositories/account",
@@ -347,7 +367,8 @@
           "domain"
         ],
         "allowTypeOnly": [
-          "session-timing"
+          "session-timing",
+          "protocol"
         ]
       },
       {
@@ -438,7 +459,8 @@
       {
         "from": "control-contracts",
         "allow": [
-          "http-grammar"
+          "http-grammar",
+          "protocol"
         ]
       },
       {
@@ -448,7 +470,8 @@
           "control-contracts",
           "http-grammar",
           "text-entity-detection",
-          "transport"
+          "transport",
+          "protocol"
         ],
         "allowTypeOnly": [
           "session"
@@ -458,7 +481,8 @@
         "from": "typescript-client",
         "allow": [
           "control-contracts",
-          "http-grammar"
+          "http-grammar",
+          "protocol"
         ]
       },
       {

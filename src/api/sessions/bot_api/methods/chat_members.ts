@@ -1,3 +1,4 @@
+import { SUPERGROUP_ADMINISTRATOR_RIGHTS } from '../../../../protocol/supergroup_rights.ts';
 import { z } from 'zod';
 
 import type { BotApiChatMember } from '../../../../types/bot_api.ts';
@@ -5,7 +6,6 @@ import {
   type ChatMemberStatus,
   getSupergroupNonMemberFailureReason,
   grantSupergroupAdministratorRights,
-  SUPERGROUP_ADMINISTRATOR_RIGHTS,
   type SupergroupAdministratorRights,
 } from '../../../../types/chat_membership.ts';
 import { getBotApiChatAddress } from '../../../../types/virtual_chat.ts';

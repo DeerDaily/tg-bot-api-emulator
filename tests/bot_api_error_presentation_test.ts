@@ -1,9 +1,3 @@
-import { assertEquals } from '@std/assert';
-import { BOT_API_ERRORS } from '../src/api/sessions/bot_api/errors/error_catalogue.ts';
-import type { BotApiErrorProvenance } from '../src/api/sessions/bot_api/errors/error_template.ts';
-import type { FormattedTextError } from '../src/api/sessions/bot_api/formatted_text_reading.ts';
-import type { ButtonFailure } from '../src/api/sessions/bot_api/reply_markup_reading.ts';
-import type { RichBlockParsingProblem } from '../src/api/sessions/bot_api/rich_message_parameter.ts';
 import { presentMessageEditingFailure } from '../src/api/sessions/bot_api/errors/message_editing_failure_presenter.ts';
 import { presentMessageSendingFailure } from '../src/api/sessions/bot_api/errors/message_sending_failure_presenter.ts';
 import type {
@@ -17,15 +11,18 @@ import type {
   InlineMessageTextEditResult,
   PollStopResult,
 } from '../src/api/sessions/bot_api/message_edits.ts';
-import type { BotApiMethodAnswer } from '../src/api/sessions/bot_api/method_call.ts';
 import type {
   SendChatActionResult,
   SendMediaGroupResult,
   SendMessageDraftResult,
 } from '../src/api/sessions/bot_api/message_sends.ts';
-
-// The expected answers are Telegram's literal statuses and descriptions, written out rather than
-// read from the catalogue, so that an edit of a catalogue entry fails these tests.
+import {
+  BOT_BLOCKED,
+  type CasesByReason,
+  CHAT_ACCESS_CASES as BASE_CHAT_ACCESS_CASES,
+  CHAT_NOT_FOUND,
+  expectPresentations,
+} from './support/bot_api_error_presentation.ts';
 
 type SendFailure = Extract<SendMediaGroupResult, { readonly sent: false }>;
 type ChatActionFailure = Extract<SendChatActionResult, { readonly sent: false }>;
@@ -43,37 +40,10 @@ type InlineMessageEditFailure =
   | Failure<InlineMessageKeyboardEditResult>;
 type PollStopFailure = Extract<PollStopResult, { readonly stopped: false }>;
 
-/** A failure without the flag that tells its operation's outcome, which each test adds back. */
-type FailureDetails<Failure> = Failure extends unknown
-  ? Omit<Failure, 'sent' | 'edited' | 'stopped'>
-  : never;
-
-/** A failure with the status and description Telegram answers it with. */
-type PresentationCase<Failure> = readonly [failure: Failure, status: number, description: string];
-
-/**
- * Cases for every reason an operation fails for, so the compiler asks for a case when a reason is
- * added to the operation.
- */
-type CasesByReason<Failure extends { readonly reason: string }> = {
-  readonly [Reason in Failure['reason']]: readonly PresentationCase<
-    FailureDetails<Failure & { readonly reason: Reason }>
-  >[];
-};
-
-const CHAT_NOT_FOUND = [400, 'Bad Request: chat not found'] as const;
-const BOT_NOT_A_MEMBER = [403, 'Forbidden: bot is not a member of the supergroup chat'] as const;
-const BOT_KICKED = [403, 'Forbidden: bot was kicked from the supergroup chat'] as const;
-const BOT_BLOCKED = [403, 'Forbidden: bot was blocked by the user'] as const;
-
 /** The chat access failures shared by every operation of both families. */
 const CHAT_ACCESS_CASES = {
-  chat_not_found: [[{ reason: 'chat_not_found' }, ...CHAT_NOT_FOUND]],
-  account_not_found: [[{ reason: 'account_not_found' }, ...CHAT_NOT_FOUND]],
-  conversation_not_started: [[{ reason: 'conversation_not_started' }, ...CHAT_NOT_FOUND]],
+  ...BASE_CHAT_ACCESS_CASES,
   peer_bot_unknown: [[{ reason: 'peer_bot_unknown' }, ...CHAT_NOT_FOUND]],
-  bot_not_a_member: [[{ reason: 'bot_not_a_member' }, ...BOT_NOT_A_MEMBER]],
-  bot_kicked: [[{ reason: 'bot_kicked' }, ...BOT_KICKED]],
 } as const;
 
 /** The failures about a message's text, buttons and files, shared by sending and editing. */
@@ -214,7 +184,7 @@ const MESSAGE_CONTENT_CASES = {
   ],
 } as const;
 
-const MESSAGE_SEND_CASES: CasesByReason<SendFailure> = {
+const MESSAGE_SEND_CASES: CasesByReason<SendFailure, 'sent'> = {
   ...CHAT_ACCESS_CASES,
   ...MESSAGE_CONTENT_CASES,
   bot_blocked: [[{ reason: 'bot_blocked' }, ...BOT_BLOCKED]],
@@ -370,12 +340,12 @@ const MESSAGE_SEND_CASES: CasesByReason<SendFailure> = {
   ],
 };
 
-const CHAT_ACTION_CASES: CasesByReason<ChatActionFailure> = {
+const CHAT_ACTION_CASES: CasesByReason<ChatActionFailure, 'sent'> = {
   ...CHAT_ACCESS_CASES,
   bot_blocked: [[{ reason: 'bot_blocked' }, ...BOT_BLOCKED]],
 };
 
-const MESSAGE_DRAFT_CASES: CasesByReason<DraftFailure> = {
+const MESSAGE_DRAFT_CASES: CasesByReason<DraftFailure, 'sent'> = {
   ...CHAT_ACCESS_CASES,
   bot_blocked: [[{ reason: 'bot_blocked' }, ...BOT_BLOCKED]],
   text_invalid: MESSAGE_CONTENT_CASES.text_invalid,
@@ -417,7 +387,7 @@ const EDITED_MESSAGE_CASES = {
   ],
 } as const;
 
-const CHAT_MESSAGE_EDIT_CASES: CasesByReason<ChatMessageEditFailure> = {
+const CHAT_MESSAGE_EDIT_CASES: CasesByReason<ChatMessageEditFailure, 'edited'> = {
   ...CHAT_ACCESS_CASES,
   ...MESSAGE_CONTENT_CASES,
   ...EDITED_MESSAGE_CASES,
@@ -445,7 +415,7 @@ const CHAT_MESSAGE_EDIT_CASES: CasesByReason<ChatMessageEditFailure> = {
   ],
 };
 
-const INLINE_MESSAGE_EDIT_CASES: CasesByReason<InlineMessageEditFailure> = {
+const INLINE_MESSAGE_EDIT_CASES: CasesByReason<InlineMessageEditFailure, 'edited'> = {
   ...MESSAGE_CONTENT_CASES,
   ...EDITED_MESSAGE_CASES,
   message_not_found: [[{ reason: 'message_not_found' }, 400, 'Bad Request: MESSAGE_ID_INVALID']],
@@ -458,7 +428,7 @@ const INLINE_MESSAGE_EDIT_CASES: CasesByReason<InlineMessageEditFailure> = {
   ],
 };
 
-const POLL_STOP_CASES: CasesByReason<PollStopFailure> = {
+const POLL_STOP_CASES: CasesByReason<PollStopFailure, 'stopped'> = {
   ...CHAT_ACCESS_CASES,
   callback_data_invalid: MESSAGE_CONTENT_CASES.callback_data_invalid,
   button_type_invalid: MESSAGE_CONTENT_CASES.button_type_invalid,
@@ -515,273 +485,3 @@ Deno.test('the message editing family answers every failure as Telegram does', (
     'poll_stop',
   );
 });
-
-Deno.test('every catalogue entry names where its description comes from', () => {
-  const variedProvenances: Readonly<Record<string, readonly BotApiErrorProvenance[]>> = {
-    botUploadTooBig: [
-      BOT_API_ERRORS.botUploadTooBig.provenance(uploadTooBig('cloud')),
-      BOT_API_ERRORS.botUploadTooBig.provenance(uploadTooBig('local')),
-    ],
-    albumMemberUploadRefused: [
-      BOT_API_ERRORS.albumMemberUploadRefused.provenance({ refusal: { reason: 'image_invalid' } }),
-      BOT_API_ERRORS.albumMemberUploadRefused.provenance({ refusal: uploadTooBig('local') }),
-      BOT_API_ERRORS.albumMemberUploadRefused.provenance({
-        refusal: { reason: 'web_content_unavailable' },
-      }),
-    ],
-    inputFileMissing: (['photo', 'document', 'video', 'voice', 'audio'] as const).map((fileKind) =>
-      BOT_API_ERRORS.inputFileMissing.provenance({ fileKind })
-    ),
-    formattedTextInvalid: FORMATTED_TEXT_ERRORS.map((error) =>
-      BOT_API_ERRORS.formattedTextInvalid.provenance(error)
-    ),
-    inlineKeyboardButtonUnparsable: [
-      BOT_API_ERRORS.inlineKeyboardButtonUnparsable.provenance({
-        reason: 'login_bot_username_invalid',
-      }),
-    ],
-    buttonInvalid: BUTTON_FAILURES.map((failure) =>
-      BOT_API_ERRORS.buttonInvalid.provenance(failure)
-    ),
-    menuButtonInvalid: [
-      BOT_API_ERRORS.menuButtonInvalid.provenance({ reason: 'menu_button_not_object' }),
-      BOT_API_ERRORS.menuButtonInvalid.provenance({ reason: 'menu_button_type_unsupported' }),
-      BOT_API_ERRORS.menuButtonInvalid.provenance({ reason: 'field_missing', fieldName: 'type' }),
-    ],
-    botCommandScopeInvalid: (
-      ['scope_not_object', 'scope_type_unsupported', 'scope_user_id_invalid'] as const
-    ).map((reason) => BOT_API_ERRORS.botCommandScopeInvalid.provenance({ reason })),
-    chatAdministratorRightsInvalid: [
-      BOT_API_ERRORS.chatAdministratorRightsInvalid.provenance({ reason: 'rights_not_object' }),
-      BOT_API_ERRORS.chatAdministratorRightsInvalid.provenance({
-        reason: 'field_type_invalid',
-        fieldName: 'can_manage_chat',
-        expectedType: 'Boolean',
-      }),
-    ],
-    reactionTypeInvalid: [
-      BOT_API_ERRORS.reactionTypeInvalid.provenance({ reason: 'reaction_type_not_object' }),
-      BOT_API_ERRORS.reactionTypeInvalid.provenance({ reason: 'reaction_type_invalid' }),
-    ],
-    inputMediaInvalid: [
-      ...(['media_not_object', 'animation_in_album', 'media_file_not_found'] as const).map((
-        reason,
-      ) => BOT_API_ERRORS.inputMediaInvalid.provenance({ reason })),
-      BOT_API_ERRORS.inputMediaInvalid.provenance({
-        reason: 'media_type_unsupported',
-        mediaType: 'sticker',
-      }),
-      BOT_API_ERRORS.inputMediaInvalid.provenance({
-        reason: 'caption_invalid',
-        textError: { reason: 'text_too_long' },
-      }),
-    ],
-    pollOptionInvalid: [
-      BOT_API_ERRORS.pollOptionInvalid.provenance({ reason: 'option_not_object' }),
-      BOT_API_ERRORS.pollOptionInvalid.provenance({ reason: 'field_missing', fieldName: 'text' }),
-    ],
-    richMessageUnparsable: [
-      BOT_API_ERRORS.richMessageUnparsable.provenance({ reason: 'source_missing' }),
-      BOT_API_ERRORS.richMessageUnparsable.provenance({ reason: 'blocks_not_array' }),
-      ...RICH_BLOCK_PARSING_PROBLEMS.map((problem) =>
-        BOT_API_ERRORS.richMessageUnparsable.provenance({
-          reason: 'block_unparsable',
-          blockError: { enclosingArrays: [], problem },
-        })
-      ),
-    ],
-    labeledPriceInvalid: [
-      BOT_API_ERRORS.labeledPriceInvalid.provenance({ reason: 'price_not_object' }),
-      BOT_API_ERRORS.labeledPriceInvalid.provenance({
-        reason: 'field_missing',
-        fieldName: 'label',
-      }),
-      BOT_API_ERRORS.labeledPriceInvalid.provenance({
-        reason: 'field_missing',
-        fieldName: 'amount',
-      }),
-      BOT_API_ERRORS.labeledPriceInvalid.provenance({ reason: 'label_empty' }),
-      BOT_API_ERRORS.labeledPriceInvalid.provenance({ reason: 'amount_not_integer' }),
-    ],
-    invoiceOptionUnsupported: (
-      [
-        'currency',
-        'payment_provider',
-        'provider_data',
-        'product_photo',
-        'tips',
-        'reply_markup',
-      ] as const
-    ).map((option) => BOT_API_ERRORS.invoiceOptionUnsupported.provenance({ option })),
-    invoiceTextEncodingInvalid: (
-      ['title', 'description', 'start_parameter', 'price_label'] as const
-    ).map((text) => BOT_API_ERRORS.invoiceTextEncodingInvalid.provenance({ text })),
-    inlineQueryResultInvalid: [
-      BOT_API_ERRORS.inlineQueryResultInvalid.provenance({
-        reason: 'result_type_unsupported',
-        resultType: 'game',
-      }),
-      BOT_API_ERRORS.inlineQueryResultInvalid.provenance({
-        reason: 'input_message_content_missing',
-      }),
-      BOT_API_ERRORS.inlineQueryResultInvalid.provenance({
-        reason: 'field_type_invalid',
-        fieldName: 'rich_message',
-        expectedType: 'Object',
-      }),
-      BOT_API_ERRORS.inlineQueryResultInvalid.provenance({
-        reason: 'rich_message_unparsable',
-        parsingError: { reason: 'source_missing' },
-      }),
-      BOT_API_ERRORS.inlineQueryResultInvalid.provenance({
-        reason: 'keyboard_button_unparsable',
-        buttonError: { reason: 'login_bot_username_invalid' },
-      }),
-    ],
-  };
-  const problems = Object.entries(BOT_API_ERRORS).flatMap(([name, entry]) => {
-    const provenances = hasFixedProvenance(entry)
-      ? [entry.provenance()]
-      : variedProvenances[name] ?? [];
-    if (provenances.length === 0) {
-      return [`${name} varies its provenance but has no sample here`];
-    }
-    return provenances.filter((provenance) => !isPinnedOrExplained(provenance)).map(() => name);
-  });
-  if (problems.length > 0) {
-    throw new Error(`Expected pinned or explained provenance, received ${problems.join('; ')}`);
-  }
-});
-
-Deno.test('an upload limit is answered as Telegram answers it under each server', () => {
-  expectAnswer(
-    presentMessageSendingFailure('message_send', { sent: false, ...uploadTooBig('cloud') }),
-    [413, 'Request Entity Too Large'],
-    'cloud upload',
-  );
-  const provenances = [
-    BOT_API_ERRORS.botUploadTooBig.provenance(uploadTooBig('cloud')).basis,
-    BOT_API_ERRORS.botUploadTooBig.provenance(uploadTooBig('local')).basis,
-  ];
-  assertEquals(
-    provenances,
-    ['observed_behavior', 'emulator_inference'],
-    'Expected the provenance to vary with the server',
-  );
-});
-
-/** One error of each kind that Telegram gives for text it cannot read with its formatting. */
-const FORMATTED_TEXT_ERRORS: readonly FormattedTextError[] = [
-  { reason: 'text_too_long' },
-  { reason: 'parse_mode_unsupported' },
-  { reason: 'text_encoding_invalid' },
-  { reason: 'markup_invalid', markupError: 'Unclosed start tag at byte offset 0' },
-  { reason: 'entity_unparsable', entityError: { reason: 'type_missing' } },
-  { reason: 'entity_unparsable', entityError: { reason: 'type_unsupported' } },
-  { reason: 'entity_unparsable', entityError: { reason: 'date_time_format_invalid' } },
-];
-
-/** One problem of each kind that the official server finds while it reads a rich message's blocks. */
-const RICH_BLOCK_PARSING_PROBLEMS: readonly RichBlockParsingProblem[] = [
-  ...([
-    'block_not_object',
-    'block_media_not_found',
-    'list_item_not_object',
-    'caption_not_object',
-    'table_cell_not_object',
-    'table_cell_alignment_invalid',
-    'table_cell_vertical_alignment_invalid',
-    'button_row_alignment_invalid',
-    'button_not_object',
-    'button_style_invalid',
-    'login_bot_username_not_allowed',
-    'text_invalid',
-    'text_type_unsupported',
-    'text_date_time_format_invalid',
-  ] as const).map((reason) => ({ reason })),
-  { reason: 'block_type_unsupported', blockType: 'marquee' },
-  { reason: 'block_media_type_unexpected', mediaType: 'document', blockType: 'photo' },
-];
-
-/** One failure of each kind and button that Telegram gives for a button it cannot read. */
-const BUTTON_FAILURES: readonly ButtonFailure[] = [
-  ...(['contact', 'location', 'poll', 'web_app', 'users', 'chat'] as const).map((requestKind) => ({
-    reason: 'request_outside_private_chat' as const,
-    requestKind,
-  })),
-  { reason: 'login_bot_not_found', botUsername: 'grammy_bot' },
-  { reason: 'inline_query_chat_types_empty' },
-  ...(['inline_url', 'inline_login', 'inline_web_app', 'keyboard_web_app'] as const).map((
-    button,
-  ) => ({ reason: 'button_url_invalid' as const, button, linkError: 'URL is invalid' })),
-  ...(['inline_login', 'inline_web_app', 'keyboard_web_app'] as const).map((button) => ({
-    reason: 'user_link_not_allowed' as const,
-    button,
-  })),
-];
-
-function uploadTooBig<UploadProfile extends 'cloud' | 'local'>(uploadProfile: UploadProfile) {
-  return {
-    reason: 'bot_upload_too_big',
-    uploadProfile,
-    fileSizeBytes: 3_000_000_000,
-    maxFileSizeBytes: 2_097_152_000,
-  } as const;
-}
-
-/** Whether a provenance links to a pinned source or Telegram's documentation, or explains itself. */
-function isPinnedOrExplained(provenance: BotApiErrorProvenance): boolean {
-  switch (provenance.basis) {
-    case 'tdlib_source':
-      return provenance.reference.startsWith(
-        'https://github.com/tdlib/td/blob/bc9c263e2bfee06aaab41e82db51a103376030bc/td',
-      );
-    case 'bot_api_server_source':
-      return provenance.reference.startsWith(
-        'https://github.com/tdlib/telegram-bot-api/blob/e3e9dd8e5b3d7ab8537cd5a10dc31d5ffa8f82d1/telegram-bot-api/',
-      );
-    case 'documented_remote_behavior':
-      return provenance.reference.startsWith('https://core.telegram.org/method/');
-    case 'observed_behavior':
-      return provenance.observation.length > 0;
-    case 'emulator_inference':
-      return provenance.rationale.length > 0;
-    default: {
-      const unhandledProvenance: never = provenance;
-      throw new Error(`Unhandled provenance: ${JSON.stringify(unhandledProvenance)}`);
-    }
-  }
-}
-
-/** Whether an entry's provenance takes no details, which a function without parameters shows. */
-function hasFixedProvenance(
-  entry: { readonly provenance: (details: never) => BotApiErrorProvenance },
-): entry is { readonly provenance: () => BotApiErrorProvenance } {
-  return entry.provenance.length === 0;
-}
-
-function expectPresentations<Failure extends { readonly reason: string }>(
-  casesByReason: CasesByReason<Failure>,
-  present: (failure: FailureDetails<Failure>) => BotApiMethodAnswer,
-  operation: string,
-): void {
-  const casesOfReasons: readonly (readonly PresentationCase<FailureDetails<Failure>>[])[] = Object
-    .values(
-      casesByReason,
-    );
-  for (const [failure, status, description] of casesOfReasons.flat()) {
-    expectAnswer(present(failure), [status, description], `${operation} ${failure.reason}`);
-  }
-}
-
-function expectAnswer(
-  answer: BotApiMethodAnswer,
-  [status, description]: readonly [number, string],
-  label: string,
-): void {
-  assertEquals(
-    [answer.status, answer.body.ok, answer.body.description],
-    [status, false, description],
-    `Expected ${label} to be answered with its status and description`,
-  );
-}

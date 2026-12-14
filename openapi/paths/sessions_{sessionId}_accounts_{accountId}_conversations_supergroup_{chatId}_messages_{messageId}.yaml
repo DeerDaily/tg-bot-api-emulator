@@ -53,30 +53,9 @@ patch:
                           - message_text_too_long
                           - text_invalid
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
-      description: The session, account, supergroup, or message of the supergroup does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - chat_not_found
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupMessageNotFound.yaml
 delete:
   operationId: deleteSupergroupAccountMessage
   summary: Delete a message of a supergroup for every member
@@ -94,11 +73,7 @@ delete:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
       description: >-
         The account is not a member of the supergroup, or may not delete the message.

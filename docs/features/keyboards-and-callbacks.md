@@ -333,7 +333,7 @@ server behavior.
 [callback tests](../../tests/callback_query_service_test.ts) and
 [private message tests](../../tests/private_messaging_service_test.ts),
 [reply interface tests per chat type](../../tests/http/reply_interfaces_test.ts),
-[reply interface failure sets](../../tests/reply_interface_failures_test.ts),
+[domain service boundary types](../../tests/domain_service_boundary_types.ts),
 [button selection tests](../../tests/reply_keyboard_button_selection_test.ts),
 [sharing criteria tests](../../tests/requested_peer_sharing_test.ts),
 [sharing API tests](../../tests/requested_peer_sharing_api_test.ts),

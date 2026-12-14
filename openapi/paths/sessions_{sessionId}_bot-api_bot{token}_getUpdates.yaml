@@ -37,11 +37,7 @@ post:
           schema:
             $ref: ../components/schemas/BotApiErrorResponse.yaml
     '401':
-      description: The token does not belong to a virtual bot in the addressed session.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/BotApiErrorResponse.yaml
+      $ref: ../components/responses/BotApiUnauthorizedToken.yaml
     '409':
       description: >-
         The bot has a webhook, so it cannot poll; or, while this request was waiting for

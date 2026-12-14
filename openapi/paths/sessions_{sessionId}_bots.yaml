@@ -35,16 +35,7 @@ post:
           schema:
             $ref: ../components/schemas/ControlValidationError.yaml
     '404':
-      description: No active test session has the supplied identifier.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionNotFound.yaml
     '409':
       description: The username is already assigned within the test session.
       content:

@@ -1,0 +1,17 @@
+description: >-
+  The session, account, supergroup, or message of the supergroup does not exist, or the
+  message shows no poll.
+content:
+  application/json:
+    schema:
+      allOf:
+        - $ref: ../schemas/ControlError.yaml
+        - properties:
+            reason:
+              enum:
+                - account_not_found
+                - bot_not_found
+                - chat_not_found
+                - message_has_no_poll
+                - message_not_found
+                - session_not_found

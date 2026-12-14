@@ -29,11 +29,7 @@ post:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier or the body is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathOrBody.yaml
     '403':
       description: The draft has no Stop button; it stays shown.
       content:
