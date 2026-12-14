@@ -2,9 +2,14 @@
  * Checks that the control contracts enforce Telegram's literal wire boundaries, code-point limits,
  * invite link hash grammar, and distinct entity/action vocabularies.
  */
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
+import { z } from 'zod';
 import { editAccountMessageContract } from '../src/api/contracts/account_messages.ts';
 import { readBotActivityContract } from '../src/api/contracts/bot_activity.ts';
+import {
+  type ControlOperationContract,
+  defineControlOperation,
+} from '../src/api/contracts/operation_contract.ts';
 import { expirePollContract } from '../src/api/contracts/polls.ts';
 import {
   getSupergroupAdministratorsContract,
@@ -268,5 +273,94 @@ Deno.test('The bot-activity contract couples webhook_attempt_id to webhook trans
     [valid.map(accepts), invalid.map(accepts)],
     [valid.map(() => true), invalid.map(() => false)],
     'Expected polling entries to forbid webhook_attempt_id and webhook entries to require a positive integer',
+  );
+});
+
+Deno.test('defineControlOperation rejects duplicate or mismatched path placeholders and unknown querySerialization keys', () => {
+  const validReordered = defineControlOperation({
+    operationId: 'reorderedParams',
+    method: 'GET',
+    path: '/sessions/{sessionId}/items/{itemId}',
+    params: z.strictObject({ itemId: z.string(), sessionId: z.string() }),
+    success: { status: 204, body: { kind: 'empty' } },
+    refusals: {},
+  });
+  assertEquals(validReordered.operationId, 'reorderedParams');
+
+  const validNoPlaceholders = defineControlOperation({
+    operationId: 'noPlaceholders',
+    method: 'GET',
+    path: '/health',
+    success: { status: 204, body: { kind: 'empty' } },
+    refusals: {},
+  });
+  assertEquals(validNoPlaceholders.operationId, 'noPlaceholders');
+
+  assertThrows(
+    () =>
+      defineControlOperation({
+        operationId: 'duplicatePlaceholderWithExtraParam',
+        method: 'GET',
+        path: '/items/{id}/{id}',
+        params: z.strictObject({ id: z.string(), other: z.string() }),
+        success: { status: 204, body: { kind: 'empty' } },
+        refusals: {},
+      }),
+    Error,
+    'repeats a placeholder',
+  );
+  assertThrows(
+    () =>
+      defineControlOperation({
+        operationId: 'duplicatePlaceholderWithSingleParam',
+        method: 'GET',
+        path: '/items/{id}/{id}',
+        params: z.strictObject({ id: z.string() }),
+        success: { status: 204, body: { kind: 'empty' } },
+        refusals: {},
+      }),
+    Error,
+    'repeats a placeholder',
+  );
+  assertThrows(
+    () =>
+      defineControlOperation({
+        operationId: 'missingPlaceholderParam',
+        method: 'GET',
+        path: '/items/{id}/{childId}',
+        params: z.strictObject({ id: z.string() }),
+        success: { status: 204, body: { kind: 'empty' } },
+        refusals: {},
+      }),
+    Error,
+    'must name exactly the placeholders',
+  );
+  assertThrows(
+    () =>
+      defineControlOperation({
+        operationId: 'extraPlaceholderParam',
+        method: 'GET',
+        path: '/items/{id}',
+        params: z.strictObject({ id: z.string(), extra: z.string() }),
+        success: { status: 204, body: { kind: 'empty' } },
+        refusals: {},
+      }),
+    Error,
+    'must name exactly the placeholders',
+  );
+
+  const widenedUnknownSerialization: ControlOperationContract = {
+    operationId: 'widenedBadQuerySerialization',
+    method: 'GET',
+    path: '/items',
+    query: z.strictObject({ known: z.string() }),
+    querySerialization: { unknownKey: 'json' },
+    success: { status: 204, body: { kind: 'empty' } },
+    refusals: {},
+  };
+  assertThrows(
+    () => defineControlOperation(widenedUnknownSerialization),
+    Error,
+    'serializes unknownKey, which is no query parameter',
   );
 });

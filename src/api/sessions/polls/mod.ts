@@ -2,7 +2,6 @@ import { INVALID_REQUEST_REASON } from '../../contracts/control_errors.ts';
 import { expirePollContract } from '../../contracts/polls.ts';
 import { isInt64DecimalText } from '../../../types/telegram_int64.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
-import { presentPoll } from '../poll_presentation.ts';
 
 /**
  * Routes that control polls' time, which the emulator does not let pass by itself: a test makes a
@@ -30,7 +29,7 @@ export function registerPollRoutes(registrar: SessionControlRegistrar): void {
     if (result.expired) {
       return {
         status: 200,
-        body: { poll: presentPoll(botMessageViews.viewPollForCreator(result.poll)) },
+        body: { poll: botMessageViews.viewPollForCreator(result.poll) },
       };
     }
     return result.reason === 'poll_not_found'

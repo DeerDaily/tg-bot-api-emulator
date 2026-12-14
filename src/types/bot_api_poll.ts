@@ -10,7 +10,7 @@ export type BotApiCustomEmojiEntity = Extract<
   { readonly type: 'custom_emoji' }
 >;
 
-export interface BotApiPollOption {
+interface BotApiPollOption {
   readonly persistent_id: string;
   readonly text: string;
   /** Omitted when the text has no entities, which can only be custom emoji. */

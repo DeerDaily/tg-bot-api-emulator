@@ -28,7 +28,7 @@ const pollOptionSchema = z.strictObject({
   persistent_id: z.string().min(1),
   text: z.string().min(1),
   /** Present when the text has custom emoji, its only entities. */
-  text_entities: z.array(customEmojiEntitySchema).min(1).optional(),
+  text_entities: z.array(customEmojiEntitySchema).min(1).readonly().optional(),
   /** How many accounts chose the option. */
   voter_count: z.int().min(0),
 });
@@ -41,8 +41,8 @@ export const pollSchema = z.strictObject({
   id: pollIdSchema,
   question: z.string().min(1),
   /** Present when the question has custom emoji, its only entities. */
-  question_entities: z.array(customEmojiEntitySchema).min(1).optional(),
-  options: z.array(pollOptionSchema).min(1).max(MAX_POLL_OPTION_COUNT),
+  question_entities: z.array(customEmojiEntitySchema).min(1).readonly().optional(),
+  options: z.array(pollOptionSchema).min(1).max(MAX_POLL_OPTION_COUNT).readonly(),
   /** How many accounts chose any option, each counted once. */
   total_voter_count: z.int().min(0),
   /** Present, with `close_date`, only while a poll that closes by itself is open. */
@@ -60,11 +60,11 @@ export const pollSchema = z.strictObject({
   /** The correct option of a quiz with exactly one, to an observer that sees its solution. */
   correct_option_id: z.int().min(0).optional(),
   /** The correct options of a quiz, in increasing order, to an observer that sees its solution. */
-  correct_option_ids: z.array(z.int().min(0)).min(1).optional(),
+  correct_option_ids: z.array(z.int().min(0)).min(1).readonly().optional(),
   /** A quiz's explanation, to an observer that sees its solution. */
   explanation: z.string().min(1).max(MAX_QUIZ_EXPLANATION_LENGTH).optional(),
   /** Present with the explanation, even without entities, as the official server writes it. */
-  explanation_entities: z.array(messageEntitySchema).optional(),
+  explanation_entities: z.array(messageEntitySchema).readonly().optional(),
 });
 
 /**

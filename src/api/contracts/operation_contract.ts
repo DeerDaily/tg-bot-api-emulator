@@ -120,24 +120,57 @@ const ROUTE_WRITTEN_HEADER_NAMES: ReadonlySet<string> = new Set(
   ['Content-Type', ...Object.keys(actionReceiptHeadersSchema.shape)].map(normalizeHeaderName),
 );
 
+/** Compile-time constraint forbidding `actionReceipt` on literal `GET` operations. */
+type ReceiptConstraint<Contract extends ControlOperationContract> = [Contract['method']] extends
+  ['GET'] ? { readonly success: { readonly actionReceipt?: never } }
+  : unknown;
+
+/** The declared query parameter names of a contract, or `never` when `query` is absent. */
+type ContractQueryKeys<Contract extends ControlOperationContract> = Contract['query'] extends
+  { readonly shape: infer Shape } ? Extract<keyof Shape, string>
+  : never;
+
+/**
+ * Compile-time constraint forbidding `querySerialization` keys absent from `query.shape` on
+ * literal contracts, while allowing widened `ControlOperationContract` values to reach runtime
+ * checks.
+ */
+type QueryConstraint<Contract extends ControlOperationContract> =
+  Contract['querySerialization'] extends { readonly [name: string]: QueryParameterSerialization }
+    ? string extends keyof Contract['querySerialization'] ? unknown
+    : Exclude<keyof Contract['querySerialization'], ContractQueryKeys<Contract>> extends never
+      ? unknown
+    : {
+      readonly querySerialization: {
+        readonly [
+          Key in Exclude<keyof Contract['querySerialization'], ContractQueryKeys<Contract>>
+        ]: never;
+      };
+    }
+    : unknown;
+
 /**
  * Declares an operation's contract, keeping its literal types for the server and client to infer
  * from.
  *
- * @throws {Error} when `params` does not name exactly the placeholders of `path`,
- * `querySerialization` names a parameter that `query` does not, a bytes success declares text that
- * is no media range, a `GET` declares an action receipt, the success headers name one header
- * twice or name a header the route writes, `Content-Type` or a receipt's, in any letter case, or a
- * refusal status is not an error status.
+ * @throws {Error} when `path` repeats a placeholder or `params` does not name exactly the unique
+ * placeholders of `path`, `querySerialization` names a parameter that `query` does not, a bytes
+ * success declares text that is no media range, a `GET` declares an action receipt, the success
+ * headers name one header twice or name a header the route writes, `Content-Type` or a receipt's,
+ * in any letter case, or a refusal status is not an error status.
  */
 export function defineControlOperation<const Contract extends ControlOperationContract>(
-  contract: Contract,
+  contract: Contract & NoInfer<ReceiptConstraint<Contract> & QueryConstraint<Contract>>,
 ): Contract {
   const placeholders = readPathPlaceholders(contract.path);
+  const uniquePlaceholders = new Set(placeholders);
+  if (uniquePlaceholders.size !== placeholders.length) {
+    throw new Error(`${contract.operationId}'s path ${contract.path} repeats a placeholder`);
+  }
   const parameterNames = Object.keys(contract.params?.shape ?? {});
   if (
-    placeholders.length !== parameterNames.length ||
-    placeholders.some((placeholder) => !parameterNames.includes(placeholder))
+    uniquePlaceholders.size !== parameterNames.length ||
+    parameterNames.some((parameterName) => !uniquePlaceholders.has(parameterName))
   ) {
     throw new Error(
       `The params of ${contract.operationId} must name exactly the placeholders of ${contract.path}`,
@@ -181,7 +214,14 @@ export function defineControlOperation<const Contract extends ControlOperationCo
 
 /** The names of a path template's placeholders, in order: `['sessionId']` for `/sessions/{sessionId}`. */
 export function readPathPlaceholders(pathTemplate: string): string[] {
-  return [...pathTemplate.matchAll(PATH_PLACEHOLDER_PATTERN)].map(([, name]) => name);
+  const placeholders: string[] = [];
+  for (const match of pathTemplate.matchAll(PATH_PLACEHOLDER_PATTERN)) {
+    const name = match[1];
+    if (name !== undefined) {
+      placeholders.push(name);
+    }
+  }
+  return placeholders;
 }
 
 /**
