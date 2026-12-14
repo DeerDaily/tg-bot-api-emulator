@@ -18,26 +18,8 @@ export const MAX_ACCOUNT_POLL_QUESTION_LENGTH = 255;
 /** The most characters of a poll option's text, as TDLib's `PollOption::get_poll_option` limits. */
 export const MAX_POLL_OPTION_TEXT_LENGTH = 100;
 
-/**
- * The most options a poll has, TDLib's default of the `poll_answer_count_max` option, which the
- * Bot API documents as 1–12 options.
- */
-export const MAX_POLL_OPTION_COUNT = 12;
-
-/**
- * The most characters of a quiz's explanation, as the Bot API documents it; Telegram's servers
- * enforce it, not TDLib.
- */
-export const MAX_QUIZ_EXPLANATION_LENGTH = 200;
-
 /** The most line feeds a quiz's explanation holds, as the Bot API documents it. */
 export const MAX_QUIZ_EXPLANATION_LINE_FEEDS = 2;
-
-/** The shortest time a poll stays open when it closes by itself, as the Bot API documents it. */
-export const MIN_POLL_OPEN_PERIOD_SECONDS = 5;
-
-/** The longest time a poll stays open when it closes by itself, as the Bot API documents it. */
-export const MAX_POLL_OPEN_PERIOD_SECONDS = 2_628_000;
 
 /**
  * What kind of poll it is: a regular poll, or a quiz, whose correct options and explanation only

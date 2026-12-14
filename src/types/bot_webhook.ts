@@ -1,4 +1,7 @@
+import type { WebhookScheduling } from '../protocol/bot_control.ts';
 import type { BotApiUpdate } from './bot_api.ts';
+
+export type { WebhookScheduling };
 
 /** The longest `secret_token` Telegram accepts. */
 export const MAX_WEBHOOK_SECRET_TOKEN_LENGTH = 256;
@@ -26,16 +29,6 @@ export interface WebhookDeliveryError {
   readonly dateUnixSeconds: number;
   readonly message: string;
 }
-
-/**
- * Who ends a bot's webhook delivery attempts and retry waits. With `automatic` scheduling the
- * emulator does, by its own timing: an attempt fails once its timeout passes, and a failed update
- * is sent again once its retry delay passes. With `manual` scheduling only a test does, by expiring
- * attempts and releasing retries, so that a test reaches each state without waiting.
- */
-export const WEBHOOK_SCHEDULINGS = ['automatic', 'manual'] as const;
-
-export type WebhookScheduling = typeof WEBHOOK_SCHEDULINGS[number];
 
 /**
  * Why an attempt to deliver an update to a webhook failed, with Telegram's description of the

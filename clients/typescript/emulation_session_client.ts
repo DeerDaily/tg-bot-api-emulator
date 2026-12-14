@@ -121,7 +121,6 @@ import { pressReplyKeyboardButtonContract } from '../../src/api/contracts/reply_
 import { registerWebResourceContract } from '../../src/api/contracts/web_resources.ts';
 import { createHttpBotActivityPageReader } from './bot_activity_http_page_reader.ts';
 import { createBotActivityLog } from './bot_activity_log.ts';
-import { HTTP_STATUS_OK } from './constants.ts';
 import {
   callBytesOperation,
   callEmptyAction,
@@ -430,7 +429,7 @@ class HttpEmulationSessionClient implements EmulationSessionClient {
     const response = await requestJson(this.#fetch, {
       method: 'POST',
       url: new URL(`bot${encodeURIComponent(botToken)}/getMe`, this.#botApiRoot).href,
-      expectedStatus: HTTP_STATUS_OK,
+      expectedStatus: 200,
       responseSchema: getMeResponseSchema,
     });
     return response.result;

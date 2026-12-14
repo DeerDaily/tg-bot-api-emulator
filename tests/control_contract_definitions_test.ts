@@ -1,164 +1,88 @@
 /**
- * The control contracts keep their own copies of facts they share with the emulator's domain, so
- * that the TypeScript client can use them without depending on the emulator's source. These tests
- * check each copy against the domain's value.
+ * Checks that the control contracts enforce Telegram's literal wire boundaries, code-point limits,
+ * invite link hash grammar, and distinct entity/action vocabularies.
  */
 import { assertEquals } from '@std/assert';
-import {
-  editAccountMessageContract,
-  MAX_MESSAGE_TEXT_LENGTH,
-} from '../src/api/contracts/account_messages.ts';
+import { editAccountMessageContract } from '../src/api/contracts/account_messages.ts';
 import { SHOWN_CHAT_ACTIONS } from '../src/api/contracts/chat_actions.ts';
-import { REACTION_EMOJIS as CONTRACT_REACTION_EMOJIS } from '../src/api/contracts/message_reactions.ts';
-import {
-  MAX_ALBUM_MESSAGE_COUNT as CONTRACT_MAX_ALBUM_MESSAGE_COUNT,
-  MAX_CONTACT_NAME_LENGTH as CONTRACT_MAX_CONTACT_NAME_LENGTH,
-} from '../src/api/contracts/message_sending.ts';
-import { BOT_ACTIVITY_KINDS as CONTRACT_BOT_ACTIVITY_KINDS } from '../src/api/contracts/bot_activity.ts';
-import { QUEUEABLE_SERVER_ERROR_CODES as CONTRACT_QUEUEABLE_SERVER_ERROR_CODES } from '../src/api/contracts/queued_bot_api_answers.ts';
 import { PLAIN_MESSAGE_ENTITY_TYPES } from '../src/api/contracts/message_entities.ts';
 import {
-  MAX_POLL_OPEN_PERIOD_SECONDS as CONTRACT_MAX_POLL_OPEN_PERIOD_SECONDS,
-  MAX_POLL_OPTION_COUNT as CONTRACT_MAX_POLL_OPTION_COUNT,
-  MAX_QUIZ_EXPLANATION_LENGTH as CONTRACT_MAX_QUIZ_EXPLANATION_LENGTH,
-  MIN_POLL_OPEN_PERIOD_SECONDS as CONTRACT_MIN_POLL_OPEN_PERIOD_SECONDS,
-} from '../src/api/contracts/polls.ts';
-import { MAX_INLINE_QUERY_LENGTH as CONTRACT_MAX_INLINE_QUERY_LENGTH } from '../src/api/contracts/inline_queries.ts';
-import { uploadProfileSchema } from '../src/api/contracts/sessions.ts';
-import {
-  CHAT_PERMISSIONS as CONTRACT_CHAT_PERMISSIONS,
   getSupergroupAdministratorsContract,
   setSupergroupCustomTitleContract,
-  SUPERGROUP_ADMINISTRATOR_RIGHTS as CONTRACT_SUPERGROUP_ADMINISTRATOR_RIGHTS,
 } from '../src/api/contracts/supergroup_administration.ts';
 import { expireChatInviteLinkContract } from '../src/api/contracts/supergroups.ts';
-import { WEBHOOK_SCHEDULINGS as CONTRACT_WEBHOOK_SCHEDULINGS } from '../src/api/contracts/webhook_attempts.ts';
-import {
-  MAX_HORIZONTAL_ACCURACY_METERS as CONTRACT_MAX_HORIZONTAL_ACCURACY_METERS,
-  supergroupChatIdSchema,
-  telegramUserIdSchema,
-} from '../src/api/contracts/wire_fields.ts';
-import { BOT_ACTIVITY_KINDS } from '../src/types/bot_activity_kind.ts';
-import { QUEUEABLE_SERVER_ERROR_CODES } from '../src/types/bot_server_error.ts';
-import { WEBHOOK_SCHEDULINGS } from '../src/types/bot_webhook.ts';
-import { createInviteLinkHash, isInviteLinkHash } from '../src/types/chat_invite_link.ts';
-import {
-  MAX_CUSTOM_TITLE_LENGTH,
-  SUPERGROUP_ADMINISTRATOR_RIGHTS,
-} from '../src/types/chat_membership.ts';
-import { CHAT_PERMISSIONS } from '../src/types/chat_permissions.ts';
-import {
-  MAX_SUPERGROUP_OR_CHANNEL_ID,
-  MAX_TELEGRAM_USER_ID,
-  MIN_SUPERGROUP_OR_CHANNEL_ID,
-  MIN_TELEGRAM_USER_ID,
-} from '../src/types/telegram_identity.ts';
-import {
-  MAX_POLL_OPEN_PERIOD_SECONDS,
-  MAX_POLL_OPTION_COUNT,
-  MAX_QUIZ_EXPLANATION_LENGTH,
-  MIN_POLL_OPEN_PERIOD_SECONDS,
-} from '../src/types/poll.ts';
-import { MAX_HORIZONTAL_ACCURACY_METERS } from '../src/types/geo_location.ts';
-import { MAX_INLINE_QUERY_LENGTH } from '../src/types/inline_query.ts';
-import { REACTION_EMOJIS } from '../src/types/message_reaction.ts';
-import { MAX_CONTACT_NAME_LENGTH } from '../src/types/contact.ts';
-import { MAX_ALBUM_MESSAGE_COUNT } from '../src/types/media_album.ts';
-import { UPLOAD_PROFILES } from '../src/types/upload_profile.ts';
+import { supergroupChatIdSchema, telegramUserIdSchema } from '../src/api/contracts/wire_fields.ts';
+import { createInviteLinkHash } from '../src/types/chat_invite_link.ts';
 import type { ShownChatActionType } from '../src/types/virtual_chat.ts';
-import { MAX_TEXT_MESSAGE_LENGTH, type PlainTextEntityType } from '../src/types/virtual_message.ts';
+import type { PlainTextEntityType } from '../src/types/virtual_message.ts';
 
-Deno.test('The contracts name exactly the bot activity kinds the emulator records', () => {
+Deno.test('The contracts accept exactly Telegram user IDs (1..2^40 - 1)', () => {
   assertEquals(
-    CONTRACT_BOT_ACTIVITY_KINDS,
-    BOT_ACTIVITY_KINDS,
-    'Expected the same kinds, in order',
+    [1, 0xff_ffff_ffff].map((id) => telegramUserIdSchema.safeParse(id).success),
+    [true, true],
+    'Expected the bounds of the user ID range accepted',
   );
-});
-
-Deno.test('The contracts take exactly the upload profiles the emulator has', () => {
   assertEquals(
-    uploadProfileSchema.options,
-    [...UPLOAD_PROFILES],
-    'Expected the same profiles, in order',
+    [0, 0x100_0000_0000].map((id) => telegramUserIdSchema.safeParse(id).success),
+    [false, false],
+    'Expected IDs just outside the user ID range refused',
   );
 });
 
-Deno.test('The contracts take exactly the server error codes the emulator can queue', () => {
+Deno.test('The contracts accept exactly Telegram supergroup chat IDs', () => {
   assertEquals(
-    [...CONTRACT_QUEUEABLE_SERVER_ERROR_CODES],
-    [...QUEUEABLE_SERVER_ERROR_CODES],
-    'Expected the same codes, in order',
+    [-1_997_852_516_352, -1_000_000_000_001].map((id) =>
+      supergroupChatIdSchema.safeParse(id).success
+    ),
+    [true, true],
+    'Expected the bounds of the supergroup ID range accepted',
   );
-});
-
-Deno.test('The contracts name exactly the webhook schedulings the emulator has', () => {
   assertEquals(
-    [...CONTRACT_WEBHOOK_SCHEDULINGS],
-    [...WEBHOOK_SCHEDULINGS],
-    'Expected the same schedulings, in order',
+    [-1_997_852_516_353, -1_000_000_000_000].map((id) =>
+      supergroupChatIdSchema.safeParse(id).success
+    ),
+    [false, false],
+    'Expected IDs just outside the supergroup ID range refused',
   );
 });
 
-Deno.test('The contracts take exactly the user IDs the emulator assigns', () => {
-  const accepted = [MIN_TELEGRAM_USER_ID, MAX_TELEGRAM_USER_ID].map((id) =>
-    telegramUserIdSchema.safeParse(id).success
-  );
-  const refused = [MIN_TELEGRAM_USER_ID - 1, MAX_TELEGRAM_USER_ID + 1].map((id) =>
-    telegramUserIdSchema.safeParse(id).success
-  );
-
-  assertEquals(accepted, [true, true], 'Expected the bounds of the range accepted');
-  assertEquals(refused, [false, false], 'Expected the IDs just outside the range refused');
-});
-
-Deno.test('The contracts take exactly the supergroup chat IDs the emulator assigns', () => {
-  const accepted = [MIN_SUPERGROUP_OR_CHANNEL_ID, MAX_SUPERGROUP_OR_CHANNEL_ID].map((id) =>
-    supergroupChatIdSchema.safeParse(id).success
-  );
-  const refused = [MIN_SUPERGROUP_OR_CHANNEL_ID - 1, MAX_SUPERGROUP_OR_CHANNEL_ID + 1].map((id) =>
-    supergroupChatIdSchema.safeParse(id).success
-  );
-
-  assertEquals(accepted, [true, true], 'Expected the bounds of the range accepted');
-  assertEquals(refused, [false, false], 'Expected the IDs just outside the range refused');
-});
-
-Deno.test('The contracts take exactly the invite link hashes the emulator recognizes', () => {
+Deno.test('The invite link hash contract accepts 16-character base64url hashes and generated hashes', () => {
   const inviteLinkHashSchema = expireChatInviteLinkContract.params.shape.inviteLinkHash;
-  const texts = [
-    ...Array.from({ length: 100 }, () => createInviteLinkHash()),
+  const accepted = [
+    ...Array.from({ length: 20 }, () => createInviteLinkHash()),
     'ABCDEFGHIJKLMNOP',
-    'abcdefghij-_0189',
-    'ABCDEFGHIJKLMNO',
-    'ABCDEFGHIJKLMNOPQ',
-    'ABCDEFGHIJKLMNO+',
-    'ABCDEFGHIJKLMNO/',
-    'ABCDEFGHIJKLMNO\u00e9',
+    'QRSTUVWXYZabcdef',
+    'ghijklmnopqrstuv',
+    'wxyz0123456789-_',
+  ];
+  const refused = [
     '',
+    'A'.repeat(15),
+    'A'.repeat(17),
+    'AAAAAAAAAAAAAAA+',
+    'AAAAAAAAAAAAAAA/',
+    'AAAAAAAAAAAAAAA=',
+    'AAAAAAAAAAAAAAA.',
+    'AAAAAAAAAAAAAAA ',
+    'AAAAAAAAAAAAAAA\u00e9',
+    `${'A'.repeat(15)}\n`,
+    // Eight astral characters, which are 16 UTF-16 code units long.
+    '😀'.repeat(8),
   ];
 
   assertEquals(
-    texts.map((text) => inviteLinkHashSchema.safeParse(text).success),
-    texts.map(isInviteLinkHash),
-    'Expected the contract and the domain to agree on every text',
+    accepted.map((hash) => inviteLinkHashSchema.safeParse(hash).success),
+    accepted.map(() => true),
+    'Expected valid 16-character base64url hashes accepted',
+  );
+  assertEquals(
+    refused.map((text) => inviteLinkHashSchema.safeParse(text).success),
+    refused.map(() => false),
+    'Expected invalid lengths, non-base64url characters, newlines, and astral text refused',
   );
 });
 
-Deno.test('The contracts name exactly the administrator rights and chat permissions the emulator has', () => {
-  assertEquals(
-    [...CONTRACT_SUPERGROUP_ADMINISTRATOR_RIGHTS],
-    [...SUPERGROUP_ADMINISTRATOR_RIGHTS],
-    'Expected the same rights, in order',
-  );
-  assertEquals(
-    [...CONTRACT_CHAT_PERMISSIONS],
-    [...CHAT_PERMISSIONS],
-    'Expected the same permissions, in order',
-  );
-});
-
-Deno.test('The contracts show custom titles of at most the length the emulator allows', () => {
+Deno.test('The contracts enforce the 16-code-point custom title limit', () => {
   const administrators = getSupergroupAdministratorsContract.success.body.schema;
   const showsOwnerTitled = (customTitle: string) =>
     administrators.safeParse({
@@ -166,12 +90,9 @@ Deno.test('The contracts show custom titles of at most the length the emulator a
     }).success;
 
   assertEquals(
-    [
-      showsOwnerTitled('😀'.repeat(MAX_CUSTOM_TITLE_LENGTH)),
-      showsOwnerTitled('😀'.repeat(MAX_CUSTOM_TITLE_LENGTH + 1)),
-    ],
+    [showsOwnerTitled('😀'.repeat(16)), showsOwnerTitled('😀'.repeat(17))],
     [true, false],
-    'Expected the limit counted by code point',
+    'Expected the 16-character limit counted by code point',
   );
   assertEquals(
     setSupergroupCustomTitleContract.body.schema.safeParse({ custom_title: '' }).success,
@@ -180,92 +101,36 @@ Deno.test('The contracts show custom titles of at most the length the emulator a
   );
 });
 
-Deno.test('The contracts limit polls as the emulator does', () => {
-  assertEquals(
-    [
-      CONTRACT_MAX_POLL_OPTION_COUNT,
-      CONTRACT_MIN_POLL_OPEN_PERIOD_SECONDS,
-      CONTRACT_MAX_POLL_OPEN_PERIOD_SECONDS,
-      CONTRACT_MAX_QUIZ_EXPLANATION_LENGTH,
-    ],
-    [
-      MAX_POLL_OPTION_COUNT,
-      MIN_POLL_OPEN_PERIOD_SECONDS,
-      MAX_POLL_OPEN_PERIOD_SECONDS,
-      MAX_QUIZ_EXPLANATION_LENGTH,
-    ],
-    'Expected the same option count, open periods and explanation length',
-  );
-});
-
 /** Whether two unions have exactly the same members. */
 type HaveSameMembers<Left, Right> = [Exclude<Left, Right>, Exclude<Right, Left>] extends
   [never, never] ? true : false;
 
-Deno.test('The contracts name exactly the plain entity types the emulator has', () => {
-  // The emulator keeps these types as a type alone, so the check is that this type-checks.
-  const namesTheSameTypes: HaveSameMembers<
+Deno.test('The contracts name each plain entity type and shown chat action once', () => {
+  const _sameEntityTypes: HaveSameMembers<
     typeof PLAIN_MESSAGE_ENTITY_TYPES[number],
     PlainTextEntityType
   > = true;
-  assertEquals(namesTheSameTypes, true);
-  assertEquals(
-    new Set(PLAIN_MESSAGE_ENTITY_TYPES).size,
-    PLAIN_MESSAGE_ENTITY_TYPES.length,
-    'Expected each type named once',
-  );
-});
-
-Deno.test('The contracts limit inline queries and location accuracy as the emulator does', () => {
-  assertEquals(
-    [CONTRACT_MAX_INLINE_QUERY_LENGTH, CONTRACT_MAX_HORIZONTAL_ACCURACY_METERS],
-    [MAX_INLINE_QUERY_LENGTH, MAX_HORIZONTAL_ACCURACY_METERS],
-    'Expected the same query length and accuracy limits',
-  );
-});
-
-Deno.test('The contracts name exactly the chat actions the emulator shows', () => {
-  // The emulator keeps these actions as a type alone, so the check is that this type-checks.
-  const namesTheSameActions: HaveSameMembers<
+  const _sameChatActions: HaveSameMembers<
     typeof SHOWN_CHAT_ACTIONS[number],
     ShownChatActionType
   > = true;
-  assertEquals(namesTheSameActions, true);
   assertEquals(
-    new Set(SHOWN_CHAT_ACTIONS).size,
-    SHOWN_CHAT_ACTIONS.length,
-    'Expected each action named once',
+    [
+      new Set(PLAIN_MESSAGE_ENTITY_TYPES).size,
+      new Set(SHOWN_CHAT_ACTIONS).size,
+    ],
+    [PLAIN_MESSAGE_ENTITY_TYPES.length, SHOWN_CHAT_ACTIONS.length],
+    'Expected each entity type and chat action named once',
   );
 });
 
-Deno.test('The contracts take message text of at most the length the emulator allows', () => {
+Deno.test('The contracts enforce the 4096-code-point message text limit and refuse empty text', () => {
   const editRequest = editAccountMessageContract.body.schema;
   const takesText = (text: string) => editRequest.safeParse({ text }).success;
 
-  assertEquals(MAX_MESSAGE_TEXT_LENGTH, MAX_TEXT_MESSAGE_LENGTH, 'Expected the same limit');
   assertEquals(
-    [
-      takesText('😀'.repeat(MAX_TEXT_MESSAGE_LENGTH)),
-      takesText('😀'.repeat(MAX_TEXT_MESSAGE_LENGTH + 1)),
-      takesText(''),
-    ],
+    [takesText('😀'.repeat(4_096)), takesText('😀'.repeat(4_097)), takesText('')],
     [true, false, false],
-    'Expected the limit counted by code point, and empty text refused',
-  );
-});
-
-Deno.test('The contracts show exactly the reaction emoji the emulator accepts', () => {
-  assertEquals(
-    [...CONTRACT_REACTION_EMOJIS],
-    [...REACTION_EMOJIS],
-    'Expected the same emoji, in order',
-  );
-});
-
-Deno.test('The contracts limit what accounts send as the emulator does', () => {
-  assertEquals(
-    [CONTRACT_MAX_CONTACT_NAME_LENGTH, CONTRACT_MAX_ALBUM_MESSAGE_COUNT],
-    [MAX_CONTACT_NAME_LENGTH, MAX_ALBUM_MESSAGE_COUNT],
-    'Expected the same contact name and album limits',
+    'Expected the 4096-character limit counted by code point, and empty text refused',
   );
 });

@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 
+import { BOT_ACTIVITY_KINDS } from '../../protocol/bot_activity.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import { sessionNotFoundSchema } from './sessions.ts';
@@ -13,17 +14,6 @@ import {
   telegramObjectSchema,
   telegramUserIdSchema,
 } from './wire_fields.ts';
-
-/**
- * The kinds of entry the log records: a bot's call, an update handed to a bot, an update a bot
- * confirmed, and a failed attempt to deliver an update to a webhook.
- */
-export const BOT_ACTIVITY_KINDS = [
-  'bot_api_call',
-  'update_delivered',
-  'update_confirmed',
-  'webhook_attempt_failed',
-] as const;
 
 /** The most entries one read answers with. */
 const MAX_READ_LIMIT = 1_000;

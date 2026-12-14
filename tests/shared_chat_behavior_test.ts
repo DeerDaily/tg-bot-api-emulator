@@ -10,6 +10,7 @@
  * `tests/support/chat_type_scenarios.ts`. What differs between the chat types, such as
  * permissions, message numbering and which messages a bot sees, stays in their own tests.
  */
+import { MAX_TEXT_MESSAGE_LENGTH } from '../src/protocol/message_limits.ts';
 import { assertEquals } from '@std/assert';
 import type { MediaContent } from '../src/services/domain/message_content.ts';
 import type { InlineKeyboard } from '../src/types/inline_keyboard.ts';
@@ -19,7 +20,6 @@ import {
   type ChatMessage,
   getContentText,
   MAX_CAPTION_LENGTH,
-  MAX_TEXT_MESSAGE_LENGTH,
   type TextEntity,
 } from '../src/types/virtual_message.ts';
 import { CHAT_TYPES, type ChatType } from './support/chat_type_scenarios.ts';

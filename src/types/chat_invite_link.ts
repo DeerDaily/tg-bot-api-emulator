@@ -74,15 +74,6 @@ export function createInviteLinkHash(): string {
     .join('');
 }
 
-/**
- * Whether a text has the form of the hash of an invite link the emulator creates:
- * `INVITE_LINK_HASH_LENGTH` characters from the alphabet `createInviteLinkHash` draws from.
- */
-export function isInviteLinkHash(text: string): boolean {
-  return text.length === INVITE_LINK_HASH_LENGTH &&
-    [...text].every((character) => BASE64URL_CHARACTERS.includes(character));
-}
-
 /** The hash that identifies an invite link, after `INVITE_LINK_PREFIX`. */
 function getInviteLinkHash(link: ChatInviteLink): string {
   return link.url.slice(INVITE_LINK_PREFIX.length);

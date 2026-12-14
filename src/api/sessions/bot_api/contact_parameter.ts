@@ -1,6 +1,7 @@
+import { MAX_CONTACT_NAME_LENGTH } from '../../../protocol/message_limits.ts';
 import { z } from 'zod';
 
-import { isContactVcardWithinLimit, MAX_CONTACT_NAME_LENGTH } from '../../../types/contact.ts';
+import { isContactVcardWithinLimit } from '../../../types/contact.ts';
 import { countTextCharacters } from '../../../types/virtual_message.ts';
 
 /**

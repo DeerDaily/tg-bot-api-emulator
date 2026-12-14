@@ -1,35 +1,17 @@
 import {
-  ALL_CHAT_PERMISSIONS,
   CHAT_PERMISSIONS,
+  MAX_CUSTOM_TITLE_LENGTH,
+  type SupergroupAdministratorRight,
+} from '../protocol/supergroup_rights.ts';
+import {
+  ALL_CHAT_PERMISSIONS,
   type ChatPermissions,
   isAdministratorRightPermission,
   isSameChatPermissions,
 } from './chat_permissions.ts';
 import type { SharedChat, Supergroup } from './virtual_chat.ts';
 
-/**
- * The rights a supergroup's owner can grant an administrator, by the Bot API's names and in the
- * order the Bot API shows them. Anonymous administrators and the rights of channel administrators
- * are not supported.
- */
-export const SUPERGROUP_ADMINISTRATOR_RIGHTS = [
-  'can_manage_chat',
-  'can_change_info',
-  'can_delete_messages',
-  'can_invite_users',
-  'can_restrict_members',
-  'can_pin_messages',
-  'can_manage_topics',
-  'can_promote_members',
-  'can_manage_video_chats',
-  'can_post_stories',
-  'can_edit_stories',
-  'can_delete_stories',
-  'can_manage_tags',
-  'can_send_welcome_messages',
-] as const;
-
-export type SupergroupAdministratorRight = typeof SUPERGROUP_ADMINISTRATOR_RIGHTS[number];
+export type { SupergroupAdministratorRight };
 
 /** The rights a supergroup administrator holds, which always include `can_manage_chat`. */
 export type SupergroupAdministratorRights = ReadonlySet<SupergroupAdministratorRight>;
@@ -55,12 +37,6 @@ export function isSameSupergroupAdministratorRights(
 ): boolean {
   return first.size === second.size && [...first].every((right) => second.has(right));
 }
-
-/**
- * The most characters of a custom title, counted by code point: the Bot API documents 0-16
- * characters, and TDLib keeps at most 16 of a title it receives.
- */
-export const MAX_CUSTOM_TITLE_LENGTH = 16;
 
 /** Why Telegram's servers refuse a custom title. */
 export type CustomTitleViolation = 'too_long' | 'contains_emoji';

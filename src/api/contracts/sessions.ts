@@ -1,6 +1,7 @@
 /** The contracts of the session resource: creating and ending isolated test sessions. */
 import { z } from 'zod';
 
+import { UPLOAD_PROFILES } from '../../protocol/bot_control.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import { createdResourceHeadersSchema, sessionIdParameterSchema } from './wire_fields.ts';
@@ -11,7 +12,7 @@ import { createdResourceHeadersSchema, sessionIdParameterSchema } from './wire_f
  * started with `--local`. The profile changes only upload limits; every other behavior stays that
  * of the cloud server.
  */
-export const uploadProfileSchema = z.enum(['cloud', 'local']);
+const uploadProfileSchema = z.enum(UPLOAD_PROFILES);
 
 /** Settings of a new session, which stay fixed for its lifetime. */
 const createSessionRequestSchema = z.strictObject({

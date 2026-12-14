@@ -135,7 +135,7 @@ Deno.test('accounts send and edit text and captions with the formatting they cho
   ];
   const expectedCaptionEntities = [{ type: 'spoiler', offset: 0, length: 4 }];
   const deliveredMessages = updateMessages(
-    (await callBotApi(api, `${botApiPath}/getUpdates`, {})).body,
+    await callBotApi(api, `${botApiPath}/getUpdates`, {}),
   );
   const formattingSeen = [
     readEntities(sentText.body?.message),
@@ -165,7 +165,7 @@ Deno.test('accounts send and edit text and captions with the formatting they cho
     }),
   );
   const editedMessages = updateMessages(
-    (await callBotApi(api, `${botApiPath}/getUpdates`, {})).body,
+    await callBotApi(api, `${botApiPath}/getUpdates`, {}),
   ).slice(-2);
   const editedFormatting = [
     readEntities((await textEdit.json()).message),

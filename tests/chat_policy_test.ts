@@ -394,7 +394,7 @@ function createChatPolicyFixture() {
       claimJoinRequesterContact: () => {},
     },
   });
-  const { virtualUsers, privateMessaging } = services;
+  const { virtualUsers, privateConversations } = services;
   const ada = createVirtualAccount(virtualUsers, { first_name: 'Ada' }).profile.id;
   const grace = createVirtualAccount(virtualUsers, { first_name: 'Grace' }).profile.id;
   const hopper = createVirtualAccount(virtualUsers, { first_name: 'Hopper' }).profile.id;
@@ -405,10 +405,7 @@ function createChatPolicyFixture() {
     createVirtualBot(virtualUsers, { first_name: 'other_bot', username: 'other_bot' }).profile.id;
 
   for (const [accountId, botId] of [[ada, bot], [grace, bot], [ada, otherBot]]) {
-    const start = privateMessaging.activatePrivateConversation({ accountId, botId });
-    if (!start.activated) {
-      throw new Error(`Expected the fixture conversation to start, received ${start.reason}`);
-    }
+    privateConversations.startPrivateConversation({ accountId, botId });
   }
 
   return { ...services, ada, grace, hopper, bot, otherBot };

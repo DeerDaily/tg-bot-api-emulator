@@ -1,13 +1,15 @@
 import {
+  MAX_POLL_OPTION_COUNT,
+  MAX_QUIZ_EXPLANATION_LENGTH,
+} from '../../protocol/message_limits.ts';
+import {
   fixFormattedText,
   type FormattedTextFixingContext,
 } from '../../text_entities/formatted_text.ts';
 import {
   MAX_ACCOUNT_POLL_QUESTION_LENGTH,
-  MAX_POLL_OPTION_COUNT,
   MAX_POLL_OPTION_TEXT_LENGTH,
   MAX_POLL_QUESTION_LENGTH,
-  MAX_QUIZ_EXPLANATION_LENGTH,
   MAX_QUIZ_EXPLANATION_LINE_FEEDS,
   type NewPoll,
   type PollType,

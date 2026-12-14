@@ -1,3 +1,7 @@
+import {
+  CHAT_PERMISSIONS,
+  SUPERGROUP_ADMINISTRATOR_RIGHTS,
+} from '../../../protocol/supergroup_rights.ts';
 import { Hono } from 'hono';
 
 import type {
@@ -17,11 +21,8 @@ import {
   setSupergroupDefaultPermissionsContract,
   unprotectSupergroupContentContract,
 } from '../../contracts/supergroup_administration.ts';
-import {
-  grantSupergroupAdministratorRights,
-  SUPERGROUP_ADMINISTRATOR_RIGHTS,
-} from '../../../types/chat_membership.ts';
-import { CHAT_PERMISSIONS, type ChatPermission } from '../../../types/chat_permissions.ts';
+import { grantSupergroupAdministratorRights } from '../../../types/chat_membership.ts';
+import { type ChatPermission } from '../../../types/chat_permissions.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import { registerControlOperation } from '../../control_operation_route.ts';
 import type { SessionRouteContextTypes } from '../session_route_context_types.ts';

@@ -1,34 +1,11 @@
+import { CHAT_PERMISSIONS, type ChatPermission } from '../protocol/supergroup_rights.ts';
 import {
   listRichMessageFiles,
   type RichMessage,
   type RichMessageFileTypes,
 } from './rich_message.ts';
 
-/**
- * What a supergroup lets its members do, by the Bot API's `ChatPermissions` names and in the order
- * the official Bot API server's `json_store_permissions` shows them. `can_send_media_messages` is
- * left out: the Bot API derives it from the media permissions, and TDLib stores no such permission.
- */
-export const CHAT_PERMISSIONS = [
-  'can_send_messages',
-  'can_send_audios',
-  'can_send_documents',
-  'can_send_photos',
-  'can_send_videos',
-  'can_send_video_notes',
-  'can_send_voice_notes',
-  'can_send_polls',
-  'can_send_other_messages',
-  'can_add_web_page_previews',
-  'can_react_to_messages',
-  'can_edit_tag',
-  'can_change_info',
-  'can_invite_users',
-  'can_pin_messages',
-  'can_manage_topics',
-] as const;
-
-export type ChatPermission = typeof CHAT_PERMISSIONS[number];
+export type { ChatPermission };
 
 /** The permissions granted, by name; a permission left out is withheld. */
 export type ChatPermissions = ReadonlySet<ChatPermission>;

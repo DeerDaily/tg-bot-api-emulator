@@ -304,7 +304,7 @@ Deno.test('an account and a bot exchange a video, which the bot downloads and se
   );
   const sentMessage = (await sentResponse.json()).message as Record<string, unknown> | undefined;
   const updates = await callBotApi(api, `${botApiPath}/getUpdates`, {});
-  const received = updateMessages(updates.body)[0];
+  const received = updateMessages(updates)[0];
   const receivedVideo = received?.video as Record<string, unknown> | undefined;
   if (
     sentResponse.status !== 201 ||
@@ -657,11 +657,11 @@ Deno.test('bots reuse only video file IDs they know, in their own session', asyn
       throw new Error(`Expected the account to send a video, received ${response.status}`);
     }
   }
-  const lastVideo = (body: unknown) =>
-    updateMessages(body).at(-1)?.video as Record<string, unknown> | undefined;
-  const ownVideo = lastVideo((await callBotApi(api, `${botApiPath}/getUpdates`, {})).body);
+  const lastVideo = (response: { readonly status: number; readonly body: unknown }) =>
+    updateMessages(response).at(-1)?.video as Record<string, unknown> | undefined;
+  const ownVideo = lastVideo(await callBotApi(api, `${botApiPath}/getUpdates`, {}));
   const otherBotVideo = lastVideo(
-    (await callBotApi(api, `${sessionPath}/bot-api/bot${otherBot.token}/getUpdates`, {})).body,
+    await callBotApi(api, `${sessionPath}/bot-api/bot${otherBot.token}/getUpdates`, {}),
   );
   if (
     ownVideo?.mime_type !== 'video/mp4' || 'file_name' in ownVideo ||
@@ -965,7 +965,7 @@ Deno.test('bots and accounts edit the captions and media of video messages', asy
     jsonRequest('PATCH', { caption: 'Mine, edited' }),
   );
   const editUpdate = updateMessages(
-    (await callBotApi(api, `${botApiPath}/getUpdates`, {})).body,
+    await callBotApi(api, `${botApiPath}/getUpdates`, {}),
   ).at(-1);
   if (
     accountEdit.status !== 200 ||

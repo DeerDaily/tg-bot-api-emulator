@@ -21,9 +21,15 @@ import type {
 } from '../../src/api/contracts/message_entities.ts';
 import type { pollSchema } from '../../src/api/contracts/polls.ts';
 import type {
+  QUEUEABLE_SERVER_ERROR_CODES,
+  WEBHOOK_SCHEDULINGS,
+} from '../../src/protocol/bot_control.ts';
+import type {
   CHAT_PERMISSIONS,
-  getSupergroupAdministratorsContract,
   SUPERGROUP_ADMINISTRATOR_RIGHTS,
+} from '../../src/protocol/supergroup_rights.ts';
+import type {
+  getSupergroupAdministratorsContract,
 } from '../../src/api/contracts/supergroup_administration.ts';
 import type {
   CONTROL_REQUEST_ISSUE_CODES,
@@ -34,7 +40,6 @@ import type {
   ControlOperationResult,
 } from '../../src/api/contracts/operation_contract.ts';
 import type {
-  QUEUEABLE_SERVER_ERROR_CODES,
   queueRateLimitResponsesContract,
   queueServerErrorResponsesContract,
 } from '../../src/api/contracts/queued_bot_api_answers.ts';
@@ -64,7 +69,6 @@ import type {
 import type {
   getWebhookDeliveryContract,
   setWebhookDeliveryContract,
-  WEBHOOK_SCHEDULINGS,
   webhookAttemptFailureSchema,
   webhookAttemptSchema,
 } from '../../src/api/contracts/webhook_attempts.ts';

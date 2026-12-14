@@ -7,9 +7,6 @@ import type { FormattedText, MessageContent } from './virtual_message.ts';
 /** Telegram's decimal text form of a 64-bit inline query identifier. */
 export type InlineQueryId = string;
 
-/** The most characters of query text that Telegram's clients send. */
-export const MAX_INLINE_QUERY_LENGTH = 256;
-
 /** The most results TDLib accepts in one answer to an inline query. */
 export const MAX_INLINE_QUERY_RESULT_COUNT = 50;
 

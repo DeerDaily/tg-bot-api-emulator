@@ -1,3 +1,4 @@
+import { MAX_TELEGRAM_USER_ID, MIN_TELEGRAM_USER_ID } from '../src/protocol/telegram_identity.ts';
 import { assertEquals } from '@std/assert';
 
 import {
@@ -6,7 +7,6 @@ import {
   TelegramIdentityRepository,
 } from '../src/repositories/telegram_identity/telegram_identity.ts';
 import { SessionChangeJournal } from '../src/transactions/staging/change_staging.ts';
-import { MAX_TELEGRAM_USER_ID, MIN_TELEGRAM_USER_ID } from '../src/types/telegram_identity.ts';
 
 Deno.test('Telegram user IDs use the official MTProto user range', () => {
   if (MIN_TELEGRAM_USER_ID !== 1 || MAX_TELEGRAM_USER_ID !== 1_099_511_627_775) {

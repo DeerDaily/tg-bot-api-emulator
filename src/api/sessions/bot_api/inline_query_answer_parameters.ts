@@ -1,3 +1,4 @@
+import { MAX_HORIZONTAL_ACCURACY_METERS } from '../../../protocol/message_limits.ts';
 import { z } from 'zod';
 
 import type { WrittenContact } from '../../../types/contact.ts';
@@ -5,7 +6,6 @@ import {
   createGeoLocation,
   type GeoLocation,
   isPointOnEarth,
-  MAX_HORIZONTAL_ACCURACY_METERS,
 } from '../../../types/geo_location.ts';
 import type { InlineKeyboard } from '../../../types/inline_keyboard.ts';
 import type { InlineQueryResultsButton } from '../../../types/inline_query.ts';

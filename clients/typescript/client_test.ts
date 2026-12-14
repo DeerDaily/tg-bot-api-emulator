@@ -3,7 +3,7 @@ import { accountProfileSchema } from '../../src/api/contracts/accounts.ts';
 import { TEST_PUBLIC_ORIGIN } from '../../tests/support/emulation_api.ts';
 import { assertEqualsInFieldOrder } from '../../tests/support/field_order_assertion.ts';
 import { createTestInProcessEmulator } from '../../tests/support/emulation_api.ts';
-import { MAX_TELEGRAM_USER_ID } from './constants.ts';
+import { MAX_TELEGRAM_USER_ID } from '../../src/protocol/telegram_identity.ts';
 import {
   type Audio,
   ButtonSelectionError,

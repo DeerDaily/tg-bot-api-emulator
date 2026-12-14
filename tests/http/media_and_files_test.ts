@@ -618,7 +618,7 @@ Deno.test('a bot downloads the files it knows with getFile, and tests read any b
   );
   const sentPhoto = (await sentResponse.json()).message?.photo?.[0];
   const updates = await callBotApi(api, `${botApiPath}/getUpdates`, {});
-  const receivedPhoto = photoSizeOf(updateMessages(updates.body)[0]);
+  const receivedPhoto = photoSizeOf(updateMessages(updates)[0]);
   if (
     sentResponse.status !== 201 || receivedPhoto === undefined ||
     receivedPhoto.file_id !== sentPhoto?.file_id ||
@@ -1026,7 +1026,7 @@ Deno.test('a bot receives, downloads and reuses an account photo beyond Telegram
   }
 
   const updates = await callBotApi(api, `${botApiPath}/getUpdates`, {});
-  const receivedPhoto = updateMessages(updates.body)[0]?.photo;
+  const receivedPhoto = updateMessages(updates)[0]?.photo;
   if (!Array.isArray(receivedPhoto) || receivedPhoto.length !== 1) {
     throw new Error(
       `Expected the bot to receive a photo, received ${JSON.stringify(updates.body)}`,
@@ -1120,7 +1120,7 @@ Deno.test('account message routes send and edit photos and documents', async () 
   const captionEdit = await api.request(messagePath, jsonRequest('PATCH', { caption: '/help' }));
   const editedDocument = (await captionEdit.json()).message;
   const updates = await callBotApi(api, `${botApiPath}/getUpdates`, {});
-  const lastUpdateMessage = updateMessages(updates.body).at(-1);
+  const lastUpdateMessage = updateMessages(updates).at(-1);
   if (
     textEdit.status !== 400 ||
     captionEdit.status !== 200 ||

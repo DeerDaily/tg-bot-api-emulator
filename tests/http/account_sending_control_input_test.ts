@@ -102,7 +102,7 @@ Deno.test('An account media fixture keeps attributes beyond what the Bot API ser
       (await requestJson(api, 'POST', `${accountPath}/messages`, { to, ...body })).status,
     );
   }
-  const received = updateMessages((await callBotApi(api, `${botApiPath}/getUpdates`, {})).body)
+  const received = updateMessages(await callBotApi(api, `${botApiPath}/getUpdates`, {}))
     .map(({ video, voice, audio }) => {
       const media = (video ?? voice ?? audio) as Record<string, unknown>;
       return { duration: media.duration, width: media.width, height: media.height };

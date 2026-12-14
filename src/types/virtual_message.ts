@@ -16,9 +16,6 @@ import type {
   SupergroupChatKey,
 } from './virtual_chat.ts';
 
-/** The most characters of message text that Telegram accepts, as `countTextCharacters` counts them. */
-export const MAX_TEXT_MESSAGE_LENGTH = 4_096;
-
 /**
  * Emulator-internal identity of a canonical message.
  *

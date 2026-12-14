@@ -1,5 +1,5 @@
+import { MAX_TELEGRAM_USER_ID, MIN_TELEGRAM_USER_ID } from '../protocol/telegram_identity.ts';
 import { MAX_START_PARAMETER_LENGTH } from '../types/inline_query.ts';
-import { MAX_TELEGRAM_USER_ID, MIN_TELEGRAM_USER_ID } from '../types/telegram_identity.ts';
 import type { DateTimeFormat } from '../types/virtual_message.ts';
 import { formatHttpUrl, parseHttpUrl, toAsciiLowerCase } from '../types/http_url.ts';
 import { readMarkupDateTimeFormat } from './date_time_format.ts';

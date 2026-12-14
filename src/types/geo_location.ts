@@ -1,6 +1,3 @@
-/** The widest horizontal accuracy radius, in meters, that TDLib's `Location` keeps. */
-export const MAX_HORIZONTAL_ACCURACY_METERS = 1500;
-
 /** A point on Earth that a user shares, as TDLib's `Location` holds it. */
 export interface GeoLocation {
   /** From -90 to 90 degrees. */

@@ -1,3 +1,4 @@
+import { REACTION_EMOJIS } from '../src/protocol/message_reactions.ts';
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
 import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
@@ -8,7 +9,6 @@ import reactionTypeEmojiYaml from '../openapi/components/schemas/ReactionTypeEmo
   type: 'text',
 };
 
-import { REACTION_EMOJIS } from '../src/types/message_reaction.ts';
 import {
   EmulationClientError,
   type EmulationSessionClient,

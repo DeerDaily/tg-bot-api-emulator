@@ -1,3 +1,4 @@
+import { toCurrentBotApiMethodName } from '../../../protocol/bot_api_method_name.ts';
 import { Hono } from 'hono';
 import type { z } from 'zod';
 
@@ -11,7 +12,6 @@ import type {
   DecodedControlRequest,
 } from '../../contracts/operation_contract.ts';
 import type { BotActivityEntry, BotActivityFilter } from '../../../types/bot_activity.ts';
-import { toCurrentBotApiMethodName } from '../../../types/bot_api_method_name.ts';
 import type { JsonStructure } from '../../../types/json_pattern.ts';
 import { registerControlOperation } from '../../control_operation_route.ts';
 import type { SessionRouteContextTypes } from '../session_route_context_types.ts';

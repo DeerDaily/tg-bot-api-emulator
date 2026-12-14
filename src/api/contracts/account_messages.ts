@@ -5,14 +5,12 @@
  */
 import { z } from 'zod';
 
+import { MAX_TEXT_MESSAGE_LENGTH } from '../../protocol/message_limits.ts';
 import { accountPrivateChatPathSchema, accountPrivateMessagePathSchema } from './accounts.ts';
 import { privateMessageSchema, supergroupMessageSchema } from './chat_messages.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import { accountSupergroupMessagePathSchema, accountSupergroupPathSchema } from './supergroups.ts';
-
-/** The most characters of a text message, counted by code point, as Telegram limits them. */
-export const MAX_MESSAGE_TEXT_LENGTH = 4096;
 
 /**
  * An entity an account specifies, as a Bot API `MessageEntity` a bot specifies, with the fields
@@ -39,7 +37,7 @@ export const messageEntityInputSchema = z.strictObject({
  */
 const editAccountMessageRequestSchema = z.union([
   z.strictObject({
-    text: z.string().min(1).max(MAX_MESSAGE_TEXT_LENGTH),
+    text: z.string().min(1).max(MAX_TEXT_MESSAGE_LENGTH),
     entities: z.array(messageEntityInputSchema).optional(),
   }),
   z.strictObject({

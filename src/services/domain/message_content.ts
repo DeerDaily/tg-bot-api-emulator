@@ -1,3 +1,4 @@
+import { MAX_TEXT_MESSAGE_LENGTH } from '../../protocol/message_limits.ts';
 import {
   type EmptyTextTreatment,
   fixFormattedText,
@@ -66,7 +67,6 @@ import {
   isCaptionedMediaContent,
   type LocationMessageContent,
   MAX_CAPTION_LENGTH,
-  MAX_TEXT_MESSAGE_LENGTH,
   type MessageContent,
   type TextEntity,
   type TextQuote,

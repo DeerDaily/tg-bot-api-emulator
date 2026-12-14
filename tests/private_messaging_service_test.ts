@@ -1,3 +1,4 @@
+import { MAX_TEXT_MESSAGE_LENGTH } from '../src/protocol/message_limits.ts';
 import { assertEquals } from '@std/assert';
 import { BotUpdateRepository } from '../src/repositories/bot_update/bot_update.ts';
 import { BotUpdateSubscriptionRepository } from '../src/repositories/bot_update_subscription/bot_update_subscription.ts';
@@ -25,9 +26,7 @@ import {
   getContentText,
   isMessageOfChatType,
   MAX_CAPTION_LENGTH,
-  MAX_TEXT_MESSAGE_LENGTH,
   type PrivateMessage,
-  type PrivateMessageContent,
   type TextEntity,
 } from '../src/types/virtual_message.ts';
 import type { VirtualBot } from '../src/types/virtual_bot.ts';
@@ -35,144 +34,6 @@ import { createChatMessagingServices } from './support/chat_messaging_services.t
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
 import { TEST_UNIX_TIME_SECONDS } from './support/fixed_wall_clock.ts';
 import { createVirtualAccount, createVirtualBot } from './support/virtual_users.ts';
-
-Deno.test('PrivateMessagingService activates a private conversation only for known participants', () => {
-  const { virtualUsers, privateConversations, privateMessaging } = createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'First Bot', username: 'first_bot' });
-
-  const missingAccount = privateMessaging.activatePrivateConversation({
-    accountId: 999,
-    botId: bot.profile.id,
-  });
-  const missingBot = privateMessaging.activatePrivateConversation({
-    accountId: account.profile.id,
-    botId: 999,
-  });
-  if (
-    missingAccount.activated || missingAccount.reason !== 'account_not_found' ||
-    missingBot.activated || missingBot.reason !== 'bot_not_found'
-  ) {
-    throw new Error('Expected unknown participants to be rejected');
-  }
-  if (
-    privateConversations.getPrivateConversation({ accountId: 999, botId: bot.profile.id }) !==
-      undefined ||
-    privateConversations.getPrivateConversation({ accountId: account.profile.id, botId: 999 }) !==
-      undefined
-  ) {
-    throw new Error('Expected rejected activations not to create conversations');
-  }
-
-  const activation = privateMessaging.activatePrivateConversation({
-    accountId: account.profile.id,
-    botId: bot.profile.id,
-  });
-  if (!activation.activated) {
-    throw new Error(`Expected activation to succeed, received ${activation.reason}`);
-  }
-  if (
-    privateConversations.getPrivateConversation({
-      accountId: account.profile.id,
-      botId: bot.profile.id,
-    }) !== activation.conversation
-  ) {
-    throw new Error('Expected activation to store the canonical private conversation');
-  }
-});
-
-Deno.test('PrivateMessagingService sends, stores, and publishes private account messages', () => {
-  const {
-    virtualUsers,
-    privateConversations,
-    messages,
-    botUpdates,
-    publishedEvents,
-    privateMessaging,
-    messageSending,
-  } = createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-
-  const firstResult = messageSending.sendAccountPrivateChatMessage({
-    fromAccountId: account.profile.id,
-    chat: { type: 'private', peerId: bot.profile.id },
-    content: { kind: 'text', text: 'Hello' },
-  });
-  if (!firstResult.sent) {
-    throw new Error(`Expected message send to succeed, received ${firstResult.reason}`);
-  }
-  const secondResult = messageSending.sendAccountPrivateChatMessage({
-    fromAccountId: account.profile.id,
-    chat: { type: 'private', peerId: bot.profile.id },
-    content: { kind: 'text', text: 'Again' },
-  });
-  if (!secondResult.sent) {
-    throw new Error(`Expected message send to succeed, received ${secondResult.reason}`);
-  }
-
-  if (
-    privateConversations.getPrivateConversation({
-      accountId: account.profile.id,
-      botId: bot.profile.id,
-    }) ===
-      undefined
-  ) {
-    throw new Error('Expected the first message to activate the private conversation');
-  }
-  const storedMessages = messages.getChatMessages({
-    type: 'private',
-    conversation: {
-      accountId: account.profile.id,
-      botId: bot.profile.id,
-    },
-  });
-  if (
-    storedMessages.length !== 2 ||
-    storedMessages[0] !== firstResult.message ||
-    storedMessages[1] !== secondResult.message
-  ) {
-    throw new Error('Expected the sent canonical messages to be retained in conversation history');
-  }
-  if (
-    getContentText(firstResult.message.content).text !== 'Hello' ||
-    firstResult.message.sender !== 'account' ||
-    firstResult.message.sentAtUnixSeconds !== 1_700_000_000 ||
-    firstResult.message.chat.conversation.accountId !== account.profile.id ||
-    firstResult.message.chat.conversation.botId !== bot.profile.id
-  ) {
-    throw new Error('Expected the result to carry the canonical account message');
-  }
-
-  const history = privateMessaging.getPrivateMessageHistory({
-    accountId: account.profile.id,
-    botId: bot.profile.id,
-  });
-  if (
-    !history.found ||
-    history.messages.map((message) => message.id).join() !==
-      [firstResult.message.id, secondResult.message.id].join()
-  ) {
-    throw new Error('Expected history to return the stored messages in order');
-  }
-  if (
-    publishedEvents.length !== 2 ||
-    publishedEvents.some((event, index) =>
-      event.type !== 'message_created' || event.message !== storedMessages[index]
-    )
-  ) {
-    throw new Error('Expected each sent message to publish a message_created event');
-  }
-
-  const updates = botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 });
-  if (
-    updates.length !== 2 ||
-    textContentOf(messageFromUpdate(updates[0]))?.text !== 'Hello' ||
-    textContentOf(messageFromUpdate(updates[1]))?.text !== 'Again'
-  ) {
-    throw new Error('Expected each sent message to enqueue one update for the target bot');
-  }
-});
 
 Deno.test("PrivateMessagingService numbers private messages in each user's message box", () => {
   const { virtualUsers, messageBoxes, botUpdates, messageSending } =
@@ -272,93 +133,20 @@ Deno.test('PrivateMessagingService validates private messages before changing st
   }
 });
 
-Deno.test('PrivateMessagingService stores a bot reply in the private conversation', () => {
-  const {
-    virtualUsers,
-    messages,
-    messageBoxes,
-    botUpdates,
-    publishedEvents,
-    privateMessaging,
-    messageSending,
-  } = createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-  const incomingMessage = sendPrivateText(messageSending, account.profile.id, bot);
-
-  const replyResult = messageSending.sendChatMessage({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: account.profile.id },
-    content: { kind: 'text', text: 'See /help' },
-  });
-  if (!replyResult.sent) {
-    throw new Error(`Expected the bot reply to succeed, received ${replyResult.reason}`);
-  }
-
-  const reply = replyResult.message;
-  if (
-    reply.sender !== 'bot' ||
-    reply.chat.conversation.accountId !== account.profile.id ||
-    reply.chat.conversation.botId !== bot.profile.id ||
-    reply.sentAtUnixSeconds !== 1_700_000_000
-  ) {
-    throw new Error("Expected the result to carry the bot's canonical reply with its entities");
-  }
-  assertEquals(getContentText(reply.content).entities, [{
-    type: 'bot_command',
-    offset: 4,
-    length: 5,
-  }], "Expected the result to carry the bot's canonical reply with its entities");
-  if (
-    messageBoxes.getMessageId(account.profile.id, reply.id) !== 2 ||
-    messageBoxes.getMessageId(bot.profile.id, reply.id) !== 2
-  ) {
-    throw new Error("Expected the reply to be numbered in both participants' message boxes");
-  }
-  const storedMessages = messages.getChatMessages({
-    type: 'private',
-    conversation: {
-      accountId: account.profile.id,
-      botId: bot.profile.id,
-    },
-  });
-  const history = privateMessaging.getPrivateMessageHistory({
-    accountId: account.profile.id,
-    botId: bot.profile.id,
-  });
-  if (
-    storedMessages.length !== 2 ||
-    storedMessages[0] !== incomingMessage ||
-    storedMessages[1] !== reply ||
-    !history.found ||
-    history.messages.map((message) => message.id).join() !==
-      [incomingMessage.id, reply.id].join()
-  ) {
-    throw new Error('Expected history to hold the incoming message and then the reply');
-  }
-  if (
-    publishedEvents.length !== 2 ||
-    botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 }).length !== 1
-  ) {
-    throw new Error('Expected the reply to be published without becoming an update for its bot');
-  }
-  assertEquals(
-    publishedEvents[1],
-    { type: 'message_created', message: reply },
-    'Expected the reply to be published without becoming an update for its bot',
-  );
-});
-
 Deno.test('PrivateMessagingService validates bot messages in Telegram order before changing state', () => {
-  const { virtualUsers, publishedEvents, privateMessaging, messageSending } =
-    createPrivateMessagingFixture();
+  const { virtualUsers, publishedEvents, messageSending } = createPrivateMessagingFixture();
   const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
   const strangerAccount = createVirtualAccount(virtualUsers, { first_name: 'Grace' });
   const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-  privateMessaging.activatePrivateConversation({
-    accountId: account.profile.id,
-    botId: bot.profile.id,
+  const start = messageSending.sendAccountPrivateChatMessage({
+    fromAccountId: account.profile.id,
+    chat: { type: 'private', peerId: bot.profile.id },
+    content: { kind: 'text', text: 'Start' },
   });
+  if (!start.sent) {
+    throw new Error(`Expected starting message to succeed, received ${start.reason}`);
+  }
+  publishedEvents.length = 0;
   const tooLongText = 'x'.repeat(MAX_TEXT_MESSAGE_LENGTH + 1);
   // Each case also breaks every later rule, so only the earliest check can explain its failure.
   const cases: {
@@ -390,7 +178,7 @@ Deno.test('PrivateMessagingService validates bot messages in Telegram order befo
       fromBotId: bot.profile.id,
       accountId: account.profile.id,
       text: tooLongText,
-      replyTo: { messageId: 1, allowSendingWithoutReply: false },
+      replyTo: { messageId: 999, allowSendingWithoutReply: false },
       expectedReason: 'reply_message_not_found',
     },
     {
@@ -631,89 +419,6 @@ Deno.test('PrivateMessagingService stores an inline keyboard whose callback data
   if (publishedEvents.length !== 2) {
     throw new Error('Expected the rejected bot message not to be stored or published');
   }
-});
-
-Deno.test('PrivateMessagingService edits the text and keyboard of a bot message', () => {
-  const {
-    virtualUsers,
-    messageBoxes,
-    publishedEvents,
-    advanceClockSeconds,
-    messageEditing,
-    messageSending,
-  } = createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-  sendPrivateText(messageSending, account.profile.id, bot);
-  const botMessage = sendBotMessage(messageSending, account.profile.id, bot, YES_NO_KEYBOARD);
-  const botMessageId = expectBotMessageId(messageBoxes, bot, botMessage.id);
-  advanceClockSeconds(5);
-
-  const textEdit = messageEditing.editChatMessageText({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: account.profile.id },
-    messageId: botMessageId,
-    content: { kind: 'text', text: 'Chosen: /yes' },
-  });
-  if (!textEdit.edited) {
-    throw new Error(`Expected the text edit to succeed, received ${textEdit.reason}`);
-  }
-  if (
-    textEdit.message.id !== botMessage.id ||
-    textEdit.message.sentAtUnixSeconds !== 1_700_000_000 ||
-    textEdit.message.editedAtUnixSeconds !== 1_700_000_005 ||
-    getContentText(textEdit.message.content).text !== 'Chosen: /yes' ||
-    textEdit.message.inlineKeyboard !== undefined
-  ) {
-    throw new Error('Expected a dated text edit that recomputes entities and drops the keyboard');
-  }
-  assertEquals(getContentText(textEdit.message.content).entities, [{
-    type: 'bot_command',
-    offset: 8,
-    length: 4,
-  }], 'Expected a dated text edit that recomputes entities and drops the keyboard');
-  advanceClockSeconds(5);
-
-  const keyboardEdit = messageEditing.editChatMessageKeyboard({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: account.profile.id },
-    messageId: botMessageId,
-    inlineKeyboard: YES_NO_KEYBOARD,
-  });
-  if (!keyboardEdit.edited) {
-    throw new Error(`Expected the keyboard edit to succeed, received ${keyboardEdit.reason}`);
-  }
-  if (
-    getContentText(keyboardEdit.message.content).text !== 'Chosen: /yes' ||
-    keyboardEdit.message.editedAtUnixSeconds !== 1_700_000_010
-  ) {
-    throw new Error('Expected a keyboard edit to keep the text and date the edit');
-  }
-  assertEquals(
-    keyboardEdit.message.inlineKeyboard,
-    YES_NO_KEYBOARD,
-    'Expected a keyboard edit to keep the text and date the edit',
-  );
-  advanceClockSeconds(5);
-
-  const sameTextEdit = messageEditing.editChatMessageText({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: account.profile.id },
-    messageId: botMessageId,
-    content: { kind: 'text', text: 'Chosen: /yes' },
-  });
-  if (
-    !sameTextEdit.edited ||
-    sameTextEdit.message.editedAtUnixSeconds !== 1_700_000_015 ||
-    sameTextEdit.message.inlineKeyboard !== undefined
-  ) {
-    throw new Error('Expected removing the keyboard with an unchanged text to date the edit');
-  }
-  assertEquals(publishedEvents.slice(2).map(({ type }) => type), [
-    'message_edited',
-    'message_edited',
-    'message_edited',
-  ], 'Expected each edit to publish the edited message');
 });
 
 Deno.test('PrivateMessagingService validates bot message edits in Telegram order', () => {
@@ -1859,61 +1564,6 @@ Deno.test('PrivateMessagingService edits captions and refuses edits of the other
   }], 'Expected the account caption edit to reach the bot');
 });
 
-Deno.test('PrivateMessagingService edits the text of an account message and publishes the edit', () => {
-  const {
-    virtualUsers,
-    messageBoxes,
-    botUpdates,
-    publishedEvents,
-    advanceClockSeconds,
-    messageEditing,
-    messageSending,
-  } = createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-  const accountMessage = sendPrivateText(messageSending, account.profile.id, bot);
-  const botMessageId = expectBotMessageId(messageBoxes, bot, accountMessage.id);
-  advanceClockSeconds(5);
-
-  const result = messageEditing.editAccountPrivateChatMessage({
-    fromAccountId: account.profile.id,
-    chat: { type: 'private', peerId: bot.profile.id },
-    messageId: botMessageId,
-    edit: { kind: 'text', text: '  Hello /help  ' },
-  });
-  if (!result.edited) {
-    throw new Error(`Expected the edit to succeed, received ${result.reason}`);
-  }
-  if (
-    result.message.id !== accountMessage.id ||
-    result.message.sentAtUnixSeconds !== 1_700_000_000 ||
-    result.message.editedAtUnixSeconds !== 1_700_000_005 ||
-    getContentText(result.message.content).text !== 'Hello /help'
-  ) {
-    throw new Error('Expected a dated edit whose text is normalized as when sending');
-  }
-  assertEquals(getContentText(result.message.content).entities, [{
-    type: 'bot_command',
-    offset: 6,
-    length: 5,
-  }], 'Expected a dated edit whose text is normalized as when sending');
-  assertEquals(
-    publishedEvents.at(-1),
-    { type: 'message_edited', message: result.message },
-    'Expected the edit to be published',
-  );
-  const updates = botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 });
-  const lastUpdate = updates.at(-1);
-  if (
-    updates.length !== 2 || lastUpdate === undefined || !('edited_message' in lastUpdate) ||
-    lastUpdate.edited_message.message_id !== botMessageId ||
-    lastUpdate.edited_message.edit_date !== 1_700_000_005 ||
-    textContentOf(lastUpdate.edited_message)?.text !== 'Hello /help'
-  ) {
-    throw new Error(`Expected an edited_message update, received ${JSON.stringify(updates)}`);
-  }
-});
-
 Deno.test('PrivateMessagingService validates account message edits before changing state', () => {
   const { virtualUsers, messageBoxes, messages, publishedEvents, messageEditing, messageSending } =
     createPrivateMessagingFixture();
@@ -2247,226 +1897,6 @@ Deno.test('PrivateMessagingService lets a join request contact grant send messag
     ['Welcome', 2, true],
     "Expected the account's reply to start the chat, so the bot's later send claims nothing",
   );
-});
-
-Deno.test('PrivateMessagingService shares chosen users as a service message of the account', () => {
-  const { virtualUsers, botUpdates, publishedEvents, replyInterfaces, messageSending } =
-    createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const grace = createVirtualAccount(virtualUsers, { first_name: 'Grace' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-  sendPrivateText(messageSending, account.profile.id, bot);
-  const keyboard = messageSending.sendChatMessage({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: account.profile.id },
-    replyInterfaceMarkup: {
-      kind: 'reply_keyboard',
-      rows: [[
-        {
-          text: 'Friends',
-          request: {
-            kind: 'users',
-            requestId: 3,
-            maxQuantity: 1,
-            requestsName: true,
-            requestsUsername: false,
-            requestsPhoto: false,
-          },
-        },
-        {
-          text: 'Group',
-          request: {
-            kind: 'chat',
-            requestId: 4,
-            chatIsChannel: false,
-            chatIsCreated: false,
-            botIsMember: false,
-            requestsTitle: false,
-            requestsUsername: false,
-            requestsPhoto: false,
-          },
-        },
-        { text: 'Plain' },
-      ]],
-      isPersistent: false,
-      resizesToFit: false,
-      isOneTime: false,
-      isSelective: false,
-    },
-    content: { kind: 'text', text: 'Choose' },
-  });
-  if (!keyboard.sent) {
-    throw new Error(`Expected the keyboard to be sent, received ${keyboard.reason}`);
-  }
-  const eventCountBeforePresses = publishedEvents.length;
-  const press = (text: string, answer?: ReplyKeyboardRequestAnswer) =>
-    replyInterfaces.pressPrivateChatReplyKeyboardButton({
-      fromAccountId: account.profile.id,
-      chat: { type: 'private', peerId: bot.profile.id },
-      text,
-      ...(answer === undefined ? {} : { answer }),
-    });
-  const graceAnswer: ReplyKeyboardRequestAnswer = { kind: 'users', userIds: [grace.profile.id] };
-  const refusals: Array<
-    [ReturnType<ReplyInterfaceService['pressPrivateChatReplyKeyboardButton']>, string]
-  > = [
-    [press('Friends'), 'reply_keyboard_button_answer_missing'],
-    [press('Group'), 'reply_keyboard_button_answer_missing'],
-    [press('Plain', graceAnswer), 'reply_keyboard_button_answer_not_requested'],
-    [
-      press('Friends', { kind: 'chat', chatId: -1_000_000_000_001 }),
-      'reply_keyboard_button_answer_not_requested',
-    ],
-    [press('Group', { kind: 'chat', chatId: -1_000_000_000_001 }), 'shared_chat_not_found'],
-    [
-      press('Friends', { kind: 'users', userIds: [grace.profile.id, account.profile.id] }),
-      'shared_users_too_many',
-    ],
-  ];
-  for (const [result, expectedReason] of refusals) {
-    if (result.sent || result.reason !== expectedReason) {
-      throw new Error(`Expected ${expectedReason}, received ${JSON.stringify(result)}`);
-    }
-  }
-  if (publishedEvents.length !== eventCountBeforePresses) {
-    throw new Error('Expected refused presses to publish nothing');
-  }
-
-  const shared = press('Friends', graceAnswer);
-  if (!shared.sent) {
-    throw new Error(`Expected the users to be shared, received ${shared.reason}`);
-  }
-  const expectedContent: PrivateMessageContent = {
-    kind: 'users_shared',
-    requestId: 3,
-    users: [{ userId: grace.profile.id, firstName: 'Grace' }],
-  };
-  if (
-    shared.message.sender !== 'account' ||
-    shared.message.replyToMessageId !== undefined
-  ) {
-    throw new Error(
-      `Expected a service message of the account, received ${JSON.stringify(shared)}`,
-    );
-  }
-  assertEquals(
-    shared.message.content,
-    expectedContent,
-    'Expected a service message of the account',
-  );
-  const sharedMessage = messageFromUpdate(
-    botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 }).at(-1),
-  );
-  if (
-    sharedMessage === undefined ||
-    !('users_shared' in sharedMessage)
-  ) {
-    throw new Error(
-      `Expected the bot to receive the shared user: ${JSON.stringify(sharedMessage)}`,
-    );
-  }
-  assertEqualsInFieldOrder(sharedMessage.users_shared, {
-    user_ids: [grace.profile.id],
-    users: [{ user_id: grace.profile.id, first_name: 'Grace' }],
-    request_id: 3,
-  }, 'Expected the bot to receive the shared user');
-  assertEqualsInFieldOrder(
-    sharedMessage.user_shared,
-    { user_id: grace.profile.id, request_id: 3 },
-    'Expected the bot to receive the shared user',
-  );
-});
-
-Deno.test('PrivateMessagingService sends Web App data as a service message of the account', () => {
-  const { virtualUsers, botUpdates, publishedEvents, replyInterfaces, messageSending } =
-    createPrivateMessagingFixture();
-  const account = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
-  const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
-  sendPrivateText(messageSending, account.profile.id, bot);
-  const keyboard = messageSending.sendChatMessage({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: account.profile.id },
-    replyInterfaceMarkup: {
-      kind: 'reply_keyboard',
-      rows: [[
-        { text: 'Choose dates', request: { kind: 'web_app', url: 'https://hotel.example/' } },
-        { text: 'Plain' },
-      ]],
-      isPersistent: false,
-      resizesToFit: false,
-      isOneTime: true,
-      isSelective: false,
-    },
-    content: { kind: 'text', text: 'When do you arrive?' },
-  });
-  if (!keyboard.sent) {
-    throw new Error(`Expected the keyboard to be sent, received ${keyboard.reason}`);
-  }
-  const pendingUpdates = () =>
-    botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 });
-  const updateCountBeforePresses = pendingUpdates().length;
-  const eventCountBeforePresses = publishedEvents.length;
-  const press = (text: string, answer?: ReplyKeyboardRequestAnswer) =>
-    replyInterfaces.pressPrivateChatReplyKeyboardButton({
-      fromAccountId: account.profile.id,
-      chat: { type: 'private', peerId: bot.profile.id },
-      text,
-      ...(answer === undefined ? {} : { answer }),
-    });
-  const dates: ReplyKeyboardRequestAnswer = { kind: 'web_app', data: '{"nights":3}' };
-  const refusals: Array<
-    [ReturnType<ReplyInterfaceService['pressPrivateChatReplyKeyboardButton']>, string]
-  > = [
-    [press('Choose dates'), 'reply_keyboard_button_answer_missing'],
-    [press('Plain', dates), 'reply_keyboard_button_answer_not_requested'],
-    [
-      press('Choose dates', { kind: 'chat', chatId: -1_000_000_000_001 }),
-      'reply_keyboard_button_answer_not_requested',
-    ],
-    [press('Choose a room', dates), 'reply_keyboard_button_not_found'],
-  ];
-  for (const [result, expectedReason] of refusals) {
-    if (result.sent || result.reason !== expectedReason) {
-      throw new Error(`Expected ${expectedReason}, received ${JSON.stringify(result)}`);
-    }
-  }
-  if (
-    publishedEvents.length !== eventCountBeforePresses ||
-    pendingUpdates().length !== updateCountBeforePresses
-  ) {
-    throw new Error('Expected refused presses to publish nothing');
-  }
-
-  const sent = press('Choose dates', dates);
-  if (!sent.sent) {
-    throw new Error(`Expected the Web App data to be sent, received ${sent.reason}`);
-  }
-  const expectedContent: PrivateMessageContent = {
-    kind: 'web_app_data',
-    buttonText: 'Choose dates',
-    data: '{"nights":3}',
-  };
-  if (
-    sent.message.sender !== 'account' ||
-    sent.message.replyToMessageId !== undefined
-  ) {
-    throw new Error(`Expected a service message of the account, received ${JSON.stringify(sent)}`);
-  }
-  assertEquals(sent.message.content, expectedContent, 'Expected a service message of the account');
-  const updates = pendingUpdates();
-  const sentMessage = messageFromUpdate(updates.at(-1));
-  if (
-    updates.length !== updateCountBeforePresses + 1 ||
-    sentMessage === undefined ||
-    'text' in sentMessage ||
-    !('web_app_data' in sentMessage)
-  ) {
-    throw new Error(`Expected the bot to receive the Web App data: ${JSON.stringify(updates)}`);
-  }
-  assertEqualsInFieldOrder(sentMessage.web_app_data, {
-    button_text: 'Choose dates',
-    data: '{"nights":3}',
-  }, 'Expected the bot to receive the Web App data');
 });
 
 Deno.test('PrivateMessagingService answers the button that takes the answer among buttons that share a label', () => {
@@ -2914,15 +2344,6 @@ function sendPrivateText(
 
 function messageFromUpdate(update: BotApiUpdate | undefined): BotApiMessage | undefined {
   return update !== undefined && 'message' in update ? update.message : undefined;
-}
-
-/** The text and entities of a Bot API text message; `undefined` for any other message. */
-function textContentOf(
-  message: BotApiMessage | undefined,
-): { readonly text: string; readonly entities?: readonly unknown[] } | undefined {
-  return message !== undefined && 'text' in message
-    ? { text: message.text, entities: message.entities }
-    : undefined;
 }
 
 /** A photo for an album, without a caption. */

@@ -4,20 +4,16 @@
  */
 import { z } from 'zod';
 
+import {
+  MAX_POLL_OPEN_PERIOD_SECONDS,
+  MAX_POLL_OPTION_COUNT,
+  MAX_QUIZ_EXPLANATION_LENGTH,
+  MIN_POLL_OPEN_PERIOD_SECONDS,
+} from '../../protocol/message_limits.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { customEmojiEntitySchema, messageEntitySchema } from './message_entities.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import { sessionIdParameterSchema } from './wire_fields.ts';
-
-/** The most options a poll has. */
-export const MAX_POLL_OPTION_COUNT = 12;
-
-/** The shortest and longest a poll sent with `open_period` stays open, in seconds. */
-export const MIN_POLL_OPEN_PERIOD_SECONDS = 5;
-export const MAX_POLL_OPEN_PERIOD_SECONDS = 2_628_000;
-
-/** The most characters of a quiz's explanation, counted by code point. */
-export const MAX_QUIZ_EXPLANATION_LENGTH = 200;
 
 /**
  * The identifier of a poll: the decimal text of a positive signed 64-bit integer, at most

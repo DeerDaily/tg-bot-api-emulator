@@ -41,7 +41,7 @@ Deno.test('an account and a bot exchange albums whose messages arrive in order',
     }),
   );
   const accountAlbum = (await accountAlbumResponse.json()).messages as Record<string, unknown>[];
-  const updates = updateMessages((await callBotApi(api, `${botApiPath}/getUpdates`, {})).body);
+  const updates = updateMessages(await callBotApi(api, `${botApiPath}/getUpdates`, {}));
   const [front, back] = updates;
   if (
     accountAlbumResponse.status !== 201 ||
@@ -106,9 +106,11 @@ Deno.test('an account and a bot exchange albums whose messages arrive in order',
     'caption_entities',
   ], "Expected the bot's album as a reply");
   const botUpdates = await callBotApi(api, `${botApiPath}/getUpdates`, { offset: 3 });
-  if (updateMessages(botUpdates.body).length !== 0) {
-    throw new Error('Expected the bot to receive no update for its own album');
-  }
+  assertEquals(
+    botUpdates,
+    { status: 200, body: { ok: true, result: [] } },
+    'Expected the bot to receive no update for its own album',
+  );
 
   const historyResponse = await api.request(
     `${accountPath}/conversations/private/${createdBot.bot.id}/messages`,
@@ -730,7 +732,7 @@ Deno.test("sendMediaGroup reuses files only by the bot's own file_id or a URL", 
     }),
   );
   const otherBotFileId = photoSizeOf(
-    updateMessages((await callBotApi(api, `${otherBotApiPath}/getUpdates`, {})).body)[0],
+    updateMessages(await callBotApi(api, `${otherBotApiPath}/getUpdates`, {}))[0],
   )?.file_id;
   const ownPhoto = await callBotApiWithFiles(api, `${botApiPath}/sendPhoto`, { chat_id: chatId }, {
     photo: new File([gifImage(4, 3)], 'own.gif'),
@@ -889,7 +891,7 @@ Deno.test('albums hold photos with videos, and documents only among documents', 
       ],
     }),
   );
-  const received = updateMessages((await callBotApi(api, `${botApiPath}/getUpdates`, {})).body)
+  const received = updateMessages(await callBotApi(api, `${botApiPath}/getUpdates`, {}))
     .slice(-2);
   const receivedVideo = received[1]?.video as Record<string, unknown> | undefined;
   if (

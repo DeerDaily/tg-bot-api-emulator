@@ -20,16 +20,17 @@ export type PresentationCase<Details> = readonly [
 ];
 
 /**
- * Cases for every reason an operation fails for, so the compiler asks for a case when a reason is
- * added to the operation.
+ * Non-empty cases for every reason an operation fails for, so the compiler asks for at least one
+ * case when a reason is added to the operation.
  */
 export type CasesByReason<
   Failure extends { readonly reason: string },
   OutcomeFlag extends PropertyKey,
 > = {
-  readonly [Reason in Failure['reason']]: readonly PresentationCase<
-    FailureDetails<Failure & { readonly reason: Reason }, OutcomeFlag>
-  >[];
+  readonly [Reason in Failure['reason']]: readonly [
+    PresentationCase<FailureDetails<Failure & { readonly reason: Reason }, OutcomeFlag>>,
+    ...PresentationCase<FailureDetails<Failure & { readonly reason: Reason }, OutcomeFlag>>[],
+  ];
 };
 
 export const CHAT_NOT_FOUND = [400, 'Bad Request: chat not found'] as const;
@@ -74,15 +75,18 @@ export function expectPresentations<
   }
 }
 
-/** Checks that an answer is an error with this status and description. */
+/** Checks that an answer is an error with this status, matching error_code, and description. */
 export function expectAnswer(
   answer: BotApiMethodAnswer,
   [status, description]: readonly [number, string],
   label: string,
 ): void {
+  if (answer.body.ok) {
+    throw new Error(`Expected ${label} to be an error, received ok: true`);
+  }
   assertEquals(
-    [answer.status, answer.body.ok, answer.body.description],
-    [status, false, description],
+    [answer.status, answer.body.error_code, answer.body.description],
+    [status, status, description],
     `Expected ${label} to be answered with its error`,
   );
 }

@@ -14,7 +14,7 @@ import {
   getPrivateChatReplyInterfaceContract,
 } from '../../src/api/contracts/conversation_reads.ts';
 import { getAccountPollAnswerContract } from '../../src/api/contracts/poll_answers.ts';
-import { MAX_TELEGRAM_USER_ID } from './constants.ts';
+import { MAX_TELEGRAM_USER_ID } from '../../src/protocol/telegram_identity.ts';
 import { callJsonOperation, type ControlOperationTransport } from './control_operation_caller.ts';
 import { EmulationClientError } from './emulation_client_error.ts';
 

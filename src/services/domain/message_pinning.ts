@@ -103,12 +103,6 @@ export interface AccountMessageUnpin {
   readonly messageId?: number;
 }
 
-/** An account's unpin of every pinned message of its private chat with a bot, or of a supergroup. */
-export interface AccountChatMessagesUnpin {
-  readonly fromAccountId: number;
-  readonly chat: ChatAddress;
-}
-
 export interface GetPinnedMessagesInput {
   readonly accountId: number;
   readonly chat: ChatAddress;
@@ -269,10 +263,6 @@ export type BotChatMessagesUnpinResult = ChatMessagesUnpinResult<
 >;
 export type AccountMessagePinResult = MessagePinResult<AccountPinningTypes, PinnerNotFoundReason>;
 export type AccountMessageUnpinResult = MessageUnpinResult<
-  AccountPinningTypes,
-  PinnerNotFoundReason
->;
-export type AccountChatMessagesUnpinResult = ChatMessagesUnpinResult<
   AccountPinningTypes,
   PinnerNotFoundReason
 >;
@@ -540,21 +530,6 @@ export class MessagePinningService {
     return chat.type === 'private'
       ? this.#unpinAllMessages(this.#botPrivateChatTargeting, fromBotId, chat)
       : this.#unpinAllMessages(this.#botSupergroupTargeting, fromBotId, chat);
-  }
-
-  /**
-   * Removes every message of an account's chat from its pinned messages, as `#unpinAllMessages`
-   * does.
-   */
-  unpinAllMessagesByAccount(
-    { fromAccountId, chat }: AccountChatMessagesUnpin,
-  ): AccountChatMessagesUnpinResult {
-    if (this.#accounts.getById(fromAccountId) === undefined) {
-      return { unpinned: false, reason: 'pinner_not_found' };
-    }
-    return chat.type === 'private'
-      ? this.#unpinAllMessages(this.#accountPrivateChatTargeting, fromAccountId, chat)
-      : this.#unpinAllMessages(this.#accountSupergroupTargeting, fromAccountId, chat);
   }
 
   /**

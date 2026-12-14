@@ -1,3 +1,4 @@
+import { MAX_CUSTOM_TITLE_LENGTH } from '../../protocol/supergroup_rights.ts';
 import type {
   BasicGroupRegistrationResult,
   ChatMemberAdditionResult,
@@ -39,7 +40,6 @@ import {
   isSameChatMemberStatus,
   isSameSupergroupAdministratorRights,
   LEFT_CHAT_MEMBER_STATUS,
-  MAX_CUSTOM_TITLE_LENGTH,
   resolveSupergroupBotMembership,
   type SupergroupAdministratorRights,
   type SupergroupBotAccessFailureReason,
