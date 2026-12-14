@@ -2,6 +2,7 @@
  * The HTTP harness through which tests talk to an emulator running in the test's own process:
  * building the emulator, creating sessions on it, and exchanging JSON with its routes.
  */
+import type { z } from 'zod';
 import { createEmulationApi } from '../../src/api/mod.ts';
 import type { WallClock } from '../../src/timing/session/session_timing.ts';
 import type { UploadProfile } from '../../src/types/upload_profile.ts';
@@ -117,20 +118,26 @@ export async function createTestSession(
   return { api, sessionPath, [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync() };
 }
 
+type EmulationHttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
+
 /**
  * Sends a request to `api`, with `body` serialized as its JSON body when given, and returns the
- * response status with the parsed JSON body. `Body` is the caller's expectation of the body's shape
- * and is not checked.
+ * response status with the parsed JSON body.
+ *
+ * Without a type argument, `body` is `unknown` (contextual typing does not infer a narrower shape).
+ * An explicit `<Body>` type argument is unchecked and ratcheted by
+ * `tests/unchecked_request_json_ratchet_test.ts`; prefer `clients/typescript/mod.ts`,
+ * `requestJsonWithSchema`, or untyped `requestJson` (`unknown`) in new tests.
  *
  * A response without a body, such as a `204`, still yields its status, but reading its `body`
  * throws, naming the request, rather than yielding a value its type does not allow.
  */
-export async function requestJson<Body>(
+export async function requestJson<Body = unknown>(
   api: EmulationApi,
-  method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT',
+  method: EmulationHttpMethod,
   path: string,
   body?: unknown,
-): Promise<{ status: number; body: Body }> {
+): Promise<{ status: number; body: NoInfer<Body> }> {
   const response = await api.request(path, {
     method,
     ...(body === undefined
@@ -149,6 +156,24 @@ export async function requestJson<Body>(
       );
     },
   };
+}
+
+/**
+ * Sends a request to `api`, with `body` serialized as its JSON body when given, and validates the
+ * parsed JSON response synchronously with `schema`.
+ *
+ * @throws {Error} when the response has no body (such as a `204`), its body is not valid JSON, or
+ * `schema.parse` rejects the body.
+ */
+export async function requestJsonWithSchema<Schema extends z.ZodType>(
+  api: EmulationApi,
+  method: EmulationHttpMethod,
+  path: string,
+  schema: Schema,
+  body?: unknown,
+): Promise<{ status: number; body: z.output<Schema> }> {
+  const result = await requestJson(api, method, path, body);
+  return { status: result.status, body: schema.parse(result.body) };
 }
 
 /** The `RequestInit` of a `method` request carrying `body` as its JSON body. */

@@ -1,5 +1,5 @@
 import { createTestChangeJournal } from './support/unprojected_transactions.ts';
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import { PollRepository } from '../src/repositories/poll/poll.ts';
 import { normalizeNewPoll } from '../src/services/domain/poll_normalization.ts';
 import {
@@ -8,6 +8,7 @@ import {
   getVoterAnswer,
   type NewPoll,
   type Poll,
+  requirePollOption,
   showsQuizSolution,
   type SpecifiedPoll,
   toChosenOptionPositions,
@@ -369,6 +370,28 @@ Deno.test('showsQuizSolution shows an account quiz to the bot of the private cha
     visibility,
     [true, true, false, false, false, false],
     'Unexpected account quiz solution visibility',
+  );
+});
+
+Deno.test('requirePollOption returns options at valid endpoints and rejects out-of-range or sparse entries', () => {
+  const poll = createPoll({});
+  assertEquals(requirePollOption(poll, 0).persistentId, '0');
+  assertEquals(requirePollOption(poll, 2).persistentId, '2');
+
+  for (const invalidPosition of [-1, 0.5, 3, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assertThrows(
+      () => requirePollOption(poll, invalidPosition),
+      Error,
+      `option position ${invalidPosition} to exist on poll ${poll.id}`,
+    );
+  }
+
+  const sparseOptions: Poll['options'][number][] = new Array(2);
+  const sparsePoll: Poll = { ...poll, options: sparseOptions };
+  assertThrows(
+    () => requirePollOption(sparsePoll, 0),
+    Error,
+    `option position 0 to exist on poll ${poll.id}`,
   );
 });
 

@@ -166,6 +166,23 @@ export function countPollVoters(poll: Poll): PollVoterCounts {
 }
 
 /**
+ * Returns the option at zero-based `optionPosition` in `poll`.
+ *
+ * @throws {Error} when `optionPosition` is not a valid index into `poll.options`.
+ */
+export function requirePollOption(poll: Poll, optionPosition: number): PollOption {
+  const option = Number.isInteger(optionPosition) && optionPosition >= 0
+    ? poll.options[optionPosition]
+    : undefined;
+  if (option === undefined) {
+    throw new Error(
+      `Expected option position ${optionPosition} to exist on poll ${poll.id} (${poll.options.length} options)`,
+    );
+  }
+  return option;
+}
+
+/**
  * The options a voter chose in a poll, as option positions in increasing order; none for a voter
  * without an answer.
  */

@@ -68,7 +68,7 @@ import type {
 } from '../types/chat_membership.ts';
 import { getInlineQueryChatType, type InlineQuery } from '../types/inline_query.ts';
 import { getInvoiceTotalAmount } from '../types/invoice.ts';
-import { countPollVoters, type Poll, type PollType } from '../types/poll.ts';
+import { countPollVoters, type Poll, type PollType, requirePollOption } from '../types/poll.ts';
 import type { StoredFileId } from '../types/stored_file.ts';
 import type { VirtualAccountProfile } from '../types/virtual_account.ts';
 import type { VirtualBotProfile } from '../types/virtual_bot.ts';
@@ -930,7 +930,7 @@ export function projectPollAnswerForBot(
     user: voter,
     option_ids: chosenOptionPositions,
     option_persistent_ids: chosenOptionPositions.map((optionPosition) =>
-      poll.options[optionPosition].persistentId
+      requirePollOption(poll, optionPosition).persistentId
     ),
   };
 }

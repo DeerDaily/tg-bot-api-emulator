@@ -121,7 +121,7 @@ async function expectBotApiResult(
   method: string,
   parameters: Record<string, unknown>,
 ): Promise<void> {
-  const { body } = await requestJson<unknown>(api, 'POST', `${botApiPath}/${method}`, parameters);
+  const { body } = await requestJson(api, 'POST', `${botApiPath}/${method}`, parameters);
   assertEqualsInFieldOrder(body, { ok: true, result: true }, `Expected ${method} to succeed`);
 }
 
