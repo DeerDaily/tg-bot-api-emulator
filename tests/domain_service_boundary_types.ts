@@ -411,6 +411,11 @@ function _checkNarrowedAccountDomainCalls(
   const privateActions = chatActions.getPrivateChatActions({ accountId: 1, botId: 2 });
   const privateExpiry = chatActions.expirePrivateChatAction({ accountId: 1, botId: 2 });
   const supergroupActions = chatActions.getSupergroupChatActions({ accountId: 1, chatId: -100 });
+  const supergroupExpiry = chatActions.expireSupergroupChatAction({
+    accountId: 1,
+    chatId: -100,
+    botId: 2,
+  });
   type _ChatActionChecks = [
     ExpectTrue<IsExactly<ReasonOf<typeof privateActions>, 'account_not_found' | 'bot_not_found'>>,
     ExpectTrue<
@@ -419,17 +424,25 @@ function _checkNarrowedAccountDomainCalls(
         'account_not_found' | 'bot_not_found' | 'chat_action_not_found'
       >
     >,
-    ExpectTrue<Excludes<ReasonOf<typeof privateActions>, 'chat_not_found' | 'not_a_member'>>,
-    ExpectTrue<Excludes<ReasonOf<typeof privateExpiry>, 'chat_not_found' | 'not_a_member'>>,
     ExpectTrue<
       IsExactly<
         ReasonOf<typeof supergroupActions>,
         'account_not_found' | 'chat_not_found' | 'not_a_member'
       >
     >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof supergroupExpiry>,
+        | 'account_not_found'
+        | 'chat_not_found'
+        | 'not_a_member'
+        | 'bot_not_found'
+        | 'chat_action_not_found'
+      >
+    >,
   ];
 
-  // MessagePinningService keeps private pins typed as PrivateMessage and excludes 403 reasons.
+  // MessagePinningService keeps private pins typed as PrivateMessage and separates write reasons.
   const privatePins = messagePinning.getPrivatePinnedMessages({
     accountId: 1,
     chat: { type: 'private', peerId: 2 },
@@ -450,6 +463,29 @@ function _checkNarrowedAccountDomainCalls(
     messageId: 3,
     isSilent: false,
   });
+  const privateUnpin = messagePinning.unpinPrivateMessageByAccount({
+    fromAccountId: 1,
+    chat: { type: 'private', peerId: 2 },
+    messageId: 3,
+  });
+  const supergroupUnpin = messagePinning.unpinSupergroupMessageByAccount({
+    fromAccountId: 1,
+    chat: { type: 'supergroup', chatId: -100 },
+    messageId: 3,
+  });
+  type PrivatePinBaseReason =
+    | 'pinner_not_found'
+    | 'chat_not_found'
+    | 'bot_blocked'
+    | 'message_not_found'
+    | 'service_message_not_pinnable';
+  type SupergroupPinBaseReason =
+    | 'pinner_not_found'
+    | 'chat_not_found'
+    | 'not_a_member'
+    | 'message_not_found'
+    | 'not_enough_rights'
+    | 'service_message_not_pinnable';
   type _PinningCallChecks = [
     ExpectTrue<
       IsExactly<
@@ -470,11 +506,21 @@ function _checkNarrowedAccountDomainCalls(
         'pinner_not_found' | 'chat_not_found' | 'not_a_member'
       >
     >,
-    ExpectTrue<Excludes<ReasonOf<typeof privatePin>, 'not_a_member' | 'not_enough_rights'>>,
-    ExpectTrue<Excludes<ReasonOf<typeof supergroupPin>, 'bot_blocked'>>,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof privatePin>, PrivatePinBaseReason | 'message_already_pinned'>
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof supergroupPin>, SupergroupPinBaseReason | 'message_already_pinned'>
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof privateUnpin>, PrivatePinBaseReason | 'message_not_pinned'>
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof supergroupUnpin>, SupergroupPinBaseReason | 'message_not_pinned'>
+    >,
   ];
 
-  // PollService pairs message type and failure reasons per chat kind.
+  // PollService pairs message type and exact failure reasons for every private and supergroup call.
   const privatePollAnswer = polls.getPrivateAccountPollAnswer({
     accountId: 1,
     botId: 2,
@@ -491,6 +537,12 @@ function _checkNarrowedAccountDomainCalls(
     messageId: 3,
     optionPositions: [0],
   });
+  const supergroupPollVote = polls.setSupergroupAccountPollAnswer({
+    accountId: 1,
+    chatId: -100,
+    messageId: 3,
+    optionPositions: [0],
+  });
   const privatePollStop = polls.stopPrivateAccountPoll({
     accountId: 1,
     botId: 2,
@@ -501,6 +553,24 @@ function _checkNarrowedAccountDomainCalls(
     chatId: -100,
     messageId: 3,
   });
+  type PrivatePollLookupReason =
+    | 'account_not_found'
+    | 'bot_not_found'
+    | 'message_not_found'
+    | 'message_has_no_poll';
+  type SupergroupPollLookupReason =
+    | 'account_not_found'
+    | 'chat_not_found'
+    | 'not_a_member'
+    | 'message_not_found'
+    | 'message_has_no_poll';
+  type PollVoteRuleReason =
+    | 'poll_closed'
+    | 'answer_retraction_not_allowed'
+    | 'answer_change_not_allowed'
+    | 'multiple_answers_not_allowed'
+    | 'poll_option_not_found';
+  type PollStopRuleReason = 'poll_not_stoppable' | 'poll_already_closed';
   type _PollCallChecks = [
     ExpectTrue<
       IsExactly<
@@ -508,19 +578,43 @@ function _checkNarrowedAccountDomainCalls(
         PrivateMessage
       >
     >,
+    ExpectTrue<IsExactly<ReasonOf<typeof privatePollAnswer>, PrivatePollLookupReason>>,
     ExpectTrue<
       IsExactly<
         Extract<typeof supergroupPollAnswer, { readonly found: true }>['message'],
         SupergroupMessage
       >
     >,
-    ExpectTrue<Excludes<ReasonOf<typeof privatePollVote>, 'chat_not_found' | 'not_a_member'>>,
-    ExpectTrue<Excludes<ReasonOf<typeof privatePollStop>, 'chat_not_found' | 'not_a_member'>>,
+    ExpectTrue<IsExactly<ReasonOf<typeof supergroupPollAnswer>, SupergroupPollLookupReason>>,
     ExpectTrue<
       IsExactly<
-        Extract<ReasonOf<typeof privatePollStop>, 'poll_not_stoppable'>,
-        'poll_not_stoppable'
+        Extract<typeof privatePollVote, { readonly answered: true }>['message'],
+        PrivateMessage
       >
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof privatePollVote>, PrivatePollLookupReason | PollVoteRuleReason>
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof supergroupPollVote, { readonly answered: true }>['message'],
+        SupergroupMessage
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof supergroupPollVote>,
+        SupergroupPollLookupReason | PollVoteRuleReason
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        Extract<typeof privatePollStop, { readonly stopped: true }>['message'],
+        PrivateMessage
+      >
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof privatePollStop>, PrivatePollLookupReason | PollStopRuleReason>
     >,
     ExpectTrue<
       IsExactly<
@@ -528,7 +622,12 @@ function _checkNarrowedAccountDomainCalls(
         SupergroupMessage
       >
     >,
-    ExpectTrue<Excludes<ReasonOf<typeof supergroupPollStop>, 'bot_not_found'>>,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof supergroupPollStop>,
+        SupergroupPollLookupReason | PollStopRuleReason
+      >
+    >,
   ];
 
   // MediaFileService account upload helpers exclude bot_upload_too_big.
@@ -548,15 +647,6 @@ function _checkNarrowedAccountDomainCalls(
     ExpectTrue<IsExactly<ReasonOf<typeof accountVideo>, 'file_empty'>>,
     ExpectTrue<IsExactly<ReasonOf<typeof accountVoice>, 'file_empty'>>,
     ExpectTrue<IsExactly<ReasonOf<typeof accountAudio>, 'file_empty'>>,
-    ExpectTrue<
-      Excludes<
-        | ReasonOf<typeof accountDoc>
-        | ReasonOf<typeof accountVideo>
-        | ReasonOf<typeof accountVoice>
-        | ReasonOf<typeof accountAudio>,
-        'bot_upload_too_big'
-      >
-    >,
   ];
 
   // SharedChatAdministrationService splits owner from administrators and separates account vs bot actors.
@@ -578,6 +668,16 @@ function _checkNarrowedAccountDomainCalls(
     chatId: -100,
     title: 'Team',
   });
+  const accountDescription = sharedChatAdministration.changeSupergroupDescriptionAsAccount({
+    actorAccountId: 1,
+    chatId: -100,
+    description: 'About',
+  });
+  const botDescription = sharedChatAdministration.changeSupergroupDescriptionAsBot({
+    actorBotId: 2,
+    chatId: -100,
+    description: 'About',
+  });
   const accountPerms = sharedChatAdministration.changeDefaultPermissionsAsAccount({
     actorAccountId: 1,
     chatId: -100,
@@ -588,6 +688,8 @@ function _checkNarrowedAccountDomainCalls(
     chatId: -100,
     permissions: new Set(),
   });
+  type AccountActorFailure = 'actor_not_found' | 'chat_not_found' | 'not_a_member';
+  type BotActorFailure = 'actor_not_found' | 'chat_not_found' | 'bot_not_a_member' | 'bot_kicked';
   type _SharedChatAdminChecks = [
     ExpectTrue<
       IsExactly<
@@ -606,6 +708,12 @@ function _checkNarrowedAccountDomainCalls(
     >,
     ExpectTrue<
       IsExactly<
+        ReasonOf<typeof accountAdmins>,
+        'account_not_found' | 'chat_not_found' | 'not_a_member'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
         Extract<typeof botAdmins, { readonly found: true }>['owner']['status']['status'],
         'owner'
       >
@@ -619,20 +727,48 @@ function _checkNarrowedAccountDomainCalls(
         'administrator'
       >
     >,
-    ExpectTrue<Excludes<ReasonOf<typeof accountTitle>, 'bot_not_a_member' | 'bot_kicked'>>,
-    ExpectTrue<Excludes<ReasonOf<typeof accountPerms>, 'bot_not_a_member' | 'bot_kicked'>>,
-    ExpectTrue<Excludes<ReasonOf<typeof botTitle>, 'not_a_member'>>,
-    ExpectTrue<Excludes<ReasonOf<typeof botPerms>, 'not_a_member'>>,
-    ExpectTrue<IsExactly<Extract<ReasonOf<typeof botTitle>, 'actor_not_found'>, 'actor_not_found'>>,
-    ExpectTrue<IsExactly<Extract<ReasonOf<typeof botPerms>, 'bot_kicked'>, 'bot_kicked'>>,
-  ];
-  void [
-    null as unknown as _AccountMessageLookupChecks,
-    null as unknown as _ChatActionChecks,
-    null as unknown as _PinningCallChecks,
-    null as unknown as _PollCallChecks,
-    null as unknown as _AccountUploadChecks,
-    null as unknown as _SharedChatAdminChecks,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof botAdmins>,
+        'bot_not_found' | 'chat_not_found' | 'bot_not_a_member' | 'bot_kicked'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof accountTitle>,
+        AccountActorFailure | 'text_encoding_invalid' | 'title_empty' | 'not_enough_rights'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof botTitle>,
+        BotActorFailure | 'text_encoding_invalid' | 'title_empty' | 'not_enough_rights'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof accountDescription>,
+        | AccountActorFailure
+        | 'text_encoding_invalid'
+        | 'not_enough_rights'
+        | 'description_not_modified'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<
+        ReasonOf<typeof botDescription>,
+        | BotActorFailure
+        | 'text_encoding_invalid'
+        | 'not_enough_rights'
+        | 'description_not_modified'
+      >
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof accountPerms>, AccountActorFailure | 'not_enough_rights'>
+    >,
+    ExpectTrue<
+      IsExactly<ReasonOf<typeof botPerms>, BotActorFailure | 'not_enough_rights'>
+    >,
   ];
 }
 void _checkNarrowedAccountDomainCalls;

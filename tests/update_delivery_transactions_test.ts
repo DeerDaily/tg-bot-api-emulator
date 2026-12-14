@@ -116,7 +116,7 @@ Deno.test('a queued answer whose record fails stays queued for the next call', a
     found: true,
     responses: [{ retryAfterSeconds: 5, remainingCount: 1 }],
   });
-  assertEquals(
+  assertEquals<unknown>(
     answer.answered && !answer.answer.body.ok ? answer.answer.body : answer,
     {
       ok: false,

@@ -20,6 +20,7 @@ import {
   exchangeRecordSchema,
 } from './exchange_record.ts';
 import { type DocumentedOperation, readOpenApiDocument } from './openapi_document.ts';
+import { OperationMatcher } from './operation_matcher.ts';
 import { findDocumentedResponse } from './response_conformance.ts';
 
 /** Committed baseline of exercised conforming `(operationId, numeric status)` pairs. */
@@ -66,12 +67,7 @@ const SURFACE_TITLES: Readonly<Record<ApiSurface, string>> = {
   'bot-api': 'Bot API',
 };
 
-const coverageBaselineSchema = z.strictObject({
-  exercisedStatusCodesByOperation: z.record(
-    z.string().min(1),
-    z.array(z.int().min(100).max(599)).min(1),
-  ),
-});
+const statusCodeListSchema = z.array(z.int().min(100).max(599)).min(1);
 
 if (import.meta.main) {
   const args = Deno.args;
@@ -204,29 +200,45 @@ export function parseCoverageBaseline(
       }`,
     );
   }
-  const parsed = coverageBaselineSchema.safeParse(raw);
-  if (!parsed.success) {
+  assertNoDuplicateJsonObjectKeys(text, sourceName);
+  if (!isPlainRecord(raw)) {
+    throw new Error(`OpenAPI coverage baseline ${sourceName} must be a JSON object`);
+  }
+  const rootEntries = Object.entries(raw);
+  if (rootEntries.length !== 1 || rootEntries[0][0] !== 'exercisedStatusCodesByOperation') {
     throw new Error(
-      `OpenAPI coverage baseline ${sourceName} has an invalid shape: ${
-        z.prettifyError(parsed.error)
-      }`,
+      `OpenAPI coverage baseline ${sourceName} has an invalid shape: expected only "exercisedStatusCodesByOperation"`,
     );
   }
-  const entries = Object.entries(parsed.data.exercisedStatusCodesByOperation);
+  const rawOperationMap = rootEntries[0][1];
+  if (!isPlainRecord(rawOperationMap)) {
+    throw new Error(
+      `OpenAPI coverage baseline ${sourceName} has an invalid shape: "exercisedStatusCodesByOperation" must be an object`,
+    );
+  }
+  const entries = Object.entries(rawOperationMap);
   if (entries.length === 0) {
     throw new Error(`OpenAPI coverage baseline ${sourceName} must not be empty`);
   }
 
   const requiredByOperation = new Map<string, ReadonlySet<number>>();
-  for (const [operationId, statusCodes] of entries) {
+  for (const [operationId, rawStatusCodes] of entries) {
     const operation = operationsById.get(operationId);
     if (operation === undefined) {
       throw new Error(
         `OpenAPI coverage baseline ${sourceName} lists unknown operation ${operationId}`,
       );
     }
+    const parsedStatuses = statusCodeListSchema.safeParse(rawStatusCodes);
+    if (!parsedStatuses.success) {
+      throw new Error(
+        `OpenAPI coverage baseline ${sourceName} has invalid status list for ${operationId}: ${
+          z.prettifyError(parsedStatuses.error)
+        }`,
+      );
+    }
     const uniqueStatuses = new Set<number>();
-    for (const statusCode of statusCodes) {
+    for (const statusCode of parsedStatuses.data) {
       if (uniqueStatuses.has(statusCode)) {
         throw new Error(
           `OpenAPI coverage baseline ${sourceName} lists status ${statusCode} twice for ${operationId}`,
@@ -267,6 +279,93 @@ function countBaselinePairs(baseline: CoverageBaseline): number {
   return sum(Object.values(baseline.exercisedStatusCodesByOperation).map((codes) => codes.length));
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Verifies that an already-parsed RFC 8259 JSON string contains no duplicate keys in any object,
+ * catching collisions (including unicode-escaped duplicates) that `JSON.parse` would silently
+ * collapse.
+ */
+function assertNoDuplicateJsonObjectKeys(text: string, sourceName: string): void {
+  type Container =
+    | { readonly kind: 'object'; readonly seenKeys: Set<string>; expectKey: boolean }
+    | { readonly kind: 'array' };
+  const stack: Container[] = [];
+  let index = 0;
+  while (index < text.length) {
+    const ch = text[index];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      index++;
+      continue;
+    }
+    if (ch === '{') {
+      stack.push({ kind: 'object', seenKeys: new Set(), expectKey: true });
+      index++;
+      continue;
+    }
+    if (ch === '}') {
+      stack.pop();
+      index++;
+      continue;
+    }
+    if (ch === '[') {
+      stack.push({ kind: 'array' });
+      index++;
+      continue;
+    }
+    if (ch === ']') {
+      stack.pop();
+      index++;
+      continue;
+    }
+    if (ch === ',') {
+      const top = stack.at(-1);
+      if (top?.kind === 'object') top.expectKey = true;
+      index++;
+      continue;
+    }
+    if (ch === ':') {
+      const top = stack.at(-1);
+      if (top?.kind === 'object') top.expectKey = false;
+      index++;
+      continue;
+    }
+    if (ch === '"') {
+      const start = index;
+      index++;
+      while (index < text.length) {
+        const inner = text[index];
+        if (inner === '\\') {
+          index += 2;
+          continue;
+        }
+        if (inner === '"') {
+          index++;
+          break;
+        }
+        index++;
+      }
+      const top = stack.at(-1);
+      if (top?.kind === 'object' && top.expectKey) {
+        const key: unknown = JSON.parse(text.slice(start, index));
+        if (typeof key === 'string') {
+          if (top.seenKeys.has(key)) {
+            throw new Error(
+              `OpenAPI coverage baseline ${sourceName} lists duplicate key ${JSON.stringify(key)}`,
+            );
+          }
+          top.seenKeys.add(key);
+        }
+        top.expectKey = false;
+      }
+      continue;
+    }
+    index++;
+  }
+}
+
 function indexOperationsById(
   operations: readonly DocumentedOperation[],
 ): ReadonlyMap<string, DocumentedOperation> {
@@ -286,6 +385,11 @@ export function collectRunCoverage(
   operations: readonly DocumentedOperation[] = readOpenApiDocument().operations,
 ): RunCoverage {
   const operationsById = indexOperationsById(operations);
+  const matcher = new OperationMatcher({
+    operations,
+    pathTemplates: [...new Set(operations.map((operation) => operation.pathTemplate))],
+    schemaFiles: new Map(),
+  });
   const coverageByOperationId = new Map(
     operations.map((operation) => [operation.operationId, emptyCoverage(operation)]),
   );
@@ -294,7 +398,8 @@ export function collectRunCoverage(
   const departures: string[] = [];
   let documentedExchangeCount = 0;
 
-  for (const record of records) {
+  for (const [recordIndex, record] of records.entries()) {
+    const recordNumber = recordIndex + 1;
     const { request, route, status } = record;
     departures.push(
       ...record.violations.map((violation) =>
@@ -305,13 +410,44 @@ export function collectRunCoverage(
       increment(allowedUndocumentedCountsByReason, route.allowanceReason);
       continue;
     }
-    if (route.kind === 'undocumented') continue;
+    if (route.kind === 'undocumented') {
+      if (record.violations.length === 0) {
+        throw new Error(
+          `Inconsistent exchange record #${recordNumber}: undocumented route ${request.method} ${request.path} has no violations`,
+        );
+      }
+      continue;
+    }
 
     documentedExchangeCount++;
     const operation = operationsById.get(route.operationId);
     const coverage = coverageByOperationId.get(route.operationId);
     if (operation === undefined || coverage === undefined) {
-      throw new Error(`The records name ${route.operationId}, which the document does not have`);
+      throw new Error(
+        `Inconsistent exchange record #${recordNumber}: names unknown operation ${route.operationId}`,
+      );
+    }
+    const expectedSurface = apiSurfaceOf(operation.pathTemplate);
+    if (
+      route.method !== operation.method ||
+      route.pathTemplate !== operation.pathTemplate ||
+      route.surface !== expectedSurface
+    ) {
+      throw new Error(
+        `Inconsistent exchange record #${recordNumber}: ${route.operationId} recorded ` +
+          `(${route.surface} ${route.method} ${route.pathTemplate}), expected ` +
+          `(${expectedSurface} ${operation.method} ${operation.pathTemplate})`,
+      );
+    }
+    const matched = matcher.match(request.method, request.path);
+    if (matched.kind !== 'operation' || matched.operation.operationId !== route.operationId) {
+      const resolvedLabel = matched.kind === 'operation'
+        ? matched.operation.operationId
+        : matched.kind;
+      throw new Error(
+        `Inconsistent exchange record #${recordNumber}: ${request.method} ${request.path} ` +
+          `resolves to ${resolvedLabel}, not recorded operation ${route.operationId}`,
+      );
     }
     if (route.statusKey !== undefined) increment(coverage.exchangesByStatusKey, route.statusKey);
 
@@ -319,12 +455,12 @@ export function collectRunCoverage(
       const documentedResponse = findDocumentedResponse(operation, status);
       if (documentedResponse === undefined) {
         throw new Error(
-          `Inconsistent exchange record: ${route.operationId} recorded conforming status ${status}, which is not documented`,
+          `Inconsistent exchange record #${recordNumber}: ${route.operationId} recorded conforming status ${status}, which is not documented`,
         );
       }
       if (route.statusKey !== documentedResponse.statusKey) {
         throw new Error(
-          `Inconsistent exchange record: ${route.operationId} status ${status} recorded statusKey ${
+          `Inconsistent exchange record #${recordNumber}: ${route.operationId} status ${status} recorded statusKey ${
             JSON.stringify(route.statusKey)
           }, expected ${JSON.stringify(documentedResponse.statusKey)}`,
         );

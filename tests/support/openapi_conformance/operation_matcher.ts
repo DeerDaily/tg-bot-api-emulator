@@ -149,7 +149,7 @@ function compilePathTemplate(
       parameterNames.push(parameterName);
       return '(.+)';
     }).join('');
-    return { kind: 'templated', pattern: new RegExp(`^${source}$`), parameterNames };
+    return { kind: 'templated', pattern: new RegExp(`^${source}$`, 's'), parameterNames };
   });
   return {
     pathTemplate,

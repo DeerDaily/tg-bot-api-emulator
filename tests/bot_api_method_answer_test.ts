@@ -37,6 +37,15 @@ function _assertBotApiMethodAnswerTypeBounds(): void {
     // @ts-expect-error 429 answers require parameters.retry_after
     body: { ok: false, error_code: 429, description: 'Too Many Requests' },
   };
+  const _uncheckedRetryAfter: BotApiMethodAnswer = {
+    body: {
+      ok: false,
+      error_code: 429,
+      description: 'Rate limit',
+      // @ts-expect-error 429 retry_after must be validated via botApiRetryAfterError
+      parameters: { retry_after: 0 },
+    },
+  };
   const _strayRetryAfter: BotApiMethodAnswer = {
     body: {
       ok: false,
@@ -50,7 +59,7 @@ function _assertBotApiMethodAnswerTypeBounds(): void {
     // @ts-expect-error result cannot be undefined
     body: { ok: true, result: undefined },
   };
-  void [_missingRetryAfter, _strayRetryAfter, _undefinedResult];
+  void [_missingRetryAfter, _uncheckedRetryAfter, _strayRetryAfter, _undefinedResult];
 }
 void _assertBotApiMethodAnswerTypeBounds;
 
@@ -82,7 +91,7 @@ Deno.test('botApiResult accepts defined JSON-like values and rejects leaked unde
 });
 
 Deno.test('botApiRetryAfterError validates positive safe integer retry_after values', () => {
-  assertEquals(botApiRetryAfterError(12), {
+  assertEquals<unknown>(botApiRetryAfterError(12), {
     body: {
       ok: false,
       error_code: 429,

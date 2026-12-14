@@ -204,6 +204,17 @@ export type BotApiOrdinaryErrorCode = Exclude<
 /** A defined value carried in a successful Bot API answer's `result` field. */
 type BotApiResultValue = string | number | boolean | null | object;
 
+declare const VALIDATED_RETRY_AFTER_SECONDS: unique symbol;
+
+/** A positive safe integer validated by `botApiRetryAfterError`. */
+type ValidatedRetryAfterSeconds = number & {
+  readonly [VALIDATED_RETRY_AFTER_SECONDS]: true;
+};
+
+function isValidatedRetryAfterSeconds(value: number): value is ValidatedRetryAfterSeconds {
+  return Number.isSafeInteger(value) && value >= 1;
+}
+
 /**
  * Telegram's JSON answer to a Bot API method. The HTTP transport derives the response status
  * directly from `body` (`200` when `body.ok`, otherwise `body.error_code`).
@@ -231,7 +242,7 @@ export type BotApiMethodAnswer =
       readonly error_code: 429;
       readonly description: string;
       /** Telegram tells a rate-limited bot how many seconds to wait before retrying. */
-      readonly parameters: { readonly retry_after: number };
+      readonly parameters: { readonly retry_after: ValidatedRetryAfterSeconds };
     };
   };
 
@@ -257,7 +268,7 @@ export function botApiError(
  * `Retry-After` header.
  */
 export function botApiRetryAfterError(retryAfterSeconds: number): BotApiMethodAnswer {
-  if (!Number.isSafeInteger(retryAfterSeconds) || retryAfterSeconds < 1) {
+  if (!isValidatedRetryAfterSeconds(retryAfterSeconds)) {
     throw new RangeError(
       `retry_after must be a positive safe integer, received ${retryAfterSeconds}`,
     );

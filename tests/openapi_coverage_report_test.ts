@@ -46,7 +46,10 @@ function makeDocumentedRecord(
   return {
     request: {
       method: operation.method.toUpperCase(),
-      path: operation.pathTemplate.replace('{sessionId}', 's1'),
+      path: operation.pathTemplate
+        .replace('{sessionId}', 's1')
+        .replace('{widgetId}', '1')
+        .replace('{token}', '1:secret'),
       query: '',
     },
     status,
@@ -121,9 +124,30 @@ Deno.test('readExchangeRecords and parseExchangeRecordsText fail closed on missi
     Error,
     'Line 1 of wrong-shape.jsonl is not an exchange record',
   );
+  // Out-of-range HTTP status codes (e.g. 700) are rejected at record parse time.
+  const outOfRangeStatus = makeDocumentedRecord(DEFAULT_ONLY_OPERATION, 700, 'default');
+  assertThrows(
+    () => parseExchangeRecordsText(`${JSON.stringify(outOfRangeStatus)}\n`, 'status-700.jsonl'),
+    Error,
+    'Line 1 of status-700.jsonl is not an exchange record',
+  );
 });
 
-Deno.test('collectRunCoverage rejects duplicate operationIds and inconsistent documented records', () => {
+Deno.test('collectRunCoverage rejects duplicate operationIds and inconsistent documented or undocumented records', () => {
+  const getMe = makeOperation('getMe', 'post', '/sessions/{sessionId}/bot-api/bot{token}/getMe', [
+    '200',
+  ]);
+  const operations = [CREATE_WIDGET, DELETE_WIDGET, getMe];
+  const validCreate = makeDocumentedRecord(CREATE_WIDGET, 201, '201');
+  const validGetMeViaGet: ExchangeRecord = {
+    ...makeDocumentedRecord(getMe, 200, '200'),
+    request: { method: 'GET', path: '/sessions/s1/bot-api/bot1:secret/GETME', query: '' },
+  };
+
+  // Sanity check: Bot API GET-to-POST fallback and case-insensitive method matching are accepted.
+  const validRun = collectRunCoverage([validCreate, validGetMeViaGet], operations);
+  assertEquals(validRun.observedStatusCodesByOperation.get('getMe')?.has(200), true);
+
   assertThrows(
     () => collectRunCoverage([], [CREATE_WIDGET, CREATE_WIDGET]),
     Error,
@@ -133,17 +157,62 @@ Deno.test('collectRunCoverage rejects duplicate operationIds and inconsistent do
   // Conforming record claiming an undocumented status fails.
   const undocumentedStatusRecord = makeDocumentedRecord(CREATE_WIDGET, 500, '500');
   assertThrows(
-    () => collectRunCoverage([undocumentedStatusRecord], [CREATE_WIDGET]),
+    () => collectRunCoverage([validCreate, undocumentedStatusRecord], operations),
     Error,
-    'Inconsistent exchange record: createWidget recorded conforming status 500',
+    'Inconsistent exchange record #2: createWidget recorded conforming status 500',
   );
 
   // Conforming record with mismatched statusKey fails.
   const wrongKeyRecord = makeDocumentedRecord(CREATE_WIDGET, 201, '200');
   assertThrows(
-    () => collectRunCoverage([wrongKeyRecord], [CREATE_WIDGET]),
+    () => collectRunCoverage([validCreate, wrongKeyRecord], operations),
     Error,
-    'recorded statusKey "200", expected "201"',
+    'Inconsistent exchange record #2: createWidget status 201 recorded statusKey "200", expected "201"',
+  );
+
+  // Contradictory route metadata (control record relabeled as getMe) fails in mixed captures.
+  const contradictoryRoute: ExchangeRecord = {
+    ...validCreate,
+    route: {
+      ...validCreate.route,
+      kind: 'documented',
+      operationId: 'getMe',
+      surface: 'control',
+      method: 'post',
+      pathTemplate: CREATE_WIDGET.pathTemplate,
+      statusKey: '200',
+      requestClassification: { validity: 'valid' },
+    },
+    status: 200,
+  };
+  assertThrows(
+    () => collectRunCoverage([validCreate, contradictoryRoute], operations),
+    Error,
+    'Inconsistent exchange record #2: getMe recorded (control post /sessions/{sessionId}/widgets)',
+  );
+
+  // Request URL/method resolving to a different operation than recorded route metadata fails.
+  const mismatchedRequest: ExchangeRecord = {
+    ...makeDocumentedRecord(getMe, 200, '200'),
+    request: { method: 'POST', path: '/sessions/s1/widgets', query: '' },
+  };
+  assertThrows(
+    () => collectRunCoverage([validCreate, mismatchedRequest], operations),
+    Error,
+    'Inconsistent exchange record #2: POST /sessions/s1/widgets resolves to createWidget, not recorded operation getMe',
+  );
+
+  // Undocumented route with no violations fails even alongside valid exchanges.
+  const silentUndocumented: ExchangeRecord = {
+    request: { method: 'GET', path: '/sessions/s1/unknown', query: '' },
+    status: 404,
+    route: { kind: 'undocumented' },
+    violations: [],
+  };
+  assertThrows(
+    () => collectRunCoverage([validCreate, silentUndocumented], operations),
+    Error,
+    'Inconsistent exchange record #2: undocumented route GET /sessions/s1/unknown has no violations',
   );
 });
 
@@ -365,5 +434,37 @@ Deno.test('parseCoverageBaseline rejects malformed, empty, duplicate, unknown, o
       ),
     Error,
     'lists undocumented status 404 for createWidget',
+  );
+  // Raw JSON with duplicate operation keys (which JSON.parse would silently collapse) is rejected.
+  assertThrows(
+    () =>
+      parseCoverageBaseline(
+        '{"exercisedStatusCodesByOperation":{"createWidget":[201,400],"createWidget":[201]}}',
+        operations,
+        'duplicate-key.json',
+      ),
+    Error,
+    'lists duplicate key "createWidget"',
+  );
+  assertThrows(
+    () =>
+      parseCoverageBaseline(
+        '{"exercisedStatusCodesByOperation":{"createWidget":[201,400],"\\u0063reateWidget":[201]}}',
+        operations,
+        'unicode-duplicate-key.json',
+      ),
+    Error,
+    'lists duplicate key "createWidget"',
+  );
+  // Special own keys such as __proto__ are not silently dropped during schema parsing.
+  assertThrows(
+    () =>
+      parseCoverageBaseline(
+        '{"exercisedStatusCodesByOperation":{"createWidget":[201],"__proto__":[400]}}',
+        operations,
+        'proto-key.json',
+      ),
+    Error,
+    'lists unknown operation __proto__',
   );
 });

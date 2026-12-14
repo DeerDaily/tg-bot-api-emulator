@@ -104,16 +104,14 @@ const UNDOCUMENTED_ROUTE_ALLOWANCES: readonly UndocumentedRouteAllowance[] = [
   {
     reason:
       "Tests call Bot API methods the emulator does not implement, which answer with Telegram's " +
-      '404, as the document states.',
+      '401 (unknown token) or 404 (method not found), as the document states.',
     allows: ({ method, pathTemplate }) =>
       isBotApiHttpMethod(method) && pathTemplate === BOT_API_ANY_METHOD_PATH_TEMPLATE,
     allowedStatuses: [401, 404],
   },
   {
-    reason:
-      'Tests send requests under a Bot API root whose path is not `bot<token>/<method>`: one ' +
-      "without a token or a method, or with segments after the method. Each answers with Telegram's " +
-      '404.',
+    reason: 'Tests send requests under `bot<token>/*` with an empty method segment or extra path ' +
+      "segments after the method, which answer with Telegram's 401 (unknown token) or 404.",
     allows: ({ method, pathTemplate, decodedSegments }) =>
       pathTemplate === undefined && isBotApiHttpMethod(method) &&
       isBotTokenSubresourcePath(decodedSegments),
@@ -121,9 +119,8 @@ const UNDOCUMENTED_ROUTE_ALLOWANCES: readonly UndocumentedRouteAllowance[] = [
   },
   {
     reason:
-      'Tests send requests under a Bot API root whose path is not `bot<token>/<method>`: one ' +
-      "without a token or a method, or with segments after the method. Each answers with Telegram's " +
-      '404.',
+      'Tests send requests under a Bot API root without a `bot<token>/*` subresource (root, ' +
+      "token-only, or missing-token method), which answer with Telegram's 404.",
     allows: ({ method, pathTemplate, decodedSegments }) =>
       pathTemplate === undefined && isBotApiHttpMethod(method) &&
       isBotApiRootWithoutTokenSubresource(decodedSegments),

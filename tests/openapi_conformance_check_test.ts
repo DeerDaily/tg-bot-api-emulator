@@ -5,6 +5,8 @@
  */
 import { Hono } from 'hono';
 
+import { createTestSession } from './support/emulation_api.ts';
+import { createBot } from './support/http_fixtures.ts';
 import {
   OpenApiConformanceError,
   withOpenApiConformanceCheck,
@@ -531,13 +533,18 @@ Deno.test('the conformance check percent-decodes path segments once and rejects 
     );
   }
 
-  // Verify OperationMatcher decodes each segment once without altering literal plus signs.
+  // Verify OperationMatcher decodes each segment once without altering literal plus signs, and
+  // captures percent-encoded line terminators (LF, CR, U+2028, U+2029) inside segments.
   const matcher = new OperationMatcher(readOpenApiDocument(FIXTURE_DOCUMENT_URL));
   for (
     const [rawSegment, expectedFileId] of [
       ['a%2Fb', 'a/b'],
       ['a%252Fb', 'a%2Fb'],
       ['a+b', 'a+b'],
+      ['line%0Abreak', 'line\nbreak'],
+      ['carriage%0Dreturn', 'carriage\rreturn'],
+      ['line%E2%80%A8sep', 'line\u2028sep'],
+      ['para%E2%80%A9sep', 'para\u2029sep'],
     ] as const
   ) {
     const matched = matcher.match('GET', `/sessions/s1/files/${rawSegment}`);
@@ -546,6 +553,50 @@ Deno.test('the conformance check percent-decodes path segments once and rejects 
         `Expected fileId=${JSON.stringify(expectedFileId)} for ${rawSegment}, received ${
           JSON.stringify(matched)
         }`,
+      );
+    }
+  }
+  for (
+    const [rawToken, expectedToken] of [
+      ['A%0AB', 'A\nB'],
+      ['A%0DB', 'A\rB'],
+      ['A%E2%80%A8B', 'A\u2028B'],
+      ['A%E2%80%A9B', 'A\u2029B'],
+    ] as const
+  ) {
+    const matched = matcher.match('GET', `/sessions/s1/bot-api/bot${rawToken}/getMe`);
+    if (
+      matched.kind !== 'operation' || matched.operation.operationId !== 'getMe' ||
+      matched.pathParameters.get('token') !== expectedToken
+    ) {
+      throw new Error(
+        `Expected getMe with token=${JSON.stringify(expectedToken)}, received ${
+          JSON.stringify(matched)
+        }`,
+      );
+    }
+  }
+
+  // Live in-process check: percent-encoded line terminators in Bot API tokens match getMe (401)
+  // and authenticated unknown methods ending in them keep their 404 allowance.
+  await using testSession = await createTestSession();
+  const { api, sessionPath } = testSession;
+  const { botApiPath } = await createBot(api, sessionPath, 'line_sep_bot');
+  for (const encodedLineBreak of ['%0A', '%0D', '%E2%80%A8', '%E2%80%A9']) {
+    const unknownTokenResponse = await api.request(
+      `${sessionPath}/bot-api/botA${encodedLineBreak}B/getMe`,
+    );
+    if (unknownTokenResponse.status !== 401) {
+      throw new Error(
+        `Expected 401 for unknown token with ${encodedLineBreak}, received ${unknownTokenResponse.status}`,
+      );
+    }
+    const unknownMethodResponse = await api.request(
+      `${botApiPath}/unknownMethod${encodedLineBreak}`,
+    );
+    if (unknownMethodResponse.status !== 404) {
+      throw new Error(
+        `Expected 404 for unknown method with ${encodedLineBreak}, received ${unknownMethodResponse.status}`,
       );
     }
   }
