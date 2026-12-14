@@ -17,23 +17,9 @@ get:
           schema:
             $ref: ../components/schemas/WebhookDelivery.yaml
     '400':
-      description: The bot path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidBotPathIdentifier.yaml
     '404':
-      description: No active test session or virtual bot has the supplied identifier.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - bot_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionOrBotNotFound.yaml
 put:
   operationId: setWebhookDelivery
   summary: Choose who ends a bot's webhook delivery attempts and retry waits
@@ -62,14 +48,4 @@ put:
           schema:
             $ref: ../components/schemas/ControlValidationError.yaml
     '404':
-      description: No active test session or virtual bot has the supplied identifier.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - bot_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionOrBotNotFound.yaml

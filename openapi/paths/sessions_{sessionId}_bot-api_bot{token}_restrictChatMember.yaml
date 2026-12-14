@@ -64,20 +64,9 @@ post:
           schema:
             $ref: ../components/schemas/BotApiErrorResponse.yaml
     '401':
-      description: The token does not belong to a virtual bot in the addressed session.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/BotApiErrorResponse.yaml
+      $ref: ../components/responses/BotApiUnauthorizedToken.yaml
     '403':
-      description: >-
-        The bot left the supergroup (`Forbidden: bot is not a member of the
-        supergroup chat`) or was removed from it (`Forbidden: bot was kicked from
-        the supergroup chat`).
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/BotApiErrorResponse.yaml
+      $ref: ../components/responses/BotApiSupergroupAccessForbidden.yaml
     '404':
       description: No active test session has the supplied identifier.
     '429':

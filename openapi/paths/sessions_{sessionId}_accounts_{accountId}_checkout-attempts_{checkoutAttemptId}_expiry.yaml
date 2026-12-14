@@ -25,23 +25,9 @@ post:
           schema:
             $ref: ../components/schemas/CheckoutAttemptResponse.yaml
     '400':
-      description: The account path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidAccountPathIdentifier.yaml
     '404':
-      description: The session does not exist, or the account made no such checkout attempt.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - checkout_attempt_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlCheckoutAttemptNotFound.yaml
     '409':
       description: The attempt is no longer pending; the bot answered it, or it ended.
       content:

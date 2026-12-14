@@ -26,11 +26,7 @@ post:
           schema:
             $ref: ../components/schemas/ExpiredRestrictionResponse.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '404':
       description: No active test session, supergroup, or user has the supplied identifier.
       content:

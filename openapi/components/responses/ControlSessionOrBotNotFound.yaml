@@ -1,0 +1,11 @@
+description: No active test session or virtual bot has the supplied identifier.
+content:
+  application/json:
+    schema:
+      allOf:
+        - $ref: ../schemas/ControlError.yaml
+        - properties:
+            reason:
+              enum:
+                - bot_not_found
+                - session_not_found

@@ -59,18 +59,7 @@ put:
                       - not_a_member
                       - not_enough_rights
     '404':
-      description: The session, account, or supergroup does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - actor_not_found
-                      - chat_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlActorOrSupergroupNotFound.yaml
     '409':
       description: The supergroup already has the description, which Telegram's servers refuse.
       content:

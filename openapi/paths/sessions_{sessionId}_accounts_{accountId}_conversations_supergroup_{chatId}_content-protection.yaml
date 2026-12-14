@@ -25,22 +25,9 @@ put:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
-      description: The account does not own the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - actor_not_authorized
+      $ref: ../components/responses/ControlSupergroupOwnerRequired.yaml
     '404':
       description: The session, account, or supergroup does not exist.
       content:
@@ -69,22 +56,9 @@ delete:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
-      description: The account does not own the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - actor_not_authorized
+      $ref: ../components/responses/ControlSupergroupOwnerRequired.yaml
     '404':
       description: The session, account, or supergroup does not exist.
       content:

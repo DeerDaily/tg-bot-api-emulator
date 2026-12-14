@@ -18,22 +18,9 @@ get:
           schema:
             $ref: ../components/schemas/SupergroupMessageHistory.yaml
     '400':
-      description: An account or supergroup path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidAccountOrSupergroupPathIdentifier.yaml
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
       description: The session, account, or supergroup does not exist.
       content:

@@ -49,16 +49,7 @@ put:
                           - custom_title_too_long
                           - text_encoding_invalid
     '403':
-      description: The account does not own the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - actor_not_authorized
+      $ref: ../components/responses/ControlSupergroupOwnerRequired.yaml
     '404':
       description: The session, account, supergroup, or user does not exist.
       content:

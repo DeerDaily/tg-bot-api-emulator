@@ -19,11 +19,7 @@ get:
           schema:
             $ref: ../components/schemas/AccountChatActions.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '404':
       description: The session, account, or bot does not exist.
       content:

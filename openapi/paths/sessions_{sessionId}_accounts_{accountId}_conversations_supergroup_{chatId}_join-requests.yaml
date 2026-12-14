@@ -19,11 +19,7 @@ get:
           schema:
             $ref: ../components/schemas/SupergroupJoinRequests.yaml
     '400':
-      description: An account or supergroup path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidAccountOrSupergroupPathIdentifier.yaml
     '403':
       description: The account does not own the supergroup.
       content:
@@ -36,15 +32,4 @@ get:
                     enum:
                       - not_the_owner
     '404':
-      description: The session, account, or supergroup does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - chat_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionAccountOrSupergroupNotFound.yaml

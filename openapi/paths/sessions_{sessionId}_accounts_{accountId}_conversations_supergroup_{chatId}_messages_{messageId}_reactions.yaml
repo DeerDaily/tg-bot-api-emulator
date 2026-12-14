@@ -20,36 +20,11 @@ get:
           schema:
             $ref: ../components/schemas/SupergroupMessageReactions.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
-      description: The account is not a member of the supergroup.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - not_a_member
+      $ref: ../components/responses/ControlSupergroupNotMember.yaml
     '404':
-      description: The session, account, supergroup, or message of the supergroup does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - chat_not_found
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupMessageNotFound.yaml
 put:
   operationId: setSupergroupAccountMessageReaction
   summary: React to a message of a supergroup, or change the reaction
@@ -108,19 +83,7 @@ put:
                       - not_a_member
                       - reaction_not_permitted
     '404':
-      description: The session, account, supergroup, or message of the supergroup does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - chat_not_found
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupMessageNotFound.yaml
     '409':
       description: >-
         The message already shows eleven distinct reactions, Telegram's `reactions_uniq_max`, and
@@ -176,16 +139,4 @@ delete:
                       - not_a_member
                       - reaction_not_permitted
     '404':
-      description: The session, account, supergroup, or message of the supergroup does not exist.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - account_not_found
-                      - chat_not_found
-                      - message_not_found
-                      - session_not_found
+      $ref: ../components/responses/ControlSupergroupMessageNotFound.yaml

@@ -86,11 +86,7 @@ delete:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '404':
       description: >-
         The session, account, bot, or message of their private chat does not exist, including

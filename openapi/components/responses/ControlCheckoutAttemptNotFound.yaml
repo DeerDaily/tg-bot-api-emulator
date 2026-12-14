@@ -1,0 +1,11 @@
+description: The session does not exist, or the account made no such checkout attempt.
+content:
+  application/json:
+    schema:
+      allOf:
+        - $ref: ../schemas/ControlError.yaml
+        - properties:
+            reason:
+              enum:
+                - checkout_attempt_not_found
+                - session_not_found

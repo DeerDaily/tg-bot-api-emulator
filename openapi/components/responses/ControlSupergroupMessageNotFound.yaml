@@ -1,0 +1,13 @@
+description: The session, account, supergroup, or message of the supergroup does not exist.
+content:
+  application/json:
+    schema:
+      allOf:
+        - $ref: ../schemas/ControlError.yaml
+        - properties:
+            reason:
+              enum:
+                - account_not_found
+                - chat_not_found
+                - message_not_found
+                - session_not_found

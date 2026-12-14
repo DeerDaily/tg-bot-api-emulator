@@ -32,11 +32,7 @@ put:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
       description: >-
         The account adds another user to a supergroup it does not own, or joins a supergroup
@@ -89,11 +85,7 @@ delete:
         Action-Receipt-Activity-Position:
           $ref: ../components/headers/ActionReceiptActivityPosition.yaml
     '400':
-      description: A path identifier is invalid.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/ControlValidationError.yaml
+      $ref: ../components/responses/ControlInvalidPathIdentifier.yaml
     '403':
       description: The account removes another user from a supergroup it does not own.
       content:

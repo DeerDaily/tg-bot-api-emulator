@@ -11,13 +11,4 @@ delete:
     '204':
       description: The test session and all of its state were discarded.
     '404':
-      description: No active test session has the supplied identifier.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: ../components/schemas/ControlError.yaml
-              - properties:
-                  reason:
-                    enum:
-                      - session_not_found
+      $ref: ../components/responses/ControlSessionNotFound.yaml

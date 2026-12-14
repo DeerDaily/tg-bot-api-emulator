@@ -58,11 +58,7 @@ post:
           schema:
             $ref: ../components/schemas/BotApiErrorResponse.yaml
     '401':
-      description: The token does not belong to a virtual bot in the addressed session.
-      content:
-        application/json:
-          schema:
-            $ref: ../components/schemas/BotApiErrorResponse.yaml
+      $ref: ../components/responses/BotApiUnauthorizedToken.yaml
     '403':
       description: >-
         The bot left a supergroup of the request (`Forbidden: bot is not a member of the

@@ -1,0 +1,7 @@
+description: >-
+  The bot left the supergroup (`Forbidden: bot is not a member of the supergroup chat`) or
+  was removed from it (`Forbidden: bot was kicked from the supergroup chat`).
+content:
+  application/json:
+    schema:
+      $ref: ../schemas/BotApiErrorResponse.yaml
