@@ -7,7 +7,7 @@ import {
   WEBP_FIRST_CHUNK_OFFSET,
 } from './webp_headers.ts';
 
-export interface ImageDimensions {
+interface ImageDimensions {
   readonly imageFormat: PhotoImageFormat;
   readonly width: number;
   readonly height: number;

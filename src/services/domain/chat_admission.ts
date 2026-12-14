@@ -26,7 +26,7 @@ import type { VirtualBot } from '../../types/virtual_bot.ts';
  * The settings a bot requests for an invite link it creates or edits, before Telegram cleans and
  * checks them. An edit replaces every setting, so an omitted one is none.
  */
-export interface RequestedInviteLinkSettings {
+interface RequestedInviteLinkSettings {
   /** The link's name as the bot specified it, before Telegram cleans it; empty for none. */
   readonly name: string;
   /** When the link stops working, which must be in the future; omitted for never. */
@@ -36,7 +36,7 @@ export interface RequestedInviteLinkSettings {
   readonly createsJoinRequest: boolean;
 }
 
-export interface CreateInviteLinkAsBotInput extends RequestedInviteLinkSettings {
+interface CreateInviteLinkAsBotInput extends RequestedInviteLinkSettings {
   readonly creatorBotId: number;
   readonly chatId: number;
 }
@@ -63,17 +63,17 @@ type InviteLinkSettingsFailureReason =
  * name's encoding, the member limit of a link that creates join requests, the bot's right, and
  * the settings.
  */
-export type CreateInviteLinkAsBotFailureReason =
+type CreateInviteLinkAsBotFailureReason =
   | InviteLinkManagerFailureReason
   /** A link that creates join requests has no member limit, as TDLib refuses one. */
   | 'member_limit_with_join_request'
   | InviteLinkSettingsFailureReason;
 
-export type CreateInviteLinkAsBotResult =
+type CreateInviteLinkAsBotResult =
   | { readonly created: true; readonly link: ChatInviteLink }
   | { readonly created: false; readonly reason: CreateInviteLinkAsBotFailureReason };
 
-export interface ExportPrimaryInviteLinkAsBotInput {
+interface ExportPrimaryInviteLinkAsBotInput {
   readonly exporterBotId: number;
   readonly chatId: number;
 }
@@ -82,21 +82,21 @@ export interface ExportPrimaryInviteLinkAsBotInput {
  * Why a bot cannot export a new primary invite link, in the order the official Bot API server and
  * TDLib's `export_dialog_invite_link` check them: the bot and the chat, then the bot's right.
  */
-export type ExportPrimaryInviteLinkAsBotFailureReason = Exclude<
+type ExportPrimaryInviteLinkAsBotFailureReason = Exclude<
   InviteLinkManagerFailureReason,
   'text_encoding_invalid'
 >;
 
-export type ExportPrimaryInviteLinkAsBotResult =
+type ExportPrimaryInviteLinkAsBotResult =
   | { readonly exported: true; readonly link: ChatInviteLink }
   | { readonly exported: false; readonly reason: ExportPrimaryInviteLinkAsBotFailureReason };
 
-export interface FindPrimaryInviteLinkOfBotInput {
+interface FindPrimaryInviteLinkOfBotInput {
   readonly botId: number;
   readonly chatId: number;
 }
 
-export interface EditInviteLinkAsBotInput extends RequestedInviteLinkSettings {
+interface EditInviteLinkAsBotInput extends RequestedInviteLinkSettings {
   readonly editorBotId: number;
   readonly chatId: number;
   /** The whole link, as its creator received it. */
@@ -120,7 +120,7 @@ type ManagedInviteLinkFailureReason =
  * encoding of the name and link, the bot's right, the member limit of a link that creates join
  * requests, the link, whether it is a primary link, and the settings.
  */
-export type EditInviteLinkAsBotFailureReason =
+type EditInviteLinkAsBotFailureReason =
   | InviteLinkManagerFailureReason
   | 'member_limit_with_join_request'
   | ManagedInviteLinkFailureReason
@@ -131,11 +131,11 @@ export type EditInviteLinkAsBotFailureReason =
   | 'primary_invite_link_not_editable'
   | InviteLinkSettingsFailureReason;
 
-export type EditInviteLinkAsBotResult =
+type EditInviteLinkAsBotResult =
   | { readonly edited: true; readonly link: ChatInviteLink }
   | { readonly edited: false; readonly reason: EditInviteLinkAsBotFailureReason };
 
-export interface RevokeInviteLinkAsBotInput {
+interface RevokeInviteLinkAsBotInput {
   readonly revokerBotId: number;
   readonly chatId: number;
   /** The whole link, as its creator received it. */
@@ -146,15 +146,15 @@ export interface RevokeInviteLinkAsBotInput {
  * Why a bot cannot revoke an invite link, in the order the official Bot API server, TDLib's
  * `revoke_dialog_invite_link`, and then Telegram's servers check them.
  */
-export type RevokeInviteLinkAsBotFailureReason =
+type RevokeInviteLinkAsBotFailureReason =
   | InviteLinkManagerFailureReason
   | ManagedInviteLinkFailureReason;
 
-export type RevokeInviteLinkAsBotResult =
+type RevokeInviteLinkAsBotResult =
   | { readonly revoked: true; readonly link: ChatInviteLink }
   | { readonly revoked: false; readonly reason: RevokeInviteLinkAsBotFailureReason };
 
-export interface JoinChatByInviteLinkInput {
+interface JoinChatByInviteLinkInput {
   readonly accountId: number;
   /** The link as the account received it. */
   readonly inviteLinkUrl: string;
@@ -168,7 +168,7 @@ type SelfJoinFailureReason =
   /** The account is banned from the chat. */
   | 'banned';
 
-export type JoinChatByInviteLinkResult =
+type JoinChatByInviteLinkResult =
   | {
     readonly used: true;
     readonly chatId: number;
@@ -191,12 +191,12 @@ export type JoinChatByInviteLinkResult =
       | 'join_request_pending';
   };
 
-export interface JoinPublicSupergroupInput {
+interface JoinPublicSupergroupInput {
   readonly accountId: number;
   readonly chatId: number;
 }
 
-export type JoinPublicSupergroupResult =
+type JoinPublicSupergroupResult =
   | { readonly joined: true }
   | {
     readonly joined: false;
@@ -211,19 +211,19 @@ export type JoinPublicSupergroupResult =
  * Why an account cannot inspect a supergroup's invite links or join requests, which only its owner
  * inspects among accounts.
  */
-export type OwnerInspectionFailureReason =
+type OwnerInspectionFailureReason =
   | 'account_not_found'
   | 'chat_not_found'
   | 'not_the_owner';
 
-export interface GetInviteLinksForAccountInput {
+interface GetInviteLinksForAccountInput {
   /** The account that inspects the links, which must own the supergroup. */
   readonly accountId: number;
   readonly chatId: number;
 }
 
 /** An invite link with how many current members of its chat joined through it. */
-export interface ChatInviteLinkUsage {
+interface ChatInviteLinkUsage {
   readonly link: ChatInviteLink;
   /** The members that joined through the link and still are, which its member limit counts. */
   readonly memberCount: number;
@@ -231,7 +231,7 @@ export interface ChatInviteLinkUsage {
   readonly pendingJoinRequestCount: number;
 }
 
-export type GetInviteLinksForAccountResult =
+type GetInviteLinksForAccountResult =
   | {
     readonly found: true;
     /** The chat's links in the order they were created. */
@@ -242,7 +242,7 @@ export type GetInviteLinksForAccountResult =
     readonly reason: OwnerInspectionFailureReason;
   };
 
-export interface DecideJoinRequestAsBotInput {
+interface DecideJoinRequestAsBotInput {
   readonly deciderBotId: number;
   readonly chatId: number;
   /** The account whose request the bot approves or declines. */
@@ -263,21 +263,21 @@ type JoinRequestTargetFailureReason =
  * Why a bot cannot approve or decline a join request, in the order the official Bot API server,
  * TDLib's `process_dialog_join_request`, and then Telegram's servers check them.
  */
-export type DecideJoinRequestAsBotFailureReason =
+type DecideJoinRequestAsBotFailureReason =
   | 'bot_not_found'
   | SupergroupBotAccessFailureReason
   /** The bot lacks the `can_invite_users` administrator right. */
   | 'not_enough_rights'
   | JoinRequestTargetFailureReason;
 
-export type DecideJoinRequestAsBotResult =
+type DecideJoinRequestAsBotResult =
   | { readonly decided: true }
   | { readonly decided: false; readonly reason: DecideJoinRequestAsBotFailureReason };
 
 /** Whether an administrator lets the requester in or leaves it outside. */
-export type JoinRequestDecision = 'approve' | 'decline';
+type JoinRequestDecision = 'approve' | 'decline';
 
-export interface DecideJoinRequestAsAccountInput {
+interface DecideJoinRequestAsAccountInput {
   /** The owner, or an administrator account holding `can_invite_users`. */
   readonly deciderAccountId: number;
   readonly chatId: number;
@@ -290,7 +290,7 @@ export interface DecideJoinRequestAsAccountInput {
  * Why an account cannot approve or decline a join request, in the order TDLib's
  * `process_dialog_join_request` and then Telegram's servers check them.
  */
-export type DecideJoinRequestAsAccountFailureReason =
+type DecideJoinRequestAsAccountFailureReason =
   | 'account_not_found'
   /** No supergroup of the session has the chat ID. */
   | 'chat_not_found'
@@ -301,18 +301,18 @@ export type DecideJoinRequestAsAccountFailureReason =
   | 'not_enough_rights'
   | JoinRequestTargetFailureReason;
 
-export type DecideJoinRequestAsAccountResult =
+type DecideJoinRequestAsAccountResult =
   | { readonly decided: true }
   | { readonly decided: false; readonly reason: DecideJoinRequestAsAccountFailureReason };
 
-export interface GetJoinRequestsForAccountInput {
+interface GetJoinRequestsForAccountInput {
   /** The account that inspects the requests, which must own the supergroup. */
   readonly accountId: number;
   readonly chatId: number;
 }
 
 /** A pending join request with the bots that may write to its user under its contact grant. */
-export interface PendingChatJoinRequest {
+interface PendingChatJoinRequest {
   readonly request: ChatJoinRequest;
   /**
    * The bots that may write to the user before it starts a private chat with them, as
@@ -321,7 +321,7 @@ export interface PendingChatJoinRequest {
   readonly contactBotIds: readonly number[];
 }
 
-export type GetJoinRequestsForAccountResult =
+type GetJoinRequestsForAccountResult =
   | {
     readonly found: true;
     /** The chat's pending join requests in the order they were sent. */
@@ -332,12 +332,12 @@ export type GetJoinRequestsForAccountResult =
     readonly reason: OwnerInspectionFailureReason;
   };
 
-export interface ExpireInviteLinkInput {
+interface ExpireInviteLinkInput {
   readonly chatId: number;
   readonly inviteLinkUrl: string;
 }
 
-export type ExpireInviteLinkResult =
+type ExpireInviteLinkResult =
   | { readonly expired: true; readonly link: ChatInviteLinkUsage }
   | {
     readonly expired: false;
@@ -348,13 +348,13 @@ export type ExpireInviteLinkResult =
       | 'invite_link_not_expirable';
   };
 
-export interface ExpireJoinRequesterContactInput {
+interface ExpireJoinRequesterContactInput {
   readonly chatId: number;
   /** The account whose pending request's contact window ends. */
   readonly userId: number;
 }
 
-export type ExpireJoinRequesterContactResult =
+type ExpireJoinRequesterContactResult =
   | { readonly expired: true; readonly request: PendingChatJoinRequest }
   | {
     readonly expired: false;

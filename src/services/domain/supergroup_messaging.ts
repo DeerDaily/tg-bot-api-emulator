@@ -12,12 +12,12 @@ import type {
 } from '../../types/virtual_chat.ts';
 import type { CanonicalMessageId, SupergroupMessage } from '../../types/virtual_message.ts';
 
-export interface CheckSupergroupBotChatActionAccessInput {
+interface CheckSupergroupBotChatActionAccessInput {
   readonly fromBotId: number;
   readonly chat: SupergroupChatAddress;
 }
 
-export type CheckSupergroupBotChatActionAccessResult =
+type CheckSupergroupBotChatActionAccessResult =
   | { readonly allowed: true }
   | {
     readonly allowed: false;
@@ -38,12 +38,12 @@ export type GetSupergroupMessageForBotResult =
     readonly reason: 'bot_not_found' | SupergroupBotAccessFailureReason | 'message_not_found';
   };
 
-export interface GetSupergroupMessageHistoryInput {
+interface GetSupergroupMessageHistoryInput {
   readonly accountId: number;
   readonly chatId: number;
 }
 
-export type GetSupergroupMessageHistoryResult =
+type GetSupergroupMessageHistoryResult =
   | { readonly found: true; readonly messages: readonly SupergroupMessage[] }
   | {
     readonly found: false;

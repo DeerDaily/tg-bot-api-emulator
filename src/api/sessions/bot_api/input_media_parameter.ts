@@ -44,11 +44,11 @@ export type UnreadMediaReplacement =
   )
   & { readonly caption: UnreadFormattedText };
 
-export type InputMediaParameterReading =
+type InputMediaParameterReading =
   | { readonly read: true; readonly media: UnreadMediaReplacement }
   | { readonly read: false; readonly description: string };
 
-export type InputMediaGroupParameterReading =
+type InputMediaGroupParameterReading =
   | { readonly read: true; readonly media: readonly UnreadMediaReplacement[] }
   | { readonly read: false; readonly description: string };
 

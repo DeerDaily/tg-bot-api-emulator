@@ -60,7 +60,7 @@ interface BotSupergroupMessagesDeletion {
  * supergroup, as `BotSupergroupMessagesDeletion` does. The address's type selects the chat type's
  * targeting.
  */
-export interface BotChatMessagesDeletion {
+interface BotChatMessagesDeletion {
   readonly fromBotId: number;
   readonly chat: ChatAddress;
   /** The IDs by which the chat's messages are addressed, as its chat type's deletion names them. */
@@ -68,7 +68,7 @@ export interface BotChatMessagesDeletion {
 }
 
 /** A message of an account's private chat with a bot, which the account deletes. */
-export interface AccountPrivateChatMessageDeletion {
+interface AccountPrivateChatMessageDeletion {
   readonly fromAccountId: number;
   /** The account's private chat, by the bot it is with. */
   readonly chat: PrivateChatAddress;
@@ -77,7 +77,7 @@ export interface AccountPrivateChatMessageDeletion {
 }
 
 /** A message of a supergroup, which an account deletes as a member. */
-export interface AccountSupergroupMessageDeletion {
+interface AccountSupergroupMessageDeletion {
   readonly fromAccountId: number;
   readonly chat: SupergroupChatAddress;
   /** The supergroup's ID of the message. */
@@ -155,7 +155,7 @@ export interface BotSupergroupDeletionTypes {
  * An account reaches its private chat with an existing bot, started or not, and deletes either
  * participant's messages there, as TDLib's `can_revoke_message` allows users in private chats.
  */
-export interface AccountPrivateChatDeletionTypes {
+interface AccountPrivateChatDeletionTypes {
   readonly address: PrivateChatAddress;
   readonly reached: { readonly key: PrivateChatKey };
   readonly message: PrivateMessage;
@@ -169,7 +169,7 @@ export interface AccountPrivateChatDeletionTypes {
  * `can_delete_messages` right, any message; a member cannot delete a service message recording
  * its own change.
  */
-export interface AccountSupergroupDeletionTypes {
+interface AccountSupergroupDeletionTypes {
   readonly address: SupergroupChatAddress;
   readonly reached: { readonly key: SupergroupChatKey; readonly membership: ChatMembership };
   readonly message: SupergroupMessage;
@@ -181,7 +181,7 @@ export interface AccountSupergroupDeletionTypes {
  * The types of a bot's deletion in one of its chats, whichever chat type its address selects: the
  * private chat's or the supergroup's failures.
  */
-export type BotChatDeletionTypes = BotPrivateChatDeletionTypes | BotSupergroupDeletionTypes;
+type BotChatDeletionTypes = BotPrivateChatDeletionTypes | BotSupergroupDeletionTypes;
 
 export type BotDeletionResult<Types extends DeletionTargetingTypes> =
   | {
@@ -194,7 +194,7 @@ export type BotDeletionResult<Types extends DeletionTargetingTypes> =
     readonly reason: 'bot_not_found' | Types['lookupFailureReason'] | Types['refusalReason'];
   };
 
-export type AccountDeletionResult<Types extends DeletionTargetingTypes> =
+type AccountDeletionResult<Types extends DeletionTargetingTypes> =
   | { readonly deleted: true }
   | {
     readonly deleted: false;

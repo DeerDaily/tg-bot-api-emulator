@@ -77,7 +77,7 @@ type SupergroupReading =
   & ChatMessageLookup<SupergroupChatKey, SupergroupMessage>;
 
 /** What an account's message lookup asks: whether the account exists, and each chat type. */
-export interface AccountChatMessageReaderDependencies {
+interface AccountChatMessageReaderDependencies {
   readonly accounts: AccountLookup;
   readonly privateChats: PrivateChatReading;
   readonly supergroups: SupergroupReading;

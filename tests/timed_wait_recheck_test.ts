@@ -5,14 +5,17 @@ import { BotUpdatePollingService } from '../src/services/update_polling/bot_upda
 import { SessionLifetime } from '../src/services/session_lifetime/session_lifetime.ts';
 import type { BotApiUpdate } from '../src/types/bot_api.ts';
 import { ControlledDeadline, ControlledScheduler } from './support/scheduler.ts';
-import { createUnprojectedTransactions } from './support/unprojected_transactions.ts';
+import {
+  createTestChangeJournal,
+  createUnprojectedTransactions,
+} from './support/unprojected_transactions.ts';
 import { createPrivateMessage } from './support/webhook_delivery.ts';
 
 const BOT_ID = 10;
 const OTHER_BOT_ID = 20;
 
 Deno.test('BotActivityLogRepository ends a wait at once for an entry already after its position', async () => {
-  const log = new BotActivityLogRepository();
+  const log = new BotActivityLogRepository(createTestChangeJournal());
   log.append(updateDeliveredEntry(1));
   const deadline = createDeadline();
 
@@ -37,7 +40,7 @@ Deno.test('BotActivityLogRepository ends a wait at once for an entry already aft
 });
 
 Deno.test("BotUpdateRepository ends a wait once the bot's awaited update is enqueued", async () => {
-  const botUpdates = new BotUpdateRepository();
+  const botUpdates = new BotUpdateRepository(createTestChangeJournal());
   const awaitedUpdateId = botUpdates.getNextUpdateId(BOT_ID);
   const deadline = createDeadline();
   let hasEnded = false;
@@ -65,7 +68,10 @@ Deno.test("BotUpdateRepository ends a wait once the bot's awaited update is enqu
 Deno.test('BotActivityService answers a read with an entry recorded as its deadline starts', async () => {
   // Starting a host timer may run other code, as Deno's first `setTimeout` does.
   const scheduler = new ControlledScheduler();
-  const botActivity = new BotActivityService({ log: new BotActivityLogRepository(), scheduler });
+  const botActivity = new BotActivityService({
+    log: new BotActivityLogRepository(createTestChangeJournal()),
+    scheduler,
+  });
   scheduler.onDeadlineStart = () => {
     botActivity.recordUpdateDeliveries(BOT_ID, [messageUpdate(1)], 'polling');
   };
@@ -86,14 +92,18 @@ Deno.test('BotActivityService answers a read with an entry recorded as its deadl
 
 Deno.test('BotUpdatePollingService answers a long poll with an update enqueued as its deadline starts', async () => {
   const scheduler = new ControlledScheduler();
-  const botUpdates = new BotUpdateRepository();
+  const journal = createTestChangeJournal();
+  const botUpdates = new BotUpdateRepository(journal);
   const sessionLifetime = new SessionLifetime(new AbortController().signal);
   const botUpdatePolling = new BotUpdatePollingService({
     botUpdates,
-    updateActivity: new BotActivityService({ log: new BotActivityLogRepository(), scheduler }),
+    updateActivity: new BotActivityService({
+      log: new BotActivityLogRepository(journal),
+      scheduler,
+    }),
     scheduler,
     sessionLifetime,
-    transactions: createUnprojectedTransactions(sessionLifetime),
+    transactions: createUnprojectedTransactions(sessionLifetime, journal),
   });
   scheduler.onDeadlineStart = () => {
     botUpdates.enqueueMessageUpdate(BOT_ID, createPrivateMessage(1));

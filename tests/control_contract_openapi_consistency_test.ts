@@ -7,130 +7,15 @@ import { assertEquals } from '@std/assert';
 import { z } from 'zod';
 
 import { createAccountContract } from '../src/api/contracts/accounts.ts';
-import { readBotActivityContract } from '../src/api/contracts/bot_activity.ts';
-import { downloadFileContract } from '../src/api/contracts/files.ts';
 import { createBotContract } from '../src/api/contracts/bots.ts';
 import { controlRefusalSchema } from '../src/api/contracts/control_errors.ts';
 import {
   type ControlOperationContract,
   defineControlOperation,
 } from '../src/api/contracts/operation_contract.ts';
-import {
-  listRateLimitResponsesContract,
-  listServerErrorResponsesContract,
-  queueRateLimitResponsesContract,
-  queueServerErrorResponsesContract,
-} from '../src/api/contracts/queued_bot_api_answers.ts';
 import { createSessionContract, deleteSessionContract } from '../src/api/contracts/sessions.ts';
-import {
-  changeSupergroupDescriptionContract,
-  changeSupergroupTitleContract,
-  demoteSupergroupMemberContract,
-  expireSupergroupMemberRestrictionContract,
-  getSupergroupAdministratorsContract,
-  liftSupergroupMemberRestrictionContract,
-  promoteSupergroupMemberContract,
-  protectSupergroupContentContract,
-  restrictSupergroupMemberContract,
-  setSupergroupCustomTitleContract,
-  setSupergroupDefaultPermissionsContract,
-  unprotectSupergroupContentContract,
-} from '../src/api/contracts/supergroup_administration.ts';
-import {
-  addSupergroupMemberContract,
-  createSupergroupContract,
-  decideSupergroupJoinRequestContract,
-  expireChatInviteLinkContract,
-  expireJoinRequesterContactContract,
-  getSupergroupInviteLinksContract,
-  getSupergroupJoinRequestsContract,
-  joinChatByInviteLinkContract,
-  removeSupergroupMemberContract,
-} from '../src/api/contracts/supergroups.ts';
-import {
-  expireWebhookAttemptContract,
-  getWebhookDeliveryContract,
-  listWebhookAttemptsContract,
-  releaseWebhookRetryContract,
-  setWebhookDeliveryContract,
-} from '../src/api/contracts/webhook_attempts.ts';
-import { registerWebResourceContract } from '../src/api/contracts/web_resources.ts';
-import { expirePollContract } from '../src/api/contracts/polls.ts';
-import {
-  answerAccountPollContract,
-  answerSupergroupAccountPollContract,
-  getAccountPollAnswerContract,
-  getSupergroupAccountPollAnswerContract,
-  retractAccountPollAnswerContract,
-  retractSupergroupAccountPollAnswerContract,
-  stopAccountPollContract,
-  stopSupergroupAccountPollContract,
-} from '../src/api/contracts/poll_answers.ts';
-import {
-  deleteAccountMessageContract,
-  deleteSupergroupAccountMessageContract,
-  editAccountMessageContract,
-  editSupergroupAccountMessageContract,
-  getPrivateMessageHistoryContract,
-  getSupergroupMessageHistoryContract,
-} from '../src/api/contracts/account_messages.ts';
-import {
-  getPrivatePinnedMessagesContract,
-  getSupergroupPinnedMessagesContract,
-  pinPrivateMessageContract,
-  pinSupergroupMessageContract,
-  unpinPrivateMessageContract,
-  unpinSupergroupMessageContract,
-} from '../src/api/contracts/pinned_messages.ts';
-import {
-  expirePrivateChatActionContract,
-  expireSupergroupChatActionContract,
-  getPrivateChatActionsContract,
-  getSupergroupChatActionsContract,
-} from '../src/api/contracts/chat_actions.ts';
-import {
-  getPrivateChatBotCommandsContract,
-  getPrivateChatMenuButtonContract,
-  getPrivateChatNotificationsContract,
-  getPrivateChatReplyInterfaceContract,
-  getSupergroupBotCommandsContract,
-  getSupergroupNotificationsContract,
-  getSupergroupReplyInterfaceContract,
-} from '../src/api/contracts/conversation_reads.ts';
-import {
-  getSupergroupMessageReactionsContract,
-  removeSupergroupAccountMessageReactionContract,
-  setSupergroupAccountMessageReactionContract,
-} from '../src/api/contracts/message_reactions.ts';
-import {
-  chooseInlineQueryResultContract,
-  expireInlineAnswerCacheContract,
-  getInlineQueryContract,
-  sendInlineQueryContract,
-} from '../src/api/contracts/inline_queries.ts';
-import {
-  sendAccountMediaGroupContract,
-  sendAccountMessageContract,
-} from '../src/api/contracts/message_sending.ts';
-import { pressReplyKeyboardButtonContract } from '../src/api/contracts/reply_keyboard_presses.ts';
-import { blockBotContract, unblockBotContract } from '../src/api/contracts/blocked_bots.ts';
-import {
-  getCallbackQueryContract,
-  pressCallbackButtonContract,
-} from '../src/api/contracts/callback_queries.ts';
-import {
-  abandonCheckoutAttemptContract,
-  completeCheckoutAttemptContract,
-  expireCheckoutAttemptContract,
-  getCheckoutAttemptContract,
-  submitCheckoutContract,
-} from '../src/api/contracts/checkouts.ts';
-import {
-  expirePrivateMessageDraftContract,
-  getPrivateMessageDraftContract,
-  stopPrivateMessageDraftContract,
-} from '../src/api/contracts/message_drafts.ts';
 import { findContractDrift } from './support/control_contract_consistency/contract_drift.ts';
+import { discoverControlOperationContracts } from './support/control_contract_consistency/discover_contracts.ts';
 import { JsonSchemaCanonicalizer } from './support/control_contract_consistency/json_schema_canonical_form.ts';
 import { readWireJsonSchema } from './support/control_contract_consistency/wire_json_schema.ts';
 import { JsonSchemaValidator } from './support/openapi_conformance/json_schema_validator.ts';
@@ -139,106 +24,28 @@ import {
   readOpenApiDocument,
 } from './support/openapi_conformance/openapi_document.ts';
 
-/** Every operation the control API declares a contract for. */
-const CONTROL_OPERATION_CONTRACTS: readonly ControlOperationContract[] = [
-  createSessionContract,
-  deleteSessionContract,
-  createBotContract,
-  createAccountContract,
-  readBotActivityContract,
-  createSupergroupContract,
-  addSupergroupMemberContract,
-  removeSupergroupMemberContract,
-  joinChatByInviteLinkContract,
-  getSupergroupInviteLinksContract,
-  getSupergroupJoinRequestsContract,
-  decideSupergroupJoinRequestContract,
-  expireChatInviteLinkContract,
-  expireJoinRequesterContactContract,
-  downloadFileContract,
-  getSupergroupAdministratorsContract,
-  promoteSupergroupMemberContract,
-  demoteSupergroupMemberContract,
-  setSupergroupCustomTitleContract,
-  restrictSupergroupMemberContract,
-  liftSupergroupMemberRestrictionContract,
-  setSupergroupDefaultPermissionsContract,
-  protectSupergroupContentContract,
-  unprotectSupergroupContentContract,
-  changeSupergroupTitleContract,
-  changeSupergroupDescriptionContract,
-  expireSupergroupMemberRestrictionContract,
-  queueRateLimitResponsesContract,
-  listRateLimitResponsesContract,
-  queueServerErrorResponsesContract,
-  listServerErrorResponsesContract,
-  getWebhookDeliveryContract,
-  setWebhookDeliveryContract,
-  listWebhookAttemptsContract,
-  releaseWebhookRetryContract,
-  expireWebhookAttemptContract,
-  registerWebResourceContract,
-  expirePollContract,
-  retractAccountPollAnswerContract,
-  retractSupergroupAccountPollAnswerContract,
-  sendInlineQueryContract,
-  getInlineQueryContract,
-  expireInlineAnswerCacheContract,
-  blockBotContract,
-  unblockBotContract,
-  pressCallbackButtonContract,
-  getCallbackQueryContract,
-  getPrivateMessageDraftContract,
-  expirePrivateMessageDraftContract,
-  stopPrivateMessageDraftContract,
-  getPrivateMessageHistoryContract,
-  editAccountMessageContract,
-  deleteAccountMessageContract,
-  getPrivatePinnedMessagesContract,
-  pinPrivateMessageContract,
-  unpinPrivateMessageContract,
-  getPrivateChatActionsContract,
-  expirePrivateChatActionContract,
-  getPrivateChatBotCommandsContract,
-  getPrivateChatMenuButtonContract,
-  getPrivateChatNotificationsContract,
-  getPrivateChatReplyInterfaceContract,
-  getAccountPollAnswerContract,
-  answerAccountPollContract,
-  stopAccountPollContract,
-  getSupergroupMessageHistoryContract,
-  editSupergroupAccountMessageContract,
-  deleteSupergroupAccountMessageContract,
-  getSupergroupPinnedMessagesContract,
-  pinSupergroupMessageContract,
-  unpinSupergroupMessageContract,
-  getSupergroupChatActionsContract,
-  expireSupergroupChatActionContract,
-  getSupergroupBotCommandsContract,
-  getSupergroupNotificationsContract,
-  getSupergroupReplyInterfaceContract,
-  getSupergroupAccountPollAnswerContract,
-  answerSupergroupAccountPollContract,
-  stopSupergroupAccountPollContract,
-  getSupergroupMessageReactionsContract,
-  setSupergroupAccountMessageReactionContract,
-  removeSupergroupAccountMessageReactionContract,
-  sendAccountMessageContract,
-  sendAccountMediaGroupContract,
-  pressReplyKeyboardButtonContract,
-  chooseInlineQueryResultContract,
-  submitCheckoutContract,
-  getCheckoutAttemptContract,
-  completeCheckoutAttemptContract,
-  abandonCheckoutAttemptContract,
-  expireCheckoutAttemptContract,
-];
-
+const CONTROL_OPERATION_CONTRACTS = await discoverControlOperationContracts();
 const document = readOpenApiDocument();
 const canonicalizer = new JsonSchemaCanonicalizer(
   document.schemaFiles,
   new JsonSchemaValidator(new Map()),
 );
+
+Deno.test('Discovered control contracts match every documented control operation bidirectionally', () => {
+  const documentedControlOps = document.operations.filter(({ pathTemplate }) =>
+    !pathTemplate.includes('/bot-api/')
+  );
+  const summarizeContract = (contract: ControlOperationContract) =>
+    `${contract.operationId} (${contract.method} ${contract.path})`;
+  const summarizeDocumented = (operation: DocumentedOperation) =>
+    `${operation.operationId} (${operation.method.toUpperCase()} ${operation.pathTemplate})`;
+
+  assertEquals(
+    CONTROL_OPERATION_CONTRACTS.map(summarizeContract).sort(),
+    documentedControlOps.map(summarizeDocumented).sort(),
+    'Expected src/api/contracts/*.ts to declare the exact set of OpenAPI control operations',
+  );
+});
 
 for (const contract of CONTROL_OPERATION_CONTRACTS) {
   Deno.test(`The ${contract.operationId} contract agrees with the OpenAPI document`, () => {

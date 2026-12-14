@@ -1,9 +1,9 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { BotWebhook, WebhookDeliveryError } from '../../types/bot_webhook.ts';
 
 /** A bot's webhook and the latest failure to deliver to it, which setting a webhook forgets. */
-export interface BotWebhookRegistration {
+interface BotWebhookRegistration {
   readonly webhook: BotWebhook;
   readonly lastDeliveryError?: WebhookDeliveryError;
 }
@@ -13,7 +13,7 @@ export class BotWebhookRepository {
   readonly #registrationsByBotId: TransactionalMap<number, BotWebhookRegistration>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#registrationsByBotId = new TransactionalMap(staging);
   }
 

@@ -15,7 +15,7 @@ export interface PrivateConversationKey {
  * of its own, so the key names them in the order of their IDs, and is the same whichever bot
  * addresses the conversation. `getBotToBotConversationKey` builds it.
  */
-export interface BotToBotConversationKey {
+interface BotToBotConversationKey {
   readonly lowerBotId: number;
   readonly higherBotId: number;
 }
@@ -72,7 +72,7 @@ export type SupergroupChatAddress = Extract<ChatAddress, { readonly type: 'super
 export type AccountChatAddress = AccountPrivateChatAddress | SupergroupChatAddress;
 
 /** An account's private chat with a bot, as the account addresses it, by the bot's ID. */
-export interface AccountPrivateChatAddress {
+interface AccountPrivateChatAddress {
   readonly type: 'private';
   readonly botId: number;
 }
@@ -174,17 +174,10 @@ export interface PrivateConversation extends PrivateConversationKey {
   readonly chatInstance: string;
 }
 
-interface SharedChatBase {
+export interface Supergroup {
+  readonly kind: 'supergroup';
   readonly id: number;
   readonly title: string;
-}
-
-export interface BasicGroup extends SharedChatBase {
-  readonly kind: 'basic_group';
-}
-
-export interface Supergroup extends SharedChatBase {
-  readonly kind: 'supergroup';
   /**
    * The public username that makes the supergroup public, by which bots can address it as
    * `@username`; omitted for a private supergroup. It is unique among the session's usernames,
@@ -206,12 +199,7 @@ export interface Supergroup extends SharedChatBase {
   readonly defaultPermissions: ChatPermissions;
 }
 
-export interface Channel extends SharedChatBase {
-  readonly kind: 'channel';
-  readonly description?: string;
-}
-
-export type SharedChat = BasicGroup | Supergroup | Channel;
+export type SharedChat = Supergroup;
 
 /** Creates a `chat_instance`: Telegram's chat instances look like random signed 64-bit integers. */
 export function createChatInstance(): string {

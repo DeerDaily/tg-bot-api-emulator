@@ -6,19 +6,19 @@ import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { PrivateConversationKey } from '../../types/virtual_chat.ts';
 
 /** Addresses a bot's menu button for all its private chats, or for its chat with one user. */
-export interface BotMenuButtonTarget {
+interface BotMenuButtonTarget {
   readonly botId: number;
   /** Omitted for the button of all the bot's private chats. */
   readonly userId?: number;
 }
 
-export interface SetBotMenuButtonInput extends BotMenuButtonTarget {
+interface SetBotMenuButtonInput extends BotMenuButtonTarget {
   /** The button as the bot specified it, before Telegram cleans and checks it. */
   readonly menuButton: BotMenuButton;
 }
 
 /** Why a user cannot be addressed or a button is rejected, in the order Telegram checks them. */
-export type SetBotMenuButtonFailureReason =
+type SetBotMenuButtonFailureReason =
   | 'bot_not_found'
   | 'user_not_found'
   | 'menu_button_text_empty'
@@ -43,7 +43,7 @@ export type GetBotMenuButtonResult =
   | { readonly found: true; readonly menuButton: BotMenuButton }
   | { readonly found: false; readonly reason: 'bot_not_found' | 'user_not_found' };
 
-export type GetPrivateChatMenuButtonResult =
+type GetPrivateChatMenuButtonResult =
   | { readonly found: true; readonly menuButton: BotMenuButton }
   | { readonly found: false; readonly reason: 'account_not_found' | 'bot_not_found' };
 

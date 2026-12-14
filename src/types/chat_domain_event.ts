@@ -10,13 +10,13 @@ import type { SharedChat, Supergroup } from './virtual_chat.ts';
 import type { ChatMessage, SupergroupMessage } from './virtual_message.ts';
 
 /** A canonical message was stored and numbered in the message boxes that hold it. */
-export interface MessageCreatedEvent {
+interface MessageCreatedEvent {
   readonly type: 'message_created';
   readonly message: ChatMessage;
 }
 
 /** The author of a stored message edited it. */
-export interface MessageEditedEvent {
+interface MessageEditedEvent {
   readonly type: 'message_edited';
   /** The message as the edit left it. */
   readonly message: ChatMessage;
@@ -34,7 +34,7 @@ export interface CallbackQueryCreatedEvent {
  * An account confirmed the checkout of a bot's invoice, which started a pending attempt that the
  * bot receives as a pre-checkout query.
  */
-export interface PreCheckoutQueryCreatedEvent {
+interface PreCheckoutQueryCreatedEvent {
   readonly type: 'pre_checkout_query_created';
   /** The attempt as it started: pending, with the invoice as the payer confirmed it. */
   readonly attempt: CheckoutAttempt;
@@ -51,7 +51,7 @@ export interface PollAnswerChangedEvent {
 }
 
 /** A poll closed: its creator, a bot or an account, stopped it, or its closing time arrived. */
-export interface PollClosedEvent {
+interface PollClosedEvent {
   readonly type: 'poll_closed';
   /** The poll as closing it left it: closed, with its votes. */
   readonly poll: Poll;

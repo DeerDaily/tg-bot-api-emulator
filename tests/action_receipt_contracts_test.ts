@@ -12,7 +12,6 @@ import { z } from 'zod';
 import { ACTION_RECEIPT_SESSION_ID_HEADER } from '../src/api/contracts/action_receipts.ts';
 import { defineControlOperation } from '../src/api/contracts/operation_contract.ts';
 import { registerControlOperation } from '../src/api/control_operation_route.ts';
-import { answerWithActionReceipt } from '../src/api/sessions/action_receipt.ts';
 import type { SessionRouteContextTypes } from '../src/api/sessions/session_route_context_types.ts';
 import type { EmulationSession } from '../src/session/emulation_session.ts';
 import { readOpenApiDocument } from './support/openapi_conformance/openapi_document.ts';
@@ -121,20 +120,12 @@ Deno.test('An entry an action records before it answers follows its receipt', as
     recordCall(session);
     return { status: 204 };
   });
-  routes.post(
-    '/notes/:noteId/marks',
-    (context) =>
-      answerWithActionReceipt(context, (actionSession) => {
-        recordCall(actionSession);
-        return context.body(null, 204);
-      }),
-  );
   const app = new Hono().route('/', routes);
 
   try {
     const responses = [
       await app.request('http://notes.example/notes/1/touches', { method: 'POST' }),
-      await app.request('http://notes.example/notes/1/marks', { method: 'POST' }),
+      await app.request('http://notes.example/notes/1/touches', { method: 'POST' }),
     ];
 
     assertEquals(

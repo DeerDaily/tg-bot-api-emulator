@@ -9,7 +9,7 @@ import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 export type BotApiRequestParameters = Readonly<Record<string, string>>;
 
 /** A file uploaded in a multipart request, under the name its sender gave it. */
-export interface BotApiUploadedFile {
+interface BotApiUploadedFile {
   readonly fileName: string;
   readonly content: Uint8Array<ArrayBuffer>;
 }

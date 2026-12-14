@@ -105,7 +105,7 @@ export interface SendPermissionMissingFailure {
 }
 
 /** The message of the chat that a bot's message replies to. */
-export interface BotMessageReplyTarget {
+interface BotMessageReplyTarget {
   /** The message's chat message ID: its ID in the bot's message box, or the supergroup's ID. */
   readonly messageId: number;
   /** Sends the message as no reply, rather than failing, when the target is not found. */
@@ -113,7 +113,7 @@ export interface BotMessageReplyTarget {
 }
 
 /** A message a bot sends to one of its chats. */
-export type BotMessage<Address extends ChatAddress> = BotMessageReplyMarkup & {
+type BotMessage<Address extends ChatAddress> = BotMessageReplyMarkup & {
   readonly fromBotId: number;
   /** The chat as the bot addresses it: its private chat with an account, or a supergroup. */
   readonly chat: Address;
@@ -149,7 +149,7 @@ export type BotMessage<Address extends ChatAddress> = BotMessageReplyMarkup & {
  * An album a bot sends to one of its chats. Every message of the album replies alike and shares
  * the album's protection, notification and message effect; an album carries no reply markup.
  */
-export interface BotAlbum<Address extends ChatAddress> {
+interface BotAlbum<Address extends ChatAddress> {
   readonly fromBotId: number;
   readonly chat: Address;
   /** The album's media in the order the chat shows them, each with its caption. */
@@ -172,7 +172,7 @@ export interface BotAlbum<Address extends ChatAddress> {
  * An invoice a bot sends to its private chat with an account, for payment in Telegram Stars. It
  * carries no keyboard: Telegram's clients show their own Pay button on it.
  */
-export interface BotInvoice {
+interface BotInvoice {
   readonly fromBotId: number;
   readonly chat: PrivateChatAddress;
   readonly invoice: SpecifiedStarsInvoice;
@@ -191,7 +191,7 @@ export interface BotInvoice {
 }
 
 /** A message an account sends to its private chat with a bot, or to a supergroup. */
-export interface AccountMessage<Address extends ChatAddress> {
+interface AccountMessage<Address extends ChatAddress> {
   readonly fromAccountId: number;
   /** The chat as the account addresses it. */
   readonly chat: Address;
@@ -204,7 +204,7 @@ export interface AccountMessage<Address extends ChatAddress> {
 }
 
 /** An album an account sends to its private chat with a bot, or to a supergroup. */
-export interface AccountAlbum<Address extends ChatAddress> {
+interface AccountAlbum<Address extends ChatAddress> {
   readonly fromAccountId: number;
   readonly chat: Address;
   /** The album's media in the order the chat shows them, each with its caption. */
@@ -217,7 +217,7 @@ export interface AccountAlbum<Address extends ChatAddress> {
  * An inline query result that an account sends through the inline bot that offered it, which need
  * not be in the chat.
  */
-export interface AccountInlineResult<Address extends ChatAddress> {
+interface AccountInlineResult<Address extends ChatAddress> {
   readonly fromAccountId: number;
   readonly chat: Address;
   readonly viaBotId: number;
@@ -231,7 +231,7 @@ export interface AccountInlineResult<Address extends ChatAddress> {
 }
 
 /** A forward that an account sends to its private chat with a bot, or to a supergroup. */
-export interface AccountForward<Address extends ChatAddress> {
+interface AccountForward<Address extends ChatAddress> {
   readonly fromAccountId: number;
   readonly chat: Address;
   readonly forward: MessageForward;
@@ -241,7 +241,7 @@ export interface AccountForward<Address extends ChatAddress> {
  * The service message content that an account's answer to a reply keyboard button's request
  * resolves to, or why the answer is refused.
  */
-export type AccountServiceContentResolution =
+type AccountServiceContentResolution =
   | SharedUsersResolution
   | SharedChatResolution
   | { readonly resolved: true; readonly content: WebAppDataMessageContent };
@@ -250,7 +250,7 @@ export type AccountServiceContentResolution =
  * What an account's client answered a reply keyboard button's request with, which it sends to the
  * bot of its private chat as a service message, once `resolveContent` has resolved it.
  */
-export interface AccountPrivateChatServiceMessage {
+interface AccountPrivateChatServiceMessage {
   readonly fromAccountId: number;
   readonly chat: PrivateChatAddress;
   /** Resolves and validates the answer, which only the reply keyboard's press does. */
@@ -497,7 +497,7 @@ export interface BotSupergroupSendingTypes {
  * and messages of its private chat with an account or with another bot, of itself, or of the
  * supergroup.
  */
-export type BotChatSendingTypes =
+type BotChatSendingTypes =
   | BotPrivateChatSendingTypes
   | BotToBotPrivateChatSendingTypes
   | BotSelfChatSendingTypes
@@ -545,7 +545,7 @@ export type BotAlbumSendResult<Types extends BotSendingTargetingTypes> =
     )
   );
 
-export type BotInvoiceSendResult =
+type BotInvoiceSendResult =
   | { readonly sent: true; readonly message: PrivateMessage }
   | (
     & { readonly sent: false }
@@ -580,7 +580,7 @@ export type AccountMessageSendResult<Types extends AccountSendingTargetingTypes>
     )
   );
 
-export type AccountAlbumSendResult<Types extends AccountSendingTargetingTypes> =
+type AccountAlbumSendResult<Types extends AccountSendingTargetingTypes> =
   | { readonly sent: true; readonly messages: readonly Types['message'][] }
   | (
     & { readonly sent: false }
@@ -597,7 +597,7 @@ export type AccountAlbumSendResult<Types extends AccountSendingTargetingTypes> =
     )
   );
 
-export type AccountInlineResultSendResult<Types extends AccountSendingTargetingTypes> =
+type AccountInlineResultSendResult<Types extends AccountSendingTargetingTypes> =
   | { readonly sent: true; readonly message: Types['message'] }
   | (
     & { readonly sent: false }
@@ -607,7 +607,7 @@ export type AccountInlineResultSendResult<Types extends AccountSendingTargetingT
     )
   );
 
-export type AccountForwardSendResult<Types extends AccountSendingTargetingTypes> =
+type AccountForwardSendResult<Types extends AccountSendingTargetingTypes> =
   | { readonly sent: true; readonly message: Types['message'] }
   | (
     & { readonly sent: false }

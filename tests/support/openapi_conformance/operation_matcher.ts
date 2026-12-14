@@ -17,7 +17,7 @@ import {
  */
 const BOT_API_METHOD_PATH_PREFIX = '/sessions/{sessionId}/bot-api/bot{token}/';
 
-export type OperationMatch =
+type OperationMatch =
   | {
     readonly kind: 'operation';
     readonly operation: DocumentedOperation;

@@ -1,10 +1,11 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 
 import { PrivateConversationRepository } from '../src/repositories/private_conversation/private_conversation.ts';
 import { SessionChangeJournal } from '../src/transactions/staging/change_staging.ts';
 
 Deno.test('PrivateConversationRepository stores one private conversation per account and bot pair', () => {
-  const privateConversations = new PrivateConversationRepository();
+  const privateConversations = new PrivateConversationRepository(createTestChangeJournal());
   const conversationKey = { accountId: 1, botId: 2 };
 
   const firstConversation = privateConversations.startPrivateConversation(conversationKey);
@@ -30,7 +31,7 @@ Deno.test('PrivateConversationRepository stores one private conversation per acc
 });
 
 Deno.test('PrivateConversationRepository gives each conversation a Telegram chat instance', () => {
-  const privateConversations = new PrivateConversationRepository();
+  const privateConversations = new PrivateConversationRepository(createTestChangeJournal());
   const firstConversation = privateConversations.startPrivateConversation({
     accountId: 1,
     botId: 2,
@@ -52,7 +53,7 @@ Deno.test('PrivateConversationRepository gives each conversation a Telegram chat
 });
 
 Deno.test('PrivateConversationRepository records the reply interface message of a conversation', () => {
-  const privateConversations = new PrivateConversationRepository();
+  const privateConversations = new PrivateConversationRepository(createTestChangeJournal());
   const conversationKey = { accountId: 1, botId: 2 };
   let unknownConversationError: unknown;
   try {
@@ -80,7 +81,7 @@ Deno.test('PrivateConversationRepository records the reply interface message of 
 });
 
 Deno.test('PrivateConversationRepository starts a conversation only when the account starts it', () => {
-  const privateConversations = new PrivateConversationRepository();
+  const privateConversations = new PrivateConversationRepository(createTestChangeJournal());
   const conversationKey = { accountId: 1, botId: 2 };
 
   const openedConversation = privateConversations.openPrivateConversation(conversationKey);

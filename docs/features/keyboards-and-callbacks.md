@@ -330,8 +330,7 @@ server behavior.
 [reply interface handling](../../src/services/domain/reply_interface.ts),
 [reply keyboard button selection](../../src/types/reply_interface.ts),
 [user and chat sharing](../../src/services/domain/requested_peer_sharing.ts),
-[callback tests](../../tests/callback_query_service_test.ts) and
-[private message tests](../../tests/private_messaging_service_test.ts),
+[keyboard and callback HTTP tests](../../tests/http/keyboards_and_callbacks_test.ts),
 [reply interface tests per chat type](../../tests/http/reply_interfaces_test.ts),
 [domain service boundary types](../../tests/domain_service_boundary_types.ts),
 [button selection tests](../../tests/reply_keyboard_button_selection_test.ts),

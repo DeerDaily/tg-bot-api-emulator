@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
 import type { BotApiCallContext } from '../src/api/sessions/bot_api/method_call.ts';
@@ -305,7 +306,7 @@ class HeldWebFileDownloads extends MediaFileService {
 
   constructor(source: MediaFileService) {
     super({
-      files: new FileRepository(),
+      files: new FileRepository(createTestChangeJournal()),
       uploadProfile: 'cloud',
       webFiles: { download: () => Promise.reject(new Error('Downloads go to the source')) },
     });

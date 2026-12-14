@@ -9,7 +9,7 @@ import { EmulationControlError } from '../../clients/typescript/emulation_client
 import type { EmulationSessionClient } from '../../clients/typescript/emulation_session_client.ts';
 import { createTestInProcessEmulator, type TestInProcessEmulator } from './emulation_api.ts';
 
-export interface BotApiAnswer {
+interface BotApiAnswer {
   readonly ok: boolean;
   readonly result?: unknown;
   readonly error_code?: number;
@@ -41,7 +41,7 @@ export const QUERY_INVALID = {
 } as const;
 
 /** A bot of a session, which a test calls through the Bot API by its token. */
-export interface FixtureBot {
+interface FixtureBot {
   readonly id: number;
   readonly token: string;
   call(method: string, parameters?: Record<string, unknown>): Promise<BotApiAnswer>;

@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
 import { BotDescriptionRepository } from '../src/repositories/bot_description/bot_description.ts';
@@ -80,7 +81,7 @@ Deno.test('BotDescriptionService checks the text before the language, as TDLib d
 function createBotDescriptionFixture() {
   const bots = new BotRepository();
   const virtualUsers = new VirtualUserService({
-    identities: new TelegramIdentityRepository(),
+    identities: new TelegramIdentityRepository(createTestChangeJournal()),
     accounts: new AccountRepository(),
     bots,
   });
@@ -88,7 +89,7 @@ function createBotDescriptionFixture() {
     createVirtualBot(virtualUsers, { first_name: 'Pizza Bot', username: 'pizza_bot' }).profile.id;
   const botDescriptions = new BotDescriptionService({
     bots,
-    botDescriptions: new BotDescriptionRepository(),
+    botDescriptions: new BotDescriptionRepository(createTestChangeJournal()),
   });
   return { botDescriptions, botId };
 }

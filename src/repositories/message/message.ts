@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import {
   TransactionalMap,
   TransactionalSet,
@@ -131,7 +131,7 @@ export class MessageRepository {
   readonly #issuedMediaGroupIds: TransactionalSet<MediaGroupId>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#messagesById = new TransactionalMap(staging);
     this.#messageIdsByChatLogKey = new TransactionalMap(staging);

@@ -2,6 +2,7 @@
 // combinations a chat type permits, and that the message repository returns each chat type's own
 // messages. `deno task check` fails when a rejected combination starts to type-check.
 
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { MessageRepository } from '../src/repositories/message/message.ts';
 import type { ChatActor, PrivateChatKey, SupergroupChatKey } from '../src/types/virtual_chat.ts';
 import type {
@@ -125,7 +126,7 @@ Deno.test('an authenticated actor may be shown as a sender, but a chat sender is
 });
 
 Deno.test("the message repository returns each chat type's own messages", () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const privateMessage: PrivateMessage = messages.addMessage({
     chat: PRIVATE_CHAT,
     sender: 'bot',

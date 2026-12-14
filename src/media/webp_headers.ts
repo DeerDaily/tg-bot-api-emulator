@@ -14,7 +14,7 @@ export const WEBP_FIRST_CHUNK_OFFSET = 12;
 /** The bytes of a `VP8X` chunk's payload: flags, reserved bytes, and the canvas size. */
 const VP8X_PAYLOAD_BYTES = 10;
 
-export interface WebpDimensions {
+interface WebpDimensions {
   readonly width: number;
   readonly height: number;
 }

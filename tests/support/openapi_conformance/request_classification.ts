@@ -14,7 +14,7 @@ import {
 import type { DocumentedOperation, DocumentedParameter } from './openapi_document.ts';
 import { coerceTextValue } from './text_value_coercion.ts';
 
-export interface SerializedRequest {
+interface SerializedRequest {
   readonly url: URL;
   readonly headers: Headers;
   readonly body: Uint8Array;

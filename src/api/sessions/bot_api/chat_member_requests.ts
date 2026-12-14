@@ -3,7 +3,7 @@ import { presentFixedBotApiError } from './errors/error_template.ts';
 import { answerWith, type BotApiStepResult, proceedWith } from './method_steps.ts';
 
 /** The chat and the member a request is about. */
-export interface ChatMemberTarget {
+interface ChatMemberTarget {
   readonly chatId: number;
   readonly userId: number;
 }

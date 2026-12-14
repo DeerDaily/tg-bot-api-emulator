@@ -10,18 +10,18 @@ export interface BotDescriptionTarget {
   readonly languageCode: BotLanguageCode;
 }
 
-export interface SetBotDescriptionInput extends BotDescriptionTarget {
+interface SetBotDescriptionInput extends BotDescriptionTarget {
   /** The text as the bot specified it; empty to remove the text for the language. */
   readonly text: string;
 }
 
 /** Why a text is rejected, in the order Telegram checks it. */
-export type SetBotDescriptionFailureReason =
+type SetBotDescriptionFailureReason =
   | 'bot_not_found'
   | 'text_not_utf8'
   | 'language_code_invalid';
 
-export type SetBotDescriptionResult =
+type SetBotDescriptionResult =
   | { readonly set: true }
   | { readonly set: false; readonly reason: SetBotDescriptionFailureReason };
 

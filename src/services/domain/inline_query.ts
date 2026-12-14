@@ -60,7 +60,7 @@ import {
 import type { MessageSendingService } from './message_sending.ts';
 import { createSessionUserMentionContext } from './session_user_mention.ts';
 
-export interface SendInlineQueryInput {
+interface SendInlineQueryInput {
   readonly fromAccountId: number;
   /** The inline bot, whose username the account typed. */
   readonly botId: number;
@@ -72,7 +72,7 @@ export interface SendInlineQueryInput {
   readonly userLocation?: GeoLocation;
 }
 
-export type SendInlineQueryFailureReason =
+type SendInlineQueryFailureReason =
   | 'account_not_found'
   | 'bot_not_found'
   | 'inline_mode_disabled'
@@ -80,7 +80,7 @@ export type SendInlineQueryFailureReason =
   | 'chat_not_found'
   | 'not_a_member';
 
-export type SendInlineQueryResult =
+type SendInlineQueryResult =
   | { readonly sent: true; readonly inlineQuery: InlineQuery }
   | { readonly sent: false; readonly reason: SendInlineQueryFailureReason };
 
@@ -168,7 +168,7 @@ type SpecifiedInlineQueryResultListing =
  * Media of a result that the bot names by URL, with the caption it specified, before Telegram's
  * checks; Telegram downloads the file only when an account sends the result.
  */
-export type SpecifiedInlineResultWebMedia =
+type SpecifiedInlineResultWebMedia =
   | (SpecifiedCaption & {
     readonly kind: 'web_photo';
     readonly url: string;
@@ -197,7 +197,7 @@ export type SpecifiedInlineResultWebMedia =
  * the content its `input_message_content` specified, or else the result's own media with a
  * caption: a stored file, or one named by URL.
  */
-export type SpecifiedInlineQueryResult = SpecifiedInlineQueryResultListing & {
+type SpecifiedInlineQueryResult = SpecifiedInlineQueryResultListing & {
   readonly id: string;
   /** As the Bot API's `InputMessageContent`, which has no poll, or the result's media. */
   readonly messageContent: OutgoingContentOtherThanPoll | SpecifiedInlineResultWebMedia;
@@ -205,7 +205,7 @@ export type SpecifiedInlineQueryResult = SpecifiedInlineQueryResultListing & {
   readonly inlineKeyboard?: InlineKeyboard;
 };
 
-export interface AnswerInlineQueryInput {
+interface AnswerInlineQueryInput {
   readonly fromBotId: number;
   readonly inlineQueryId: InlineQueryId;
   readonly results: readonly SpecifiedInlineQueryResult[];
@@ -218,13 +218,13 @@ export interface AnswerInlineQueryInput {
 }
 
 /** Why TDLib refuses an answer's button or its number of results. */
-export type AnswerInlineQueryOptionsFailureReason =
+type AnswerInlineQueryOptionsFailureReason =
   | 'start_parameter_empty'
   | 'start_parameter_too_long'
   | 'start_parameter_invalid'
   | 'too_many_results';
 
-export type AnswerInlineQueryFailureReason =
+type AnswerInlineQueryFailureReason =
   | AnswerInlineQueryOptionsFailureReason
   | 'query_id_invalid'
   | 'next_offset_invalid'
@@ -238,7 +238,7 @@ export type AnswerInlineQueryFailureReason =
   | 'photo_thumbnail_url_empty'
   | 'callback_data_invalid';
 
-export type AnswerInlineQueryResult =
+type AnswerInlineQueryResult =
   | { readonly answered: true; readonly inlineQuery: InlineQuery }
   | (
     & { readonly answered: false }
@@ -249,12 +249,12 @@ export type AnswerInlineQueryResult =
   );
 
 /** Identifies an inline query by the account that sent it. */
-export interface AccountInlineQueryKey {
+interface AccountInlineQueryKey {
   readonly accountId: number;
   readonly inlineQueryId: InlineQueryId;
 }
 
-export interface ChooseInlineQueryResultInput extends AccountInlineQueryKey {
+interface ChooseInlineQueryResultInput extends AccountInlineQueryKey {
   readonly resultId: string;
   /** Aborts downloading the result's media when the account stops waiting for it. */
   readonly signal?: AbortSignal;
@@ -264,13 +264,13 @@ export interface ChooseInlineQueryResultInput extends AccountInlineQueryKey {
  * Why a query's answers could not be expired from the cache: no query has the ID, or the cache
  * holds no answer for its request.
  */
-export type ExpireAnswerCacheFailureReason = 'inline_query_not_found' | 'answer_not_cached';
+type ExpireAnswerCacheFailureReason = 'inline_query_not_found' | 'answer_not_cached';
 
-export type ExpireAnswerCacheResult =
+type ExpireAnswerCacheResult =
   | { readonly expired: true }
   | { readonly expired: false; readonly reason: ExpireAnswerCacheFailureReason };
 
-export type ChooseInlineQueryResultFailureReason =
+type ChooseInlineQueryResultFailureReason =
   | 'inline_query_not_found'
   | 'inline_query_not_answered'
   | 'result_not_found'
@@ -296,7 +296,7 @@ type InlineResultPermissionFailureReason = 'inline_bots_not_permitted' | 'send_p
  * The outcome of choosing a result: its message, why it was refused, or `session_ended` when the
  * session ended while its media was downloaded, which sent and reported nothing.
  */
-export type ChooseInlineQueryResultResult =
+type ChooseInlineQueryResultResult =
   | { readonly chosen: true; readonly message: ChatMessage }
   | {
     readonly chosen: false;

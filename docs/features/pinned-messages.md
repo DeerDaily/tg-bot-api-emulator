@@ -203,7 +203,7 @@ Pins are kept by Telegram's servers, whose decisions the open-source code shows 
 [projection](../../src/projections/bot_api_message.ts),
 [`getChat` projection](../../src/projections/bot_api_chat_full_info.ts),
 [account routes](../../src/api/sessions/accounts/mod.ts),
-[service tests](../../tests/message_pinning_service_test.ts),
+[pinning tests per chat type](../../tests/http/message_pinning_test.ts),
 [account HTTP tests](../../tests/pinned_messages_api_test.ts),
 [Bot API HTTP tests](../../tests/pin_chat_message_api_test.ts),
 [unpin-all tests](../../tests/unpin_all_chat_messages_api_test.ts) and

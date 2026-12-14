@@ -6,11 +6,13 @@ import { assertEquals } from '@std/assert';
 import { editAccountMessageContract } from '../src/api/contracts/account_messages.ts';
 import { SHOWN_CHAT_ACTIONS } from '../src/api/contracts/chat_actions.ts';
 import { PLAIN_MESSAGE_ENTITY_TYPES } from '../src/api/contracts/message_entities.ts';
+import { expirePollContract } from '../src/api/contracts/polls.ts';
 import {
   getSupergroupAdministratorsContract,
   setSupergroupCustomTitleContract,
 } from '../src/api/contracts/supergroup_administration.ts';
 import { expireChatInviteLinkContract } from '../src/api/contracts/supergroups.ts';
+import { listWebhookAttemptsContract } from '../src/api/contracts/webhook_attempts.ts';
 import { supergroupChatIdSchema, telegramUserIdSchema } from '../src/api/contracts/wire_fields.ts';
 import { createInviteLinkHash } from '../src/types/chat_invite_link.ts';
 import type { ShownChatActionType } from '../src/types/virtual_chat.ts';
@@ -132,5 +134,94 @@ Deno.test('The contracts enforce the 4096-code-point message text limit and refu
     [takesText('😀'.repeat(4_096)), takesText('😀'.repeat(4_097)), takesText('')],
     [true, false, false],
     'Expected the 4096-character limit counted by code point, and empty text refused',
+  );
+});
+
+Deno.test('The contracts enforce webhook attempt status/failure/retry coupling', () => {
+  const schema = listWebhookAttemptsContract.success.body.schema;
+  const base = { id: 1, update_id: 1, scheduling: 'manual', status: 'in_flight' };
+  const failure = { reason: 'timed_out', error_message: 'Read timeout expired' };
+  const retry = { delay_seconds: 1, status: 'waiting' };
+
+  const valid = [base, { ...base, status: 'failed', failure, retry }];
+  const invalid = [
+    { ...base, failure, retry },
+    { ...base, status: 'accepted', retry },
+    { ...base, status: 'failed' },
+    { ...base, status: 'failed', failure },
+    { ...base, status: 'failed', retry },
+  ];
+
+  assertEquals(
+    [
+      valid.map((attempt) => schema.safeParse({ webhook_attempts: [attempt] }).success),
+      invalid.map((attempt) => schema.safeParse({ webhook_attempts: [attempt] }).success),
+    ],
+    [valid.map(() => true), invalid.map(() => false)],
+    'Expected failure and retry fields to appear only on failed attempts',
+  );
+});
+
+Deno.test('The contracts enforce poll entity exclusivity, option count, and explanation limits', () => {
+  const schema = expirePollContract.success.body.schema;
+  const option = { persistent_id: '0', text: 'Pizza', voter_count: 0 };
+  const poll = {
+    id: '1',
+    question: 'Lunch?',
+    options: [option],
+    total_voter_count: 0,
+    is_closed: true,
+    is_anonymous: true,
+    allows_multiple_answers: false,
+    allows_revoting: true,
+    members_only: false,
+    type: 'regular',
+  };
+  const customEmoji = {
+    type: 'custom_emoji',
+    offset: 0,
+    length: 2,
+    custom_emoji_id: '5368324170671202286',
+  };
+  const quiz = {
+    ...poll,
+    question_entities: [customEmoji],
+    options: [{ ...option, text_entities: [customEmoji] }],
+    type: 'quiz',
+    correct_option_id: 0,
+    correct_option_ids: [0],
+    explanation: '😀'.repeat(200),
+    explanation_entities: [
+      { type: 'bold', offset: 0, length: 2 },
+      { type: 'text_link', offset: 2, length: 2, url: 'https://t.me/' },
+    ],
+  };
+  const invalid = [
+    { ...poll, id: '01' },
+    { ...poll, question_entities: [{ type: 'bold', offset: 0, length: 5 }] },
+    {
+      ...poll,
+      options: [{ ...option, text_entities: [{ ...customEmoji, custom_emoji_id: 'x' }] }],
+    },
+    {
+      ...poll,
+      options: Array.from({ length: 13 }, (_, index) => ({ ...option, persistent_id: `${index}` })),
+    },
+    { ...poll, open_period: 4, close_date: 1_700_000_000 },
+    { ...quiz, explanation: 'a'.repeat(201), explanation_entities: [] },
+    { ...quiz, explanation_entities: [{ type: 'text_link', offset: 0, length: 3 }] },
+    {
+      ...quiz,
+      explanation_entities: [{ type: 'bold', offset: 0, length: 3, url: 'https://t.me' }],
+    },
+  ];
+
+  assertEquals(
+    [
+      [poll, quiz].map((candidate) => schema.safeParse({ poll: candidate }).success),
+      invalid.map((candidate) => schema.safeParse({ poll: candidate }).success),
+    ],
+    [[true, true], invalid.map(() => false)],
+    'Expected poll entity exclusivity, option count, and explanation code-point limits enforced',
   );
 });

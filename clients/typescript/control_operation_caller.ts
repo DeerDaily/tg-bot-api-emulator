@@ -45,7 +45,7 @@ type NonActingContract = ControlOperationContract & {
 };
 
 /** How a call of an operation whose success response is JSON is made. */
-export interface JsonOperationCallOptions {
+interface JsonOperationCallOptions {
   /**
    * Abandons the call when it aborts, as `requestJson` describes, such as a bot activity read that
    * a wait no longer needs.

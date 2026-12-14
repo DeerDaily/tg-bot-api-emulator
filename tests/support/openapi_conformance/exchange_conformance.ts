@@ -19,7 +19,7 @@ import {
 } from './response_conformance.ts';
 import { findUndocumentedRouteAllowance } from './undocumented_route_allowances.ts';
 
-export interface CheckedRequest {
+interface CheckedRequest {
   readonly method: string;
   readonly url: URL;
   readonly headers: Headers;

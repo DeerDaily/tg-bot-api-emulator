@@ -67,7 +67,7 @@ export interface UnreadFormattedText {
  * A static location as a result specifies it, before its coordinates are checked. An accuracy of 0
  * means unknown.
  */
-export interface UnreadLocation {
+interface UnreadLocation {
   readonly latitude: number;
   readonly longitude: number;
   readonly horizontalAccuracyMeters: number;
@@ -88,7 +88,7 @@ export type UnreadInputMessageContent =
  * The file of a media result: one the bot knows by `file_id`, or one it names by URL, which
  * Telegram downloads when an account sends the result.
  */
-export type InlineQueryResultFileParameter =
+type InlineQueryResultFileParameter =
   | { readonly kind: 'file_id'; readonly fileId: string }
   | { readonly kind: 'url'; readonly url: string };
 
@@ -96,7 +96,7 @@ export type InlineQueryResultFileParameter =
  * The video of a video result: a video file, as `InlineQueryResultFileParameter`, or a web page
  * with an embedded video player, which the bot declares as `text/html`.
  */
-export type InlineQueryResultVideoParameter =
+type InlineQueryResultVideoParameter =
   | InlineQueryResultFileParameter
   | { readonly kind: 'embedded_player'; readonly url: string };
 
@@ -200,13 +200,13 @@ export type InlineQueryResultParameter =
  * An inline query result once TDLib has checked the MIME type of a file it names by URL, which
  * makes a video declared as `text/html` an embedded video player.
  */
-export type CheckedInlineQueryResultParameter =
+type CheckedInlineQueryResultParameter =
   | Exclude<InlineQueryResultParameter, { readonly kind: 'video' }>
   | (Omit<Extract<InlineQueryResultParameter, { readonly kind: 'video' }>, 'video'> & {
     readonly video: InlineQueryResultVideoParameter;
   });
 
-export type InlineQueryResultParameterReading =
+type InlineQueryResultParameterReading =
   | { readonly read: true; readonly result: InlineQueryResultParameter }
   | { readonly read: false; readonly description: string };
 
@@ -523,7 +523,7 @@ const locationResultSchema = z.strictObject({
  * leniently, such as numbers written as strings, which are rejected instead to surface the bot's
  * mistake in tests.
  */
-export type InlineQueryResultFieldsReading<Fields> =
+type InlineQueryResultFieldsReading<Fields> =
   | ({ readonly read: true } & Fields)
   | { readonly read: false; readonly description: string };
 

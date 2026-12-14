@@ -4,7 +4,7 @@ import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 import { type ChatIdentifier, chatIdentifierSchema, jsonParameter } from './request_parameters.ts';
 
 /** A quote as a bot specified it in `reply_parameters`, before its formatting is read. */
-export interface UnreadQuote {
+interface UnreadQuote {
   /** The Bot API `quote`. */
   readonly text: string;
   /** The Bot API `quote_parse_mode`; omitted for none. */
@@ -16,7 +16,7 @@ export interface UnreadQuote {
 }
 
 /** A reply target as a bot specified it, before its chat is checked. */
-export interface SpecifiedReplyTarget {
+interface SpecifiedReplyTarget {
   /** The replied message's ID in the bot's chat. */
   readonly messageId: number;
   /** The replied message's chat, by ID or public username; omitted for the chat sent to. */
@@ -32,7 +32,7 @@ interface ReplyParameters {
 }
 
 /** The parameters from which Telegram reads the message a sent message replies to. */
-export interface ReplyTargetParameters {
+interface ReplyTargetParameters {
   readonly reply_parameters?: ReplyParameters;
   readonly reply_to_message_id?: number;
   readonly allow_sending_without_reply: boolean;

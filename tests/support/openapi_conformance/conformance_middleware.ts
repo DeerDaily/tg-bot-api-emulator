@@ -30,7 +30,7 @@ export class OpenApiConformanceError extends Error {
   }
 }
 
-export interface ConformanceCheckOptions {
+interface ConformanceCheckOptions {
   readonly checker?: OpenApiConformanceChecker;
   /** Receives every checked exchange; by default, a coverage run's record file does. */
   readonly recordExchange?: (record: ExchangeRecord) => void;

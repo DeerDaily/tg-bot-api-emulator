@@ -13,28 +13,28 @@ import { isMediaRange } from '../../http_grammar/media_type.ts';
 import { actionReceiptHeadersSchema, type ActionReceiptSource } from './action_receipts.ts';
 import type { ReadonlySnapshot } from './readonly_snapshot.ts';
 
-export type ControlHttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
+type ControlHttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 
 /** A JSON request body, which the operation may let a request leave out. */
-export interface RequestBodyContract {
+interface RequestBodyContract {
   /** Whether a request must send the body; one without it is read as an empty object. */
   readonly required: boolean;
   readonly schema: z.ZodType;
 }
 
 /** A success response's JSON body. */
-export interface JsonResponseBodyContract<Schema extends z.ZodType = z.ZodType> {
+interface JsonResponseBodyContract<Schema extends z.ZodType = z.ZodType> {
   readonly kind: 'json';
   readonly schema: Schema;
 }
 
 /** A success response without content, such as a `204`. */
-export interface EmptyResponseBodyContract {
+interface EmptyResponseBodyContract {
   readonly kind: 'empty';
 }
 
 /** A success response whose content is bytes of a media type the response names, such as a file. */
-export interface BytesResponseBodyContract {
+interface BytesResponseBodyContract {
   readonly kind: 'bytes';
   /**
    * The media type of the bytes, or the range of media types they may have, such as `image/*` or
@@ -43,7 +43,7 @@ export interface BytesResponseBodyContract {
   readonly mediaTypeRange: string;
 }
 
-export type ResponseBodyContract =
+type ResponseBodyContract =
   | JsonResponseBodyContract
   | EmptyResponseBodyContract
   | BytesResponseBodyContract;
@@ -60,7 +60,7 @@ export type ResponseBodyContract =
 export type QueryParameterSerialization = 'deepObject' | 'json';
 
 /** The response of an operation that succeeds. */
-export interface SuccessResponseContract {
+interface SuccessResponseContract {
   readonly status: number;
   /**
    * The headers the response carries, by name, other than its action receipt's; an optional field
@@ -235,7 +235,7 @@ type SuccessReceiptFields<Success extends SuccessResponseContract> =
     : { readonly createdSessionId?: never };
 
 /** A success response as a route gives it, in output semantics. */
-export type ControlOperationSuccess<Contract extends ControlOperationContract> =
+type ControlOperationSuccess<Contract extends ControlOperationContract> =
   & { readonly status: Contract['success']['status'] }
   & SuccessHeaderFields<Contract['success']>
   & SuccessBodyFields<Contract['success']['body']>

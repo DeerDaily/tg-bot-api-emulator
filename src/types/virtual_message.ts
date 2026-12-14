@@ -94,30 +94,30 @@ export type PlainTextEntityType =
   | 'blockquote'
   | 'expandable_blockquote';
 
-export interface PlainTextEntity extends TextSpan {
+interface PlainTextEntity extends TextSpan {
   readonly type: PlainTextEntityType;
 }
 
 /** Preformatted text, optionally naming the programming language of its code. */
-export interface PreTextEntity extends TextSpan {
+interface PreTextEntity extends TextSpan {
   readonly type: 'pre';
   /** Omitted for a block without a language. */
   readonly language?: string;
 }
 
-export interface TextLinkEntity extends TextSpan {
+interface TextLinkEntity extends TextSpan {
   readonly type: 'text_link';
   /** The link as Telegram normalized it. */
   readonly url: string;
 }
 
 /** A mention of a user by ID, for users without a username. */
-export interface TextMentionEntity extends TextSpan {
+interface TextMentionEntity extends TextSpan {
   readonly type: 'text_mention';
   readonly userId: number;
 }
 
-export interface CustomEmojiEntity extends TextSpan {
+interface CustomEmojiEntity extends TextSpan {
   readonly type: 'custom_emoji';
   /** Telegram's decimal text form of the custom emoji's 64-bit identifier. */
   readonly customEmojiId: string;
@@ -142,7 +142,7 @@ export type DateTimeFormat =
   };
 
 /** A date and time that clients show in each reader's time zone. */
-export interface DateTimeEntity extends TextSpan {
+interface DateTimeEntity extends TextSpan {
   readonly type: 'date_time';
   /** The shown moment in Unix seconds, which Telegram requires to be positive. */
   readonly unixTime: number;
@@ -179,11 +179,11 @@ export function countTextCharacters(text: string): number {
   return [...text].length;
 }
 
-export interface TextMessageContent extends FormattedText {
+interface TextMessageContent extends FormattedText {
   readonly kind: 'text';
 }
 
-export interface PhotoMessageContent {
+interface PhotoMessageContent {
   readonly kind: 'photo';
   readonly fileId: StoredFileId;
   /** Empty for a photo without a caption. */
@@ -194,14 +194,14 @@ export interface PhotoMessageContent {
   readonly showsCaptionAboveMedia: boolean;
 }
 
-export interface DocumentMessageContent {
+interface DocumentMessageContent {
   readonly kind: 'document';
   readonly fileId: StoredFileId;
   /** Empty for a document without a caption. */
   readonly caption: FormattedText;
 }
 
-export interface VideoMessageContent {
+interface VideoMessageContent {
   readonly kind: 'video';
   readonly fileId: StoredFileId;
   /** Empty for a video without a caption. */
@@ -218,7 +218,7 @@ export interface VideoMessageContent {
 }
 
 /** A voice note, which, unlike other captioned media, never forms albums or replaces media. */
-export interface VoiceMessageContent {
+interface VoiceMessageContent {
   readonly kind: 'voice';
   readonly fileId: StoredFileId;
   /** Empty for a voice note without a caption. */
@@ -229,7 +229,7 @@ export interface VoiceMessageContent {
  * An audio file, such as a music track, which clients play in their audio player. Unlike a voice
  * note, it forms albums with other audio files and replaces media.
  */
-export interface AudioMessageContent {
+interface AudioMessageContent {
   readonly kind: 'audio';
   readonly fileId: StoredFileId;
   /** Empty for an audio file without a caption. */
@@ -240,13 +240,13 @@ export interface AudioMessageContent {
  * A regular static sticker, which carries the one stored file it shows and, unlike captioned
  * media, no caption.
  */
-export interface StickerMessageContent {
+interface StickerMessageContent {
   readonly kind: 'sticker';
   readonly fileId: StoredFileId;
 }
 
 /** A message laid out in blocks, which only bots send. It has no text or caption. */
-export interface RichMessageContent extends RichMessage {
+interface RichMessageContent extends RichMessage {
   readonly kind: 'rich_message';
 }
 
@@ -267,7 +267,7 @@ export type CaptionedMediaContent =
  * identifier: the question, options, votes, and state belong to the poll, which every forward of
  * the message shows alike.
  */
-export interface PollMessageContent {
+interface PollMessageContent {
   readonly kind: 'poll';
   readonly pollId: PollId;
 }
@@ -291,13 +291,13 @@ export interface LocationMessageContent {
  * An invoice a bot sent to its private chat with an account, which carries no text or caption.
  * Only bots send invoices, and only to their private chats.
  */
-export interface InvoiceMessageContent {
+interface InvoiceMessageContent {
   readonly kind: 'invoice';
   readonly invoice: StarsInvoice;
 }
 
 /** Content that shows one stored file of its own: captioned media, or a sticker. */
-export type FileMessageContent = CaptionedMediaContent | StickerMessageContent;
+type FileMessageContent = CaptionedMediaContent | StickerMessageContent;
 
 /**
  * What a message of any chat shows that its sender wrote: text, captioned media, a sticker, a rich
@@ -313,14 +313,14 @@ export type MessageContent =
   | LocationMessageContent;
 
 /** A service message's record that accounts or bots joined a supergroup. */
-export interface MembersJoinedMessageContent {
+interface MembersJoinedMessageContent {
   readonly kind: 'members_joined';
   /** The accounts and bots that joined. */
   readonly memberIds: readonly number[];
 }
 
 /** A service message's record that a member left a supergroup or was removed from it. */
-export interface MemberLeftMessageContent {
+interface MemberLeftMessageContent {
   readonly kind: 'member_left';
   readonly memberId: number;
 }
@@ -329,7 +329,7 @@ export interface MemberLeftMessageContent {
 export type MembershipServiceContent = MembersJoinedMessageContent | MemberLeftMessageContent;
 
 /** A service message's record that a supergroup's title changed. */
-export interface TitleChangedMessageContent {
+interface TitleChangedMessageContent {
   readonly kind: 'title_changed';
   /** The new title. */
   readonly title: string;
@@ -423,7 +423,7 @@ export interface SuccessfulPaymentMessageContent {
  * shared with the bot, the data a Web App sent the bot, or an account's payment of the bot's
  * invoice.
  */
-export type PrivateServiceContent =
+type PrivateServiceContent =
   | MessagePinnedContent
   | UsersSharedMessageContent
   | ChatSharedMessageContent
@@ -603,7 +603,7 @@ export interface TextQuote {
 }
 
 /** A supergroup message, as other chats refer to it: by its chat and its ID there. */
-export interface SupergroupMessageReference {
+interface SupergroupMessageReference {
   readonly chatId: number;
   /** The supergroup's ID of the message, which every member sees. */
   readonly messageId: number;
@@ -632,7 +632,7 @@ export interface ExternalReply {
  * TDLib's `is_supported_reply_message_content` lists them all, and the Bot API's
  * `ExternalReplyInfo` has a field for each.
  */
-export type ExternalReplyMedia =
+type ExternalReplyMedia =
   | CaptionedMediaContent
   | StickerMessageContent
   | PollMessageContent
@@ -749,7 +749,7 @@ export interface NewPrivateMessage
 }
 
 /** The bot of a bot-to-bot conversation that a message shows as its sender. */
-export interface BotToBotMessageSender {
+interface BotToBotMessageSender {
   readonly botId: number;
 }
 
@@ -939,7 +939,7 @@ export function getMessageSenderId(message: ChatMessage): number {
 }
 
 /** The notification an account's client shows for a message, as TDLib's `notification` does. */
-export interface MessageNotification {
+interface MessageNotification {
   /** Whether the notification plays no sound, which the message's sender asked for. */
   readonly isSilent: boolean;
 }

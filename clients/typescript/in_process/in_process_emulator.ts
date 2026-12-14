@@ -57,12 +57,12 @@ export function createInProcessEmulator(options: InProcessEmulatorOptions = {}):
 }
 
 /** Composes the HTTP handler an in-process emulator answers with, over the emulator's sessions. */
-export type InProcessRequestHandlerComposer = (
+type InProcessRequestHandlerComposer = (
   dependencies: EmulationApiDependencies,
 ) => HttpRequestHandler;
 
 /** How {@link createInProcessEmulatorWithHandler} composes an emulator, beyond its public options. */
-export interface InProcessEmulatorComposition extends InProcessEmulatorOptions {
+interface InProcessEmulatorComposition extends InProcessEmulatorOptions {
   /** Gives each session its time sources; every session keeps real time when omitted. */
   readonly createSessionTiming?: SessionTimingSource;
 }

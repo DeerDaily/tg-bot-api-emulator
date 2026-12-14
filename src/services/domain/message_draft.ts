@@ -4,7 +4,7 @@ import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { PrivateConversationKey } from '../../types/virtual_chat.ts';
 
-export type GetMessageDraftResult =
+type GetMessageDraftResult =
   | {
     readonly found: true;
     /** `undefined` when the conversation shows no draft. */
@@ -13,7 +13,7 @@ export type GetMessageDraftResult =
   | { readonly found: false; readonly reason: 'account_not_found' | 'bot_not_found' };
 
 /** The draft a test acts on: the one a private conversation shows. */
-export interface ShownMessageDraftTarget extends PrivateConversationKey {
+interface ShownMessageDraftTarget extends PrivateConversationKey {
   /**
    * The ID of the draft the caller expects the conversation to show, in Telegram's decimal text
    * form; omitted to act on whichever draft it shows. It guards which draft the action applies to,
@@ -29,11 +29,11 @@ type ShownMessageDraftLookupFailureReason =
   | 'draft_not_found'
   | 'draft_id_mismatch';
 
-export type ExpireMessageDraftResult =
+type ExpireMessageDraftResult =
   | { readonly expired: true }
   | { readonly expired: false; readonly reason: ShownMessageDraftLookupFailureReason };
 
-export type StopMessageDraftResult =
+type StopMessageDraftResult =
   | { readonly stopped: true }
   | {
     readonly stopped: false;

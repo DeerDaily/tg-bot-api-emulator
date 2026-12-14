@@ -2,7 +2,7 @@ import { MAX_ALBUM_MESSAGE_COUNT } from '../protocol/message_limits.ts';
 import { type ChatMessage, getMessageSenderId, type MediaGroupId } from './virtual_message.ts';
 
 /** The kinds of media an album holds. */
-export type AlbumMediaKind = 'photo' | 'document' | 'video' | 'audio';
+type AlbumMediaKind = 'photo' | 'document' | 'video' | 'audio';
 
 /** What an album's rules read of one of its messages: its media and where it shows a caption. */
 export interface AlbumMember {
@@ -115,7 +115,7 @@ export function formsAlbum(memberCount: number): boolean {
 }
 
 /** The new albums that messages forwarded or copied together form. */
-export interface RepeatedAlbums {
+interface RepeatedAlbums {
   readonly albumCount: number;
   /**
    * For each message, in order, the index of the new album it belongs to, counted from 0 in order

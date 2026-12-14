@@ -1616,6 +1616,83 @@ Deno.test('bots show reply keyboards and forced replies to all or chosen supergr
   }
 });
 
+Deno.test('answerCallbackQuery rejects another bot or another bot start URL, omits empty text, and answers once', async () => {
+  await using fixture = await createPrivateConversationFixture();
+  const { api, sessionPath, botApiPath, createdBot, createdAccount, sendText } = fixture;
+  const otherBot = await createBot(api, sessionPath, 'other_callback_bot');
+  const readUpdates = createUpdateReader(api);
+  await sendText('/start');
+  const sent = botApiResult(
+    (await callBotApi(api, `${botApiPath}/sendMessage`, {
+      chat_id: createdAccount.account.id,
+      text: 'Press',
+      reply_markup: { inline_keyboard: [[{ text: 'Go', callback_data: 'go' }]] },
+    })).body,
+  );
+  await readUpdates(botApiPath);
+
+  const pressResponse = await api.request(
+    `${sessionPath}/accounts/${createdAccount.account.id}/callback-queries`,
+    jsonRequest('POST', {
+      chat: { type: 'private', botId: createdBot.bot.id },
+      message_id: sent?.message_id,
+      callback_data: 'go',
+    }),
+  );
+  const pressed = await pressResponse.json() as { callback_query: { id: string } };
+  const queryId = pressed.callback_query.id;
+  const queryPath =
+    `${sessionPath}/accounts/${createdAccount.account.id}/callback-queries/${queryId}`;
+
+  const wrongBotAnswer = await callBotApi(api, `${otherBot.botApiPath}/answerCallbackQuery`, {
+    callback_query_id: queryId,
+    text: 'Wrong bot',
+  });
+  const wrongUrlAnswer = await callBotApi(api, `${botApiPath}/answerCallbackQuery`, {
+    callback_query_id: queryId,
+    url: `t.me/${otherBot.bot.username}?start=go`,
+  });
+  const validAnswer = await callBotApi(api, `${botApiPath}/answerCallbackQuery`, {
+    callback_query_id: queryId,
+    text: '',
+    url: `t.me/${createdBot.bot.username.toUpperCase()}?start=go`,
+  });
+  const secondAnswer = await callBotApi(api, `${botApiPath}/answerCallbackQuery`, {
+    callback_query_id: queryId,
+    text: 'Again',
+  });
+  const queryAfter = await (await api.request(queryPath)).json() as {
+    callback_query: {
+      status: string;
+      answer: Record<string, unknown> | null;
+    };
+  };
+
+  assertEquals(
+    [
+      [wrongBotAnswer.status, (wrongBotAnswer.body as { description?: string }).description],
+      [wrongUrlAnswer.status, (wrongUrlAnswer.body as { description?: string }).description],
+      [validAnswer.status, (validAnswer.body as { result?: unknown }).result],
+      [secondAnswer.status, (secondAnswer.body as { description?: string }).description],
+      queryAfter.callback_query.status,
+      queryAfter.callback_query.answer,
+    ],
+    [
+      [400, 'Bad Request: query is too old and response timeout expired or query ID is invalid'],
+      [400, 'Bad Request: URL_INVALID'],
+      [200, true],
+      [400, 'Bad Request: query is too old and response timeout expired or query ID is invalid'],
+      'answered',
+      {
+        show_alert: false,
+        url: `t.me/${createdBot.bot.username.toUpperCase()}?start=go`,
+        cache_time: 0,
+      },
+    ],
+    'Expected wrong bot and wrong start URL refused, empty text omitted, and second answer denied',
+  );
+});
+
 function isCallbackQueryResponse(value: unknown): value is {
   callback_query: {
     id: string;

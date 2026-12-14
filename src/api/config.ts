@@ -9,7 +9,7 @@ const serverEnvironmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(DEFAULT_PORT),
 });
 
-export interface ServerConfiguration {
+interface ServerConfiguration {
   readonly domain: string;
   readonly port: number;
   readonly publicOrigin: string;

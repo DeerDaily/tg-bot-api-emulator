@@ -138,7 +138,7 @@ export function isGetUpdatesResponse(value: unknown): value is {
 export interface TestPrivateMessage {
   message_id: number;
   from: { id: number };
-  chat: { id: number; type: string };
+  chat: { id: number; type: 'private' | 'supergroup' };
   date: number;
   text: string;
   /** Left unchecked; tests compare it as a whole. */
@@ -153,6 +153,9 @@ export function isPrivateMessage(value: unknown): value is TestPrivateMessage {
     return false;
   }
   const message = value as Record<string, unknown>;
+  const chatType = typeof message.chat === 'object' && message.chat !== null
+    ? (message.chat as Record<string, unknown>).type
+    : undefined;
   return (
     typeof message.message_id === 'number' &&
     typeof message.date === 'number' &&
@@ -163,6 +166,6 @@ export function isPrivateMessage(value: unknown): value is TestPrivateMessage {
     typeof message.chat === 'object' &&
     message.chat !== null &&
     typeof (message.chat as Record<string, unknown>).id === 'number' &&
-    typeof (message.chat as Record<string, unknown>).type === 'string'
+    (chatType === 'private' || chatType === 'supergroup')
   );
 }

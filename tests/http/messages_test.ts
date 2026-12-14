@@ -6,7 +6,13 @@ import {
 } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/keyboard.ts';
 import { GrammyError } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/core/error.ts';
 
-import { createTestSession, jsonRequest, TEST_PUBLIC_ORIGIN } from '../support/emulation_api.ts';
+import {
+  createTestSession,
+  jsonRequest,
+  requestContractJson,
+  TEST_PUBLIC_ORIGIN,
+} from '../support/emulation_api.ts';
+import { getPrivateMessageHistoryContract } from '../../src/api/contracts/account_messages.ts';
 import { assertEqualsInFieldOrder } from '../support/field_order_assertion.ts';
 import { expectSettlementWithin } from '../support/settlement.ts';
 import {
@@ -166,12 +172,16 @@ Deno.test('deleteMessage and deleteMessages follow Telegram checks', async () =>
     );
   };
   const expectHistoryTexts = async (expectedTexts: readonly string[]) => {
-    const historyBody: unknown = await (await api.request(
+    const historyBody = await requestContractJson(
+      api,
+      'GET',
       `${sessionPath}/accounts/${accountId}/conversations/private/${createdBot.bot.id}/messages`,
-    )).json();
-    const texts = isMessageHistoryResponse(historyBody)
-      ? historyBody.messages.map((message) => message.text)
-      : [];
+      200,
+      getPrivateMessageHistoryContract.success.body.schema,
+    );
+    const texts = historyBody.messages.map((message) =>
+      'text' in message ? message.text : undefined
+    );
     assertEqualsInFieldOrder(
       texts,
       expectedTexts,

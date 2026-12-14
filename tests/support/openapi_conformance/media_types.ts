@@ -30,7 +30,7 @@ export function findDocumentedMediaType(
   return undefined;
 }
 
-export type JsonBodyParsing =
+type JsonBodyParsing =
   | { readonly parsed: true; readonly value: unknown }
   | { readonly parsed: false; readonly reason: string };
 

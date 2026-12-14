@@ -44,7 +44,7 @@ interface MessageIdentifiersParameters {
 }
 
 /** A call's parameters once a step has read the messages they name by `message_ids`. */
-export type WithMessageIdentifiers<Parameters extends MessageIdentifiersParameters> =
+type WithMessageIdentifiers<Parameters extends MessageIdentifiersParameters> =
   & Omit<Parameters, 'message_ids'>
   & { readonly message_ids: readonly number[] };
 

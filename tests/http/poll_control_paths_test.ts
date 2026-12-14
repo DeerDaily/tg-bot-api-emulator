@@ -6,29 +6,8 @@ import { assertEquals } from '@std/assert';
 
 import type { ControlErrorBody } from '../../clients/typescript/mod.ts';
 import { isInt64DecimalText } from '../../src/types/telegram_int64.ts';
-import { createTestSession, requestJson } from '../support/emulation_api.ts';
+import { createTestSession, describeRefusal, requestJson } from '../support/emulation_api.ts';
 import { createAccount, createBot } from '../support/http_fixtures.ts';
-
-interface RefusalDescription {
-  readonly status: number;
-  readonly reason: string;
-  readonly issues?: readonly {
-    readonly source: string;
-    readonly path: readonly (string | number)[];
-    readonly code: string;
-  }[];
-}
-
-/** The status and reason of a refusal, and the source, path and code of each of its issues. */
-function describeRefusal(
-  { status, body }: { status: number; body: ControlErrorBody },
-): RefusalDescription {
-  return {
-    status,
-    reason: body.reason,
-    issues: body.issues?.map(({ source, path, code }) => ({ source, path, code })),
-  };
-}
 
 Deno.test('A poll expiry takes a poll ID only as the decimal text of a positive integer', async () => {
   await using testSession = await createTestSession();

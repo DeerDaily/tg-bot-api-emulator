@@ -15,7 +15,7 @@ import type { ActionReceipt } from './types.ts';
 const DECIMAL_POSITION_PATTERN = /^(?:0|[1-9][0-9]*)$/;
 
 /** A receipt read from a response's headers, or why the headers hold none. */
-export type ActionReceiptReading =
+type ActionReceiptReading =
   | { readonly found: true; readonly receipt: ActionReceipt }
   | { readonly found: false; readonly problem: string };
 

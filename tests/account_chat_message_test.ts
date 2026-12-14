@@ -1,12 +1,27 @@
 import { assertEquals } from '@std/assert';
+import { AccountRepository } from '../src/repositories/account/account.ts';
+import { BlockedUserRepository } from '../src/repositories/blocked_user/blocked_user.ts';
+import { BotRepository } from '../src/repositories/bot/bot.ts';
+import { MessageRepository } from '../src/repositories/message/message.ts';
+import { MessageBoxRepository } from '../src/repositories/message_box/message_box.ts';
+import { PrivateConversationRepository } from '../src/repositories/private_conversation/private_conversation.ts';
+import { SharedChatRepository } from '../src/repositories/shared_chat/shared_chat.ts';
+import { TelegramIdentityRepository } from '../src/repositories/telegram_identity/telegram_identity.ts';
 import {
   type AccountChatMessageLookupResult,
   createAccountChatMessageReader,
 } from '../src/services/domain/account_chat_message.ts';
+import { MessageCommitter } from '../src/services/domain/message_commit.ts';
+import { PrivateChatPolicy } from '../src/services/domain/private_chat_policy.ts';
+import { PrivateMessagingService } from '../src/services/domain/private_messaging.ts';
+import { SupergroupChatPolicy } from '../src/services/domain/supergroup_chat_policy.ts';
+import { SupergroupMessagingService } from '../src/services/domain/supergroup_messaging.ts';
+import { VirtualUserService } from '../src/services/domain/virtual_user.ts';
+import { SessionChangeJournal } from '../src/transactions/staging/change_staging.ts';
 import { ALL_CHAT_PERMISSIONS } from '../src/types/chat_permissions.ts';
 import type { AccountChatAddress } from '../src/types/virtual_chat.ts';
 import type { ChatMessage } from '../src/types/virtual_message.ts';
-import { createChatMessagingServices } from './support/chat_messaging_services.ts';
+import { TEST_UNIX_TIME_SECONDS } from './support/fixed_wall_clock.ts';
 import { createVirtualAccount, createVirtualBot } from './support/virtual_users.ts';
 
 Deno.test('the account chat-message reader finds private chat messages by their ID in the bot message box', () => {
@@ -65,7 +80,7 @@ Deno.test('the account chat-message reader finds messages in a conversation a jo
 });
 
 Deno.test('the account chat-message reader finds supergroup messages only for current members', () => {
-  const { reader, ada, stranger, bot, basicGroupId, supergroup, adaMessages, supergroupMessage } =
+  const { reader, ada, stranger, bot, supergroup, adaMessages, supergroupMessage } =
     createReaderFixture();
   const supergroupChat: AccountChatAddress = { type: 'supergroup', chatId: supergroup.id };
   const find = (accountId: number, chat: AccountChatAddress, messageId: number) =>
@@ -75,7 +90,7 @@ Deno.test('the account chat-message reader finds supergroup messages only for cu
     [
       find(999, supergroupChat, supergroupMessage.id),
       find(ada.profile.id, { type: 'supergroup', chatId: -1_000_000_009_999 }, 1),
-      find(ada.profile.id, { type: 'supergroup', chatId: basicGroupId }, 1),
+      find(ada.profile.id, { type: 'supergroup', chatId: -1 }, 1),
       find(stranger.profile.id, supergroupChat, 99),
       find(ada.profile.id, supergroupChat, 99),
     ].map(describeLookup),
@@ -106,20 +121,55 @@ Deno.test('the account chat-message reader finds supergroup messages only for cu
 function createReaderFixture() {
   /** The accounts whose pending join request lets the bot contact them. */
   const joinRequesterIds = new Set<number>();
-  const {
-    virtualUsers,
-    privateConversations,
-    sharedChats,
-    messageBoxes,
-    messageSending,
+  const journal = new SessionChangeJournal({ reportNotificationFailure: () => {} });
+  const identities = new TelegramIdentityRepository(journal);
+  const accounts = new AccountRepository();
+  const bots = new BotRepository();
+  const virtualUsers = new VirtualUserService({ identities, accounts, bots });
+  const privateConversations = new PrivateConversationRepository(journal);
+  const blockedUsers = new BlockedUserRepository(journal);
+  const sharedChats = new SharedChatRepository(journal);
+  const messages = new MessageRepository(journal);
+  const messageBoxes = new MessageBoxRepository(journal);
+  const privateMessaging = new PrivateMessagingService({
     accounts,
-    privateChats,
-    supergroups,
-  } = createChatMessagingServices({
+    bots,
+    privateConversations,
+    blockedUsers,
+    messages,
+    messageBoxes,
+  });
+  const supergroupMessaging = new SupergroupMessagingService({
+    accounts,
+    bots,
+    sharedChats,
+    messages,
+    messageBoxes,
+  });
+  const privateChats = new PrivateChatPolicy({
+    accounts,
+    bots,
+    privateConversations,
+    blockedUsers,
+    privateMessages: privateMessaging,
     joinRequesterContacts: {
       mayContactJoinRequester: (_botId, accountId) => joinRequesterIds.has(accountId),
-      claimJoinRequesterContact: () => {},
     },
+  });
+  const supergroups = new SupergroupChatPolicy({
+    sharedChats,
+    supergroupMessages: supergroupMessaging,
+  });
+  const messageCommitter = new MessageCommitter({
+    accounts,
+    bots,
+    messages,
+    messageBoxes,
+    privateReplyInterfaces: privateConversations,
+    supergroupMembers: sharedChats,
+    transactions: { withinTransaction: (run) => run(), emit: () => {} },
+    messageDrafts: { clearBotDraft: () => {} },
+    currentUnixTimeSeconds: () => TEST_UNIX_TIME_SECONDS,
   });
   const ada = createVirtualAccount(virtualUsers, { first_name: 'Ada' });
   const grace = createVirtualAccount(virtualUsers, { first_name: 'Grace' });
@@ -127,35 +177,30 @@ function createReaderFixture() {
   const stranger = createVirtualAccount(virtualUsers, { first_name: 'Hopper' });
   const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
 
-  const adaStart = messageSending.sendAccountPrivateChatMessage({
-    fromAccountId: ada.profile.id,
-    chat: { type: 'private', peerId: bot.profile.id },
-    content: { kind: 'text', text: '/start' },
+  const adaConversationKey = { accountId: ada.profile.id, botId: bot.profile.id };
+  const graceConversationKey = { accountId: grace.profile.id, botId: bot.profile.id };
+  privateConversations.startPrivateConversation(adaConversationKey);
+  privateConversations.openPrivateConversation(graceConversationKey);
+  const adaStart = messageCommitter.commitPrivateMessage({
+    chat: { type: 'private', conversation: adaConversationKey },
+    sender: 'account',
+    sentAtUnixSeconds: TEST_UNIX_TIME_SECONDS,
+    content: { kind: 'text', text: '/start', entities: [] },
   });
-  const adaBotReply = messageSending.sendChatMessage({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: ada.profile.id },
-    content: { kind: 'text', text: 'Hello' },
+  const adaBotReply = messageCommitter.commitPrivateMessage({
+    chat: { type: 'private', conversation: adaConversationKey },
+    sender: 'bot',
+    sentAtUnixSeconds: TEST_UNIX_TIME_SECONDS,
+    content: { kind: 'text', text: 'Hello', entities: [] },
   });
-  const gracePrompt = messageSending.sendChatMessage({
-    fromBotId: bot.profile.id,
-    chat: { type: 'private', peerId: grace.profile.id },
-    content: { kind: 'text', text: 'Press the button to join' },
+  const gracePrompt = messageCommitter.commitPrivateMessage({
+    chat: { type: 'private', conversation: graceConversationKey },
+    sender: 'bot',
+    sentAtUnixSeconds: TEST_UNIX_TIME_SECONDS,
+    content: { kind: 'text', text: 'Press the button to join', entities: [] },
   });
-  if (!adaStart.sent || !adaBotReply.sent || !gracePrompt.sent) {
-    throw new Error('Expected the fixture private messages to be sent');
-  }
-  const adaConversation = privateConversations.getPrivateConversation({
-    accountId: ada.profile.id,
-    botId: bot.profile.id,
-  });
+  const adaConversation = privateConversations.getPrivateConversation(adaConversationKey);
 
-  const basicGroupId = -1;
-  const basicGroupRegistration = sharedChats.registerBasicGroup(
-    { kind: 'basic_group', id: basicGroupId, title: 'Friends' },
-    ada.profile.id,
-    [],
-  );
   const supergroup = {
     kind: 'supergroup',
     id: -1_000_000_000_001,
@@ -165,17 +210,15 @@ function createReaderFixture() {
     defaultPermissions: ALL_CHAT_PERMISSIONS,
   } as const;
   const supergroupRegistration = sharedChats.registerSupergroup(supergroup, ada.profile.id);
-  if (!basicGroupRegistration.registered || !supergroupRegistration.registered) {
-    throw new Error('Expected the fixture chats to be registered');
+  if (!supergroupRegistration.registered) {
+    throw new Error('Expected the fixture supergroup to be registered');
   }
-  const supergroupMessage = messageSending.sendAccountSupergroupMessage({
-    fromAccountId: ada.profile.id,
+  const supergroupMessage = messageCommitter.commitSupergroupMessage({
     chat: { type: 'supergroup', chatId: supergroup.id },
-    content: { kind: 'text', text: 'Welcome' },
-  });
-  if (!supergroupMessage.sent) {
-    throw new Error('Expected the fixture supergroup message to be sent');
-  }
+    sender: { kind: 'account', accountId: ada.profile.id },
+    sentAtUnixSeconds: TEST_UNIX_TIME_SECONDS,
+    content: { kind: 'text', text: 'Welcome', entities: [] },
+  }, undefined);
 
   /** A message with the ID that its chat's message box gave it: the bot's, or the supergroup's. */
   const numbered = (boxId: number, message: ChatMessage) => {
@@ -195,13 +238,12 @@ function createReaderFixture() {
     bot,
     adaConversation,
     adaMessages: {
-      start: numbered(bot.profile.id, adaStart.message),
-      botReply: numbered(bot.profile.id, adaBotReply.message),
+      start: numbered(bot.profile.id, adaStart),
+      botReply: numbered(bot.profile.id, adaBotReply),
     },
-    gracePrompt: numbered(bot.profile.id, gracePrompt.message),
-    basicGroupId,
+    gracePrompt: numbered(bot.profile.id, gracePrompt),
     supergroup,
-    supergroupMessage: numbered(supergroup.id, supergroupMessage.message),
+    supergroupMessage: numbered(supergroup.id, supergroupMessage),
   };
 }
 

@@ -60,7 +60,7 @@ type ConformanceToShape<Local, ReferenceShape> = [DeepMutable<Local>] extends [R
  * property whose only value is `undefined` stands for an absent key, as in grammY's
  * `Message & { reply_to_message: undefined }`, so it becomes optional.
  */
-export type JsonShape<Type, Deviations = never> = Type extends JsonPrimitive ? Type
+type JsonShape<Type, Deviations = never> = Type extends JsonPrimitive ? Type
   : Type extends readonly (infer Element)[] ? JsonShapeArray<Element, Deviations>
   : ObjectJsonShape<Deviated<Type, OverridesFor<Type, Deviations>>, Deviations>;
 

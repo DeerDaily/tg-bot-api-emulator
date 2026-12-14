@@ -384,7 +384,7 @@ export type SupergroupMessageContent =
   | PinContent<SupergroupChat, PinnedSupergroupMessage>;
 
 /** What a supergroup message shows as a replied message, as `RepliedPinContent` shows a pin. */
-export type RepliedSupergroupMessageContent =
+type RepliedSupergroupMessageContent =
   | (MessageContent & NoServiceChange)
   | MembershipChangeContent
   | TitleChangeContent

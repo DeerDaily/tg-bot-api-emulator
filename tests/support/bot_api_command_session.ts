@@ -9,6 +9,7 @@ import { findBotApiMethod } from '../../src/api/sessions/bot_api/method_catalogu
 import { callBotApiMethod } from '../../src/api/sessions/bot_api/method_invocation.ts';
 import { runWebhookReply } from '../../src/api/sessions/bot_api/webhook_reply.ts';
 import type { BotApiCallAnswer } from '../../src/types/bot_activity.ts';
+import type { BotApiSupergroupMessage } from '../../src/types/bot_api.ts';
 import type { VirtualBotProfile } from '../../src/types/virtual_bot.ts';
 import { buildSessionServices, type SessionServicesOptions } from './session_services.ts';
 import { createVirtualAccount, createVirtualBot } from './virtual_users.ts';
@@ -16,8 +17,11 @@ import { createVirtualAccount, createVirtualBot } from './virtual_users.ts';
 /** The error a failing recorder throws. */
 export const FAILED_RECORDING_MESSAGE = 'The recording failed';
 
+/** The error a failing message or membership view throws. */
+export const FAILED_VIEW_MESSAGE = 'The view failed';
+
 /** A webhook's response naming a method, whose body arrives only once the test releases it. */
-export class HeldWebhookReply {
+class HeldWebhookReply {
   readonly response: Response;
   readonly #body: Uint8Array;
   #controller: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -47,6 +51,17 @@ export function createBotApiCommandSession(
   options: Omit<SessionServicesOptions, 'id'> = {},
 ) {
   const session = buildSessionServices({ ...options, id });
+  const restores: Array<() => void> = [];
+  const registerRestore = (restore: () => void): () => void => {
+    let restored = false;
+    const undo = () => {
+      if (restored) return;
+      restored = true;
+      restore();
+    };
+    restores.push(undo);
+    return undo;
+  };
   const callContext = (bot: VirtualBotProfile): BotApiCallContext => ({
     session,
     bot,
@@ -124,9 +139,56 @@ export function createBotApiCommandSession(
       botActivity.recordBotApiCall = () => {
         throw new Error(FAILED_RECORDING_MESSAGE);
       };
-      return () => {
+      return registerRestore(() => {
         botActivity.recordBotApiCall = recordBotApiCall;
+      });
+    },
+    /**
+     * Makes the session's views of supergroup messages fail for `observerId` at its
+     * `failingViewNumber`th view, counted from 1, and optionally reports each successful view.
+     * Restores automatically on disposal or when the returned function is called.
+     */
+    failSupergroupViewsFor: (
+      observerId: number,
+      {
+        failingViewNumber = 1,
+        onView,
+      }: {
+        readonly failingViewNumber?: number;
+        readonly onView?: (viewerId: number, view: BotApiSupergroupMessage) => void;
+      } = {},
+    ): () => void => {
+      const views = session.botMessageViews;
+      const viewSupergroupMessage = views.viewSupergroupMessage.bind(views);
+      let observerViewCount = 0;
+      views.viewSupergroupMessage = (message, viewerId) => {
+        if (viewerId === observerId && ++observerViewCount === failingViewNumber) {
+          throw new Error(FAILED_VIEW_MESSAGE);
+        }
+        const view = viewSupergroupMessage(message, viewerId);
+        onView?.(viewerId, view);
+        return view;
       };
+      return registerRestore(() => {
+        views.viewSupergroupMessage = viewSupergroupMessage;
+      });
+    },
+    /**
+     * Makes the session's views of chat member changes fail for `observerId`, restoring
+     * automatically on disposal or when the returned function is called.
+     */
+    failChatMemberViewsFor: (observerId: number): () => void => {
+      const views = session.botMessageViews;
+      const viewChatMemberChange = views.viewChatMemberChange.bind(views);
+      views.viewChatMemberChange = (event, viewerId) => {
+        if (viewerId === observerId) {
+          throw new Error(FAILED_VIEW_MESSAGE);
+        }
+        return viewChatMemberChange(event, viewerId);
+      };
+      return registerRestore(() => {
+        views.viewChatMemberChange = viewChatMemberChange;
+      });
     },
     /** The answer of the last call the session recorded, or `null` when it recorded none. */
     lastRecordedAnswer: async (): Promise<BotApiCallAnswer | null> => {
@@ -142,6 +204,11 @@ export function createBotApiCommandSession(
     /** How many updates wait for each bot, as `getWebhookInfo` reports them. */
     countPendingUpdates: (bots: readonly VirtualBotProfile[]) =>
       bots.map((bot) => session.botUpdateConsumers.getWebhookInfo(bot.id).pending_update_count),
-    [Symbol.dispose]: () => session[Symbol.dispose](),
+    [Symbol.dispose]: () => {
+      for (let index = restores.length - 1; index >= 0; index -= 1) {
+        restores[index]();
+      }
+      session[Symbol.dispose]();
+    },
   };
 }

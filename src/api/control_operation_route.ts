@@ -38,7 +38,7 @@ import type { SessionRouteContextTypes } from './sessions/session_route_context_
  * the refusals that other parts of the server give, such as a missing session's, only when it
  * finds them itself.
  */
-export type ControlOperationHandler<Contract extends ControlOperationContract> = (
+type ControlOperationHandler<Contract extends ControlOperationContract> = (
   request: DecodedControlRequest<Contract>,
   context: Context<SessionRouteContextTypes>,
 ) => ControlOperationResponse<Contract> | Promise<ControlOperationResponse<Contract>>;
@@ -66,9 +66,12 @@ const JSON_MEDIA_TYPE = 'application/json';
  * before it first waits gives its effects no chance to be recorded before the receipt. A handler
  * that waits first still answers with a receipt that its effects follow, only an earlier one.
  *
- * Such an acting operation's handler executes as a command of its session, as
- * `answerWithActionReceipt` describes, and a session that ended while the request was decoded
- * answers as one that does not exist.
+ * Such an acting operation's handler executes as a command of its session at its commit boundary:
+ * in the same synchronous step as the session's commit gate is checked, so a session that ended
+ * while the request was decoded refuses it, changes nothing, and answers as one that does not
+ * exist. Its changes, and the views of them its answer shows, are one transaction published once
+ * the handler returns; a handler that awaits executes only up to its first wait inside it, and
+ * checks the session's commit gate itself before committing after a wait.
  *
  * @throws {Error} when the contract's path is not within `mountPath`, or a path or query parameter
  * takes a value that no parameter text writes.
@@ -96,7 +99,6 @@ export function registerControlOperation<Contract extends ControlOperationContra
     }
     const session = readActionSession(contract, context);
     const receiptBeforeAction = captureActionReceipt(session);
-    // The action executes as a command of its session, as `answerWithActionReceipt` describes.
     const action = session.transactions.execute(() => handle(request.value, context));
     if (!action.executed) {
       return sessionNotFoundResponse(context);

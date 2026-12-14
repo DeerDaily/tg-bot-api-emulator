@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { CallbackQueryRepository } from '../src/repositories/callback_query/callback_query.ts';
 
@@ -11,7 +12,7 @@ const CALLBACK_QUERY_INPUT = {
 };
 
 Deno.test('CallbackQueryRepository stores callback queries under distinct IDs', () => {
-  const callbackQueries = new CallbackQueryRepository();
+  const callbackQueries = new CallbackQueryRepository(createTestChangeJournal());
 
   const firstQuery = callbackQueries.addCallbackQuery(CALLBACK_QUERY_INPUT);
   const secondQuery = callbackQueries.addCallbackQuery({
@@ -37,7 +38,7 @@ Deno.test('CallbackQueryRepository stores callback queries under distinct IDs', 
 });
 
 Deno.test('CallbackQueryRepository records one answer per awaiting callback query', () => {
-  const callbackQueries = new CallbackQueryRepository();
+  const callbackQueries = new CallbackQueryRepository(createTestChangeJournal());
   const callbackQuery = callbackQueries.addCallbackQuery(CALLBACK_QUERY_INPUT);
   const expiredQuery = callbackQueries.addCallbackQuery({ ...CALLBACK_QUERY_INPUT, expired: true });
   const answer = { text: 'Saved', showAlert: true, cacheTimeSeconds: 5 };

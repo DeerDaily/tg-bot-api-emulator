@@ -50,7 +50,7 @@ export interface DocumentedResponse {
   readonly content: ReadonlyMap<string, DocumentedMediaType>;
 }
 
-export interface DocumentedRequestBody {
+interface DocumentedRequestBody {
   readonly required: boolean;
   readonly content: ReadonlyMap<string, DocumentedMediaType>;
 }

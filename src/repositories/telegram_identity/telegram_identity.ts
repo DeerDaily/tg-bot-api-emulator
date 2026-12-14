@@ -4,11 +4,8 @@ import {
   MIN_SUPERGROUP_OR_CHANNEL_ID,
   MIN_TELEGRAM_USER_ID,
 } from '../../protocol/telegram_identity.ts';
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
-
-const LOWEST_BASIC_GROUP_ID = -999_999_999_999;
-const HIGHEST_BASIC_GROUP_ID = -1;
 
 export type TelegramIdentity =
   | {
@@ -22,16 +19,7 @@ export type TelegramIdentity =
     readonly username: string;
   }
   | {
-    readonly kind: 'basic_group';
-    readonly id: number;
-  }
-  | {
     readonly kind: 'supergroup';
-    readonly id: number;
-    readonly username?: string;
-  }
-  | {
-    readonly kind: 'channel';
     readonly id: number;
     readonly username?: string;
   };
@@ -46,14 +34,7 @@ export type IdentityReservationInput =
     readonly username: string;
   }
   | {
-    readonly kind: 'basic_group';
-  }
-  | {
     readonly kind: 'supergroup';
-    readonly username?: string;
-  }
-  | {
-    readonly kind: 'channel';
     readonly username?: string;
   };
 
@@ -72,27 +53,23 @@ export type IdentityReservationResult =
   };
 
 /**
- * Reserves the IDs and usernames of a session's users and chats. A reservation that a transaction
- * aborts frees its username and its ID, which the next reservation of its kind takes.
+ * Reserves the IDs and usernames of a session's users and supergroups. A reservation that a
+ * transaction aborts frees its username and its ID, which the next reservation of its kind takes.
  */
 export class TelegramIdentityRepository {
   readonly #staging: ChangeStaging;
-  readonly #identitiesById: TransactionalMap<number, TelegramIdentity>;
   readonly #identitiesByNormalizedUsername: TransactionalMap<string, TelegramIdentity>;
   #nextUserId = MIN_TELEGRAM_USER_ID;
-  #nextBasicGroupId = HIGHEST_BASIC_GROUP_ID;
-  #nextSupergroupOrChannelId = MAX_SUPERGROUP_OR_CHANNEL_ID;
+  #nextSupergroupId = MAX_SUPERGROUP_OR_CHANNEL_ID;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
-    this.#identitiesById = new TransactionalMap(staging);
     this.#identitiesByNormalizedUsername = new TransactionalMap(staging);
   }
 
   reserveIdentity(input: IdentityReservationInput): IdentityReservationResult {
-    const username = 'username' in input ? input.username : undefined;
-    const normalizedUsername = username?.toLowerCase();
+    const normalizedUsername = input.username?.toLowerCase();
     if (
       normalizedUsername !== undefined &&
       this.#identitiesByNormalizedUsername.has(normalizedUsername)
@@ -105,16 +82,11 @@ export class TelegramIdentityRepository {
     }
 
     const identity: TelegramIdentity = { id, ...input };
-    this.#identitiesById.set(id, identity);
     if (normalizedUsername !== undefined) {
       this.#identitiesByNormalizedUsername.set(normalizedUsername, identity);
     }
 
     return { reserved: true, identity };
-  }
-
-  getById(identityId: number): TelegramIdentity | undefined {
-    return this.#identitiesById.get(identityId);
   }
 
   getByUsername(username: string): TelegramIdentity | undefined {
@@ -134,24 +106,13 @@ export class TelegramIdentityRepository {
         });
         return id;
       }
-      case 'basic_group': {
-        if (this.#nextBasicGroupId < LOWEST_BASIC_GROUP_ID) {
+      case 'supergroup': {
+        if (this.#nextSupergroupId < MIN_SUPERGROUP_OR_CHANNEL_ID) {
           return undefined;
         }
-        const id = this.#nextBasicGroupId--;
+        const id = this.#nextSupergroupId--;
         this.#staging.recordRevert(() => {
-          this.#nextBasicGroupId = id;
-        });
-        return id;
-      }
-      case 'supergroup':
-      case 'channel': {
-        if (this.#nextSupergroupOrChannelId < MIN_SUPERGROUP_OR_CHANNEL_ID) {
-          return undefined;
-        }
-        const id = this.#nextSupergroupOrChannelId--;
-        this.#staging.recordRevert(() => {
-          this.#nextSupergroupOrChannelId = id;
+          this.#nextSupergroupId = id;
         });
         return id;
       }

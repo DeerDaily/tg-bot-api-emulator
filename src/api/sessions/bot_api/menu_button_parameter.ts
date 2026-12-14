@@ -4,7 +4,7 @@ import type { BotMenuButton } from '../../../types/bot_menu_button.ts';
 import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 import { type JsonObjectFieldError, parseBotApiJsonParameter } from './request_parameters.ts';
 
-export type MenuButtonParameterReading =
+type MenuButtonParameterReading =
   | { readonly read: true; readonly menuButton: BotMenuButton }
   | { readonly read: false; readonly description: string };
 

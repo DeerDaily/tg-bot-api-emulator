@@ -21,7 +21,7 @@ export type RequestedInputFile =
 /** The prefix of a parameter value that names the multipart part carrying the file. */
 const ATTACHED_FILE_PREFIX = 'attach://';
 
-export type InputFileParameterReading =
+type InputFileParameterReading =
   | { readonly read: true; readonly inputFile: RequestedInputFile }
   | { readonly read: false; readonly reason: 'file_missing' };
 

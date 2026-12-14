@@ -97,7 +97,7 @@ export interface TextInvalidFailure {
 }
 
 /** Who writes a message, which decides how Telegram treats a caption without visible content. */
-export type MessageSenderKind = 'account' | 'bot';
+type MessageSenderKind = 'account' | 'bot';
 
 /** A file a new message carries: one the sender reuses by its `file_id`, or a new upload. */
 export type OutgoingFile<Stored extends StoredFile, Upload extends FileUpload> =
@@ -126,7 +126,7 @@ type OutgoingMediaFile =
   | OutgoingSticker;
 
 /** The files of a rich message being sent: each reused by its stored file, or a new upload. */
-export interface OutgoingRichMessageFileTypes {
+interface OutgoingRichMessageFileTypes {
   readonly photo: OutgoingPhoto;
   readonly document: OutgoingDocument;
   readonly video: OutgoingVideo;
@@ -212,7 +212,7 @@ export type OutgoingMessageContent =
   };
 
 /** A new sticker, which, having no caption or text, Telegram sends as it is. */
-export interface OutgoingStickerContent {
+interface OutgoingStickerContent {
   readonly kind: 'sticker';
   readonly sticker: OutgoingSticker;
 }
@@ -271,7 +271,7 @@ export type ContentTextNormalizationFailure =
 
 export type ContentNormalizationFailure = ContentTextNormalizationFailure | PollLimitFailure;
 
-export type OutgoingContentNormalization<
+type OutgoingContentNormalization<
   Failure extends ContentNormalizationFailure = ContentNormalizationFailure,
 > =
   | { readonly normalized: true; readonly content: NormalizedOutgoingContent }
@@ -514,7 +514,7 @@ function withNormalizedCaption(
   }
 }
 
-export type OutgoingAlbumNormalization =
+type OutgoingAlbumNormalization =
   | { readonly normalized: true; readonly contents: readonly NormalizedOutgoingContent[] }
   | {
     readonly normalized: false;
@@ -717,7 +717,7 @@ export type AccountMessageContent =
   | { readonly kind: 'poll'; readonly poll: SpecifiedAccountPoll };
 
 /** Media an account sends, of the kind its upload says, with its caption. */
-export type AccountMediaContent<Upload extends CaptionedFileUpload = CaptionedFileUpload> =
+type AccountMediaContent<Upload extends CaptionedFileUpload = CaptionedFileUpload> =
   & SpecifiedCaption
   & {
     readonly kind: 'media';
@@ -1412,7 +1412,7 @@ export interface SpecifiedQuote {
 }
 
 /** The replied message's text, and whether Telegram quotes it when the sender chose no quote. */
-export interface ReplyQuoteSource {
+interface ReplyQuoteSource {
   /** The replied text or caption, which is empty for media without a caption. */
   readonly repliedText: FormattedText;
   /** True for a reply to a message of another chat, which Telegram quotes automatically. */
@@ -1435,7 +1435,7 @@ export function getReplyQuoteSource(
     : { repliedText: getContentText(repliedMessage.content), quotesAutomatically: false };
 }
 
-export type ReplyQuoteResolution =
+type ReplyQuoteResolution =
   | { readonly resolved: true; readonly quote?: TextQuote }
   | { readonly resolved: false; readonly reason: 'quote_invalid' };
 

@@ -27,16 +27,6 @@ export interface ChangeStaging {
   notifyAfterPublication(notify: () => void): void;
 }
 
-/**
- * The staging of a repository that no session's transactions cover, such as one a unit test
- * creates on its own: every write is final, and every notification runs at once.
- */
-export const UNSTAGED_CHANGES: ChangeStaging = {
-  isStaging: false,
-  recordRevert: () => {},
-  notifyAfterPublication: (notify) => notify(),
-};
-
 interface OpenTransaction {
   /** How to revert each write of the transaction, oldest first. */
   readonly reverts: (() => void)[];

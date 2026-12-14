@@ -1,7 +1,8 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { BlockedUserRepository } from '../src/repositories/blocked_user/blocked_user.ts';
 
 Deno.test("BlockedUserRepository keeps each account's block list and reports changes", () => {
-  const blockedUsers = new BlockedUserRepository();
+  const blockedUsers = new BlockedUserRepository(createTestChangeJournal());
 
   if (!blockedUsers.block(1, 10) || blockedUsers.block(1, 10)) {
     throw new Error('Expected only the first block of a user to change the block list');

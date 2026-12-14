@@ -41,7 +41,7 @@ export interface CheckoutPayment {
  * approved one; a pending attempt expires when a test expires it. A completed, refused, abandoned or
  * expired attempt has ended for good.
  */
-export type CheckoutAttemptState =
+type CheckoutAttemptState =
   | { readonly status: 'pending' }
   | { readonly status: 'approved' }
   | { readonly status: 'completed'; readonly payment: CheckoutPayment }

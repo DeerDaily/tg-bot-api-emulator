@@ -36,7 +36,7 @@ import {
 import { projectInlineButtonAction } from './bot_api_inline_keyboard.ts';
 
 /** What a rich message's projection shows beyond the message itself, resolved for the observer. */
-export interface RichMessageProjectionContext {
+interface RichMessageProjectionContext {
   /** Every user the message's text mentions, by ID. */
   readonly mentionedUsers: ReadonlyMap<number, BotApiUser>;
   /** The files of the message's media blocks, as the observer knows them. */

@@ -192,7 +192,7 @@ export interface PhotoUploadRequest {
   readonly source: Exclude<UploadSource, 'account_upload'>;
 }
 
-export type AccountPhotoUploadPreparation =
+type AccountPhotoUploadPreparation =
   | { readonly prepared: true; readonly upload: PhotoUpload }
   | { readonly prepared: false; readonly reason: 'file_empty' | 'image_invalid' };
 
@@ -257,7 +257,7 @@ export interface AudioUploadRequest {
   readonly source: UploadSource;
 }
 
-export type StickerUploadPreparation =
+type StickerUploadPreparation =
   | { readonly prepared: true; readonly upload: StickerUpload }
   | { readonly prepared: false; readonly reason: 'file_empty' | 'sticker_invalid' };
 
@@ -265,21 +265,21 @@ export type StickerUploadPreparation =
  * A regular static sticker an account sends, as a test defines it: the bytes of a WebP image and
  * the emoji it is associated with.
  */
-export interface AccountStickerUploadRequest {
+interface AccountStickerUploadRequest {
   readonly content: Uint8Array<ArrayBuffer>;
   /** Omitted for a sticker associated with no emoji. */
   readonly emoji?: string;
 }
 
 /** A file a bot can download, with the path it downloads the file from. */
-export interface BotDownloadableFile {
+interface BotDownloadableFile {
   readonly file: StoredFile;
   /** The observing bot's `file_id` of the file. */
   readonly fileId: string;
   readonly filePath: string;
 }
 
-export type GetBotFileResult =
+type GetBotFileResult =
   | { readonly found: true; readonly downloadableFile: BotDownloadableFile }
   | { readonly found: false; readonly reason: 'file_id_invalid' | 'file_too_big' };
 

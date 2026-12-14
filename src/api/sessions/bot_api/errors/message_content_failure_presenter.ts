@@ -22,7 +22,7 @@ export const FIXED_MESSAGE_CONTENT_ERRORS = {
 } as const satisfies Readonly<Record<string, FixedBotApiError>>;
 
 /** Why a message's content cannot be sent, with the details its error describes. */
-export type DetailedMessageContentFailure =
+type DetailedMessageContentFailure =
   | { readonly reason: 'text_invalid'; readonly textError: string }
   | {
     readonly reason: 'send_permission_missing';

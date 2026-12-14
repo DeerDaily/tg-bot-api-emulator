@@ -30,7 +30,7 @@ interface SessionTransactionsDependencies {
  * How a command's execution ended: executed in a transaction that was published, or refused
  * without running because the session had ended.
  */
-export type CommandExecution<Result> =
+type CommandExecution<Result> =
   | { readonly executed: true; readonly result: Result }
   | { readonly executed: false; readonly reason: 'session_ended' };
 

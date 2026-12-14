@@ -8,5 +8,3 @@ export const BOT_ACTIVITY_KINDS = [
   'update_confirmed',
   'webhook_attempt_failed',
 ] as const;
-
-export type BotActivityKind = typeof BOT_ACTIVITY_KINDS[number];

@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type {
   AdministratorTenureId,
@@ -12,27 +12,16 @@ import {
   type ChatPermissions,
   isSameChatPermissions,
 } from '../../types/chat_permissions.ts';
-import type { BasicGroup, Channel, SharedChat, Supergroup } from '../../types/virtual_chat.ts';
+import type { SharedChat, Supergroup } from '../../types/virtual_chat.ts';
 import type { CanonicalMessageId } from '../../types/virtual_message.ts';
 
-export type SharedChatRegistrationFailureReason = 'chat_id_taken';
-
-export type BasicGroupRegistrationFailureReason =
-  | SharedChatRegistrationFailureReason
-  | 'initial_members_not_unique';
+type SharedChatRegistrationFailureReason = 'chat_id_taken';
 
 export type SharedChatRegistrationResult =
   | { readonly registered: true }
   | {
     readonly registered: false;
     readonly reason: SharedChatRegistrationFailureReason;
-  };
-
-export type BasicGroupRegistrationResult =
-  | { readonly registered: true }
-  | {
-    readonly registered: false;
-    readonly reason: BasicGroupRegistrationFailureReason;
   };
 
 export type ChatMemberAdditionFailureReason =
@@ -46,7 +35,7 @@ export type ChatMemberAdditionResult =
     readonly reason: ChatMemberAdditionFailureReason;
   };
 
-export type ChatMemberRemovalFailureReason = 'chat_not_found' | 'not_a_member';
+type ChatMemberRemovalFailureReason = 'chat_not_found' | 'not_a_member';
 
 export type ChatMemberRemovalResult =
   | { readonly removed: true }
@@ -64,7 +53,7 @@ export type JoiningMemberStatus = Extract<
 /** The standing of a member that is not the owner, which the owner can change. */
 export type NonOwnerMemberStatus = Exclude<ChatMembership, { readonly status: 'owner' }>;
 
-export type ChatMemberStatusUpdateFailureReason =
+type ChatMemberStatusUpdateFailureReason =
   | 'chat_not_found'
   | 'not_a_member'
   | 'member_is_owner';
@@ -112,7 +101,7 @@ export class SharedChatRepository {
   #lastAdministratorTenureId: AdministratorTenureId = 0;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#sharedChatsById = new TransactionalMap(staging);
     this.#sharedChatMembershipsByChatId = new TransactionalMap(staging);
@@ -132,70 +121,21 @@ export class SharedChatRepository {
     return this.#lastAdministratorTenureId;
   }
 
-  registerBasicGroup(
-    group: BasicGroup,
-    ownerAccountId: number,
-    initialMemberIds: readonly number[],
-  ): BasicGroupRegistrationResult {
-    if (this.#sharedChatsById.has(group.id)) {
-      return { registered: false, reason: 'chat_id_taken' };
-    }
-
-    const membershipsByIdentityId = new Map<number, ChatMembership>([
-      [ownerAccountId, { status: 'owner' }],
-    ]);
-    for (const initialMemberId of initialMemberIds) {
-      if (membershipsByIdentityId.has(initialMemberId)) {
-        return { registered: false, reason: 'initial_members_not_unique' };
-      }
-      membershipsByIdentityId.set(initialMemberId, { status: 'member' });
-    }
-
-    this.#storeSharedChat(group, membershipsByIdentityId);
-    return { registered: true };
-  }
-
   registerSupergroup(
     supergroup: Supergroup,
     ownerAccountId: number,
   ): SharedChatRegistrationResult {
-    return this.#registerOwnerOnlyChat(supergroup, ownerAccountId);
-  }
-
-  registerChannel(
-    channel: Channel,
-    ownerAccountId: number,
-  ): SharedChatRegistrationResult {
-    return this.#registerOwnerOnlyChat(channel, ownerAccountId);
-  }
-
-  #registerOwnerOnlyChat(
-    chat: Supergroup | Channel,
-    ownerAccountId: number,
-  ): SharedChatRegistrationResult {
-    if (this.#sharedChatsById.has(chat.id)) {
+    if (this.#sharedChatsById.has(supergroup.id)) {
       return { registered: false, reason: 'chat_id_taken' };
     }
 
-    this.#storeSharedChat(
-      chat,
-      new Map([
-        [ownerAccountId, { status: 'owner' }],
-      ]),
-    );
-    return { registered: true };
-  }
-
-  #storeSharedChat(
-    chat: SharedChat,
-    membershipsByIdentityId: Map<number, ChatMembership>,
-  ): void {
-    this.#sharedChatsById.set(chat.id, chat);
+    this.#sharedChatsById.set(supergroup.id, supergroup);
     this.#sharedChatMembershipsByChatId.set(
-      chat.id,
-      new TransactionalMap(this.#staging, membershipsByIdentityId),
+      supergroup.id,
+      new TransactionalMap(this.#staging, new Map([[ownerAccountId, { status: 'owner' }]])),
     );
-    this.#formerMemberStatusesByChatId.set(chat.id, new TransactionalMap(this.#staging));
+    this.#formerMemberStatusesByChatId.set(supergroup.id, new TransactionalMap(this.#staging));
+    return { registered: true };
   }
 
   getSharedChat(id: number): SharedChat | undefined {

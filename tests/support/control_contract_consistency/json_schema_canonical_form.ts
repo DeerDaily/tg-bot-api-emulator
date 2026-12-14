@@ -15,7 +15,7 @@ import type { JsonSchemaValidator } from '../openapi_conformance/json_schema_val
 import type { JsonSchema } from '../openapi_conformance/openapi_document.ts';
 
 /** A schema in canonical form: never a reference, and never `true` or `false` written as `{}`. */
-export type CanonicalJsonSchema = boolean | { readonly [keyword: string]: unknown };
+type CanonicalJsonSchema = boolean | { readonly [keyword: string]: unknown };
 
 type SchemaObject = { [keyword: string]: unknown };
 

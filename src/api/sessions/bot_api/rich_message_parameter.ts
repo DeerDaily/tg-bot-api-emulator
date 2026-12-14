@@ -57,7 +57,7 @@ export type RichMessageParameterReading =
  * the outcome of the checks that run once every block is parsed: TDLib's, and the emulator's
  * refusals of what Telegram's servers or the emulator itself reject.
  */
-export type RichMessageParameterParsing =
+type RichMessageParameterParsing =
   | { readonly parsed: true; readonly checking: RichMessageParameterReading }
   | { readonly parsed: false; readonly description: string };
 
@@ -67,7 +67,7 @@ export type RichMessageParameterParsing =
  * such as the results of `answerInlineQuery` prefixes, or with a refusal of the emulator's own,
  * which nothing prefixes.
  */
-export type RichMessageObjectParsing =
+type RichMessageObjectParsing =
   | { readonly parsed: true; readonly checking: RichMessageParameterReading }
   | {
     readonly parsed: false;
@@ -163,7 +163,7 @@ export type RichBlockParsingProblem =
  * An array that the server's block parsing reads with `get_array_generic` or `get_array`, by the
  * class name with which it prefixes the fault of an element.
  */
-export type RichBlockParsingArray =
+type RichBlockParsingArray =
   | 'InputRichBlock'
   | 'InputRichBlockListItem'
   | 'PageBlockTableCell'

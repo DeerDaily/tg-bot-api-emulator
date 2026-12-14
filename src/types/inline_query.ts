@@ -101,7 +101,7 @@ interface InlineQueryResultBase {
  * A result that the account's client lists by its title, with text, a rich message, a contact, or
  * a location to send.
  */
-export interface ArticleInlineQueryResult extends InlineQueryResultBase {
+interface ArticleInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'article';
   /** Never empty. */
   readonly title: string;
@@ -112,7 +112,7 @@ export interface ArticleInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** A phone contact, which the client lists by its names and phone number. */
-export interface ContactInlineQueryResult extends InlineQueryResultBase {
+interface ContactInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'contact';
   /** The contact's first name, and its last name after a space; never empty. */
   readonly title: string;
@@ -121,7 +121,7 @@ export interface ContactInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** A static location, which the client lists by its title and coordinates. */
-export interface LocationInlineQueryResult extends InlineQueryResultBase {
+interface LocationInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'location';
   /** Omitted when empty. */
   readonly title?: string;
@@ -130,7 +130,7 @@ export interface LocationInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** A photo, which the client lists as the photo. */
-export interface PhotoInlineQueryResult extends InlineQueryResultBase {
+interface PhotoInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'photo';
   readonly file: InlineResultListedFile;
   /** Omitted when empty. */
@@ -140,7 +140,7 @@ export interface PhotoInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** A document, which the client lists by its title. */
-export interface DocumentInlineQueryResult extends InlineQueryResultBase {
+interface DocumentInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'document';
   readonly file: InlineResultListedFile;
   /** Never empty. */
@@ -150,7 +150,7 @@ export interface DocumentInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** A video, or a web page with an embedded video player, which the client lists by its title. */
-export interface VideoInlineQueryResult extends InlineQueryResultBase {
+interface VideoInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'video';
   readonly file: InlineResultListedVideo;
   /** Never empty. */
@@ -160,7 +160,7 @@ export interface VideoInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** A voice note, which the client lists by its title. */
-export interface VoiceInlineQueryResult extends InlineQueryResultBase {
+interface VoiceInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'voice';
   readonly file: InlineResultListedFile;
   /** Omitted when empty. */
@@ -168,7 +168,7 @@ export interface VoiceInlineQueryResult extends InlineQueryResultBase {
 }
 
 /** An audio file, which the client lists by its title and performer. */
-export interface AudioInlineQueryResult extends InlineQueryResultBase {
+interface AudioInlineQueryResult extends InlineQueryResultBase {
   readonly kind: 'audio';
   readonly file: InlineResultListedFile;
   /** Omitted when empty. */
@@ -216,7 +216,7 @@ export interface InlineQueryAnswer {
  * Where an inline query is in its life. The bot answers a query once, unless it was answered from
  * the cache; the emulator does not expire queries by time.
  */
-export type InlineQueryState =
+type InlineQueryState =
   | { readonly status: 'awaiting_answer' }
   | { readonly status: 'answered'; readonly answer: InlineQueryAnswer };
 

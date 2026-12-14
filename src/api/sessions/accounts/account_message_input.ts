@@ -35,7 +35,7 @@ type MessageSending = EmulationSession['messageSending'];
 type MediaFiles = EmulationSession['mediaFiles'];
 
 /** The content of an account's message, as the domain sends it. */
-export type AccountMessageContent = Parameters<
+type AccountMessageContent = Parameters<
   MessageSending['sendAccountPrivateChatMessage']
 >[0]['content'];
 
@@ -45,7 +45,7 @@ export type AccountAlbumMediaContent = Parameters<
 >[0]['contents'][number];
 
 /** A file an account uploads, read from its request but not yet prepared as its client does. */
-export type AccountUpload =
+type AccountUpload =
   | { readonly kind: 'photo'; readonly content: Uint8Array<ArrayBuffer> }
   | {
     readonly kind: 'document';
@@ -83,7 +83,7 @@ export type AccountUpload =
 type AccountAlbumUpload = Exclude<AccountUpload, { readonly kind: 'voice' }>;
 
 /** Media an account uploads, with its caption. */
-export interface AccountMediaDraft<Upload extends AccountUpload = AccountUpload> {
+interface AccountMediaDraft<Upload extends AccountUpload = AccountUpload> {
   readonly kind: 'media';
   readonly upload: Upload;
   readonly caption: string;
@@ -91,7 +91,7 @@ export interface AccountMediaDraft<Upload extends AccountUpload = AccountUpload>
 }
 
 /** A regular static sticker an account sends, read from its request but not yet prepared. */
-export interface AccountStickerDraft {
+interface AccountStickerDraft {
   readonly kind: 'sticker';
   readonly content: Uint8Array<ArrayBuffer>;
   /** Omitted for a sticker associated with no emoji. */
@@ -102,7 +102,7 @@ export interface AccountStickerDraft {
  * The content of an account's message as its request gives it: the domain's content, except that
  * an uploaded file or sticker is not yet prepared.
  */
-export type AccountMessageDraft =
+type AccountMessageDraft =
   | Exclude<AccountMessageContent, { readonly kind: 'media' | 'sticker' }>
   | AccountMediaDraft
   | AccountStickerDraft;
@@ -399,7 +399,7 @@ type AccountStickerFailureReason = Extract<
  * Telegram refuses an empty upload, or, for a photo or sticker, as the emulator refuses an
  * unsupported fixture.
  */
-export type AccountContentPreparation<
+type AccountContentPreparation<
   Content,
   FailureReason extends string = AccountUploadFailureReason,
 > =

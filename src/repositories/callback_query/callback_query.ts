@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type {
   CallbackQuery,
@@ -7,7 +7,7 @@ import type {
 } from '../../types/callback_query.ts';
 import type { CanonicalMessageId, InlineMessageId } from '../../types/virtual_message.ts';
 
-export interface AddCallbackQueryInput {
+interface AddCallbackQueryInput {
   readonly accountId: number;
   readonly botId: number;
   readonly messageId: CanonicalMessageId;
@@ -26,7 +26,7 @@ export class CallbackQueryRepository {
   #nextCallbackQueryNumber = 1;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#callbackQueriesById = new TransactionalMap(staging);
   }

@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { BotMenuButton } from '../../types/bot_menu_button.ts';
 
@@ -6,7 +6,7 @@ import type { BotMenuButton } from '../../types/bot_menu_button.ts';
  * Identifies a menu button of a bot: the one for all its private chats, or the one for its private
  * chat with a user.
  */
-export interface BotMenuButtonKey {
+interface BotMenuButtonKey {
   readonly botId: number;
   /** Omitted for the button of all the bot's private chats. */
   readonly userId?: number;
@@ -20,7 +20,7 @@ export class BotMenuButtonRepository {
   readonly #menuButtonsByKey: TransactionalMap<string, BotMenuButton>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#menuButtonsByKey = new TransactionalMap(staging);
   }
 

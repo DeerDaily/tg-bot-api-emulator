@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
@@ -74,7 +75,7 @@ Deno.test('BotUpdateDeliveryService skips update types excluded by the bot subsc
     message: botMessage,
   });
 
-  if (botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 }).length !== 0) {
+  if (botUpdates.readPendingUpdates(bot.profile.id).length !== 0) {
     throw new Error('Expected no update of a type the bot excluded');
   }
 });
@@ -136,9 +137,7 @@ Deno.test('BotUpdateDeliveryService delivers supergroup additions and edits to t
   });
   botUpdateDelivery.project({ type: 'message_edited', message: editedMessage });
 
-  const readerUpdates = botUpdates.confirmAndReadPendingUpdates(readerBot.profile.id, {
-    limit: 100,
-  });
+  const readerUpdates = botUpdates.readPendingUpdates(readerBot.profile.id);
   const readerUpdateKinds = readerUpdates.map((update) => Object.keys(update)[1]);
   const editedUpdate = readerUpdates[1];
   assertEquals(
@@ -154,9 +153,7 @@ Deno.test('BotUpdateDeliveryService delivers supergroup additions and edits to t
       `Expected the reader bot to join and see the edit, received ${JSON.stringify(readerUpdates)}`,
     );
   }
-  const privacyModeUpdates = botUpdates.confirmAndReadPendingUpdates(privacyModeBot.profile.id, {
-    limit: 100,
-  });
+  const privacyModeUpdates = botUpdates.readPendingUpdates(privacyModeBot.profile.id);
   if (privacyModeUpdates.length !== 0) {
     throw new Error(
       'Expected no unsubscribed join and no unaddressed edit for the privacy-mode bot',
@@ -208,9 +205,7 @@ Deno.test('BotUpdateDeliveryService delivers a promotion and every message to an
   messageBoxes.assignMessageId(supergroup.id, message.id);
   botUpdateDelivery.project({ type: 'message_created', message });
 
-  const updates = botUpdates.confirmAndReadPendingUpdates(administratorBot.profile.id, {
-    limit: 100,
-  });
+  const updates = botUpdates.readPendingUpdates(administratorBot.profile.id);
   const user = {
     id: administratorBot.profile.id,
     is_bot: true,
@@ -309,7 +304,7 @@ Deno.test("BotUpdateDeliveryService delivers bots' membership service messages t
     botUpdateDelivery.project({ type: 'message_created', message });
   };
   const departuresSeenBy = (botId: number) =>
-    botUpdates.confirmAndReadPendingUpdates(botId, { limit: 100 }).map((update) => {
+    botUpdates.readPendingUpdates(botId).map((update) => {
       const message = messageFromUpdate(update);
       return message !== undefined && 'left_chat_member' in message
         ? `${message.from?.id} removed ${message.left_chat_member.id}`
@@ -401,7 +396,7 @@ Deno.test('BotUpdateDeliveryService addresses supergroup media by caption and pe
   publishDocument('/summarize@privacy_bot please');
 
   const documentsOf = (botId: number) =>
-    botUpdates.confirmAndReadPendingUpdates(botId, { limit: 100 }).map((update) =>
+    botUpdates.readPendingUpdates(botId).map((update) =>
       'message' in update && 'document' in update.message ? update.message : undefined
     );
   const readerDocuments = documentsOf(readerBot.profile.id);
@@ -467,7 +462,7 @@ Deno.test('BotUpdateDeliveryService delivers inline queries, and chosen results 
   });
 
   const [inlineQueryUpdate, messageUpdate, chosenResultUpdate, ...unexpectedUpdates] = botUpdates
-    .confirmAndReadPendingUpdates(feedbackBot.profile.id, { limit: 100 });
+    .readPendingUpdates(feedbackBot.profile.id);
   assertEqualsInFieldOrder(
     inlineQueryUpdate !== undefined && 'inline_query' in inlineQueryUpdate
       ? inlineQueryUpdate.inline_query
@@ -539,7 +534,7 @@ Deno.test('BotUpdateDeliveryService delivers supergroup messages sent through a 
     botUpdateDelivery.project({ type: 'message_created', message });
   }
 
-  const updates = botUpdates.confirmAndReadPendingUpdates(inlineBot.profile.id, { limit: 100 });
+  const updates = botUpdates.readPendingUpdates(inlineBot.profile.id);
   if (updates.length !== 1 || messageFromUpdate(updates[0])?.message_id !== 2) {
     throw new Error('Expected the privacy-mode bot to receive only the message sent through it');
   }
@@ -605,7 +600,7 @@ Deno.test('BotUpdateDeliveryService lets a message reach only the privacy-mode b
   const byAccount = { kind: 'account', accountId: owner.profile.id } as const;
   const recipientsOf = (text: string) =>
     Object.entries(bots).flatMap(([name, bot]) =>
-      botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 }).some((update) =>
+      botUpdates.readPendingUpdates(bot.profile.id).some((update) =>
           textContentOf(messageFromUpdate(update))?.text === text
         )
         ? [name]
@@ -725,7 +720,7 @@ Deno.test('BotUpdateDeliveryService sends general commands to the bot that last 
   const byAccount = { kind: 'account', accountId: owner.profile.id } as const;
   const expectRecipients = (text: string, expected: readonly string[]) => {
     const received = Object.entries(bots).flatMap(([name, bot]) =>
-      botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 }).some((update) =>
+      botUpdates.readPendingUpdates(bot.profile.id).some((update) =>
           textContentOf(messageFromUpdate(update))?.text === text
         )
         ? [name]
@@ -852,10 +847,7 @@ Deno.test('BotUpdateDeliveryService delivers chat_member updates to subscribed a
     changedAtUnixSeconds: 1_700_000_002,
   });
 
-  const administratorUpdates = botUpdates.confirmAndReadPendingUpdates(
-    subscribedAdministratorBot.profile.id,
-    { limit: 100 },
-  );
+  const administratorUpdates = botUpdates.readPendingUpdates(subscribedAdministratorBot.profile.id);
   const chat = { id: supergroup.id, title: 'Team', type: 'supergroup' };
   const expectedChatMemberUpdates = [
     {
@@ -889,7 +881,7 @@ Deno.test('BotUpdateDeliveryService delivers chat_member updates to subscribed a
     "Expected the subscribed administrator to observe other members' changes",
   );
   for (const bot of [unsubscribedAdministratorBot, subscribedMemberBot]) {
-    const updates = botUpdates.confirmAndReadPendingUpdates(bot.profile.id, { limit: 100 });
+    const updates = botUpdates.readPendingUpdates(bot.profile.id);
     if (updates.some((update) => 'chat_member' in update)) {
       throw new Error(`Expected ${bot.profile.username} to receive no chat_member update`);
     }
@@ -945,10 +937,8 @@ Deno.test('BotUpdateDeliveryService addresses a bot message only by its own repl
   };
   let firstUnreadUpdateId: number | undefined;
   const expectInlineBotToReceive = (expectedTexts: readonly string[]) => {
-    const updates = botUpdates.confirmAndReadPendingUpdates(inlineBot.profile.id, {
-      firstUnconfirmedUpdateId: firstUnreadUpdateId,
-      limit: 100,
-    });
+    botUpdates.confirmUpdatesBefore(inlineBot.profile.id, firstUnreadUpdateId);
+    const updates = botUpdates.readPendingUpdates(inlineBot.profile.id);
     const lastUpdate = updates.at(-1);
     if (lastUpdate !== undefined) {
       firstUnreadUpdateId = lastUpdate.update_id + 1;
@@ -984,17 +974,17 @@ Deno.test('BotUpdateDeliveryService addresses a bot message only by its own repl
 });
 
 function createDeliveryFixture() {
-  const identities = new TelegramIdentityRepository();
+  const identities = new TelegramIdentityRepository(createTestChangeJournal());
   const accounts = new AccountRepository();
   const bots = new BotRepository();
   const virtualUsers = new VirtualUserService({ identities, accounts, bots });
-  const messages = new MessageRepository();
-  const files = new FileRepository();
-  const messageBoxes = new MessageBoxRepository();
-  const botUpdates = new BotUpdateRepository();
-  const updateSubscriptions = new BotUpdateSubscriptionRepository();
-  const sharedChats = new SharedChatRepository();
-  const lastMessageSendingBots = new LastMessageSendingBotRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
+  const files = new FileRepository(createTestChangeJournal());
+  const messageBoxes = new MessageBoxRepository(createTestChangeJournal());
+  const botUpdates = new BotUpdateRepository(createTestChangeJournal());
+  const updateSubscriptions = new BotUpdateSubscriptionRepository(createTestChangeJournal());
+  const sharedChats = new SharedChatRepository(createTestChangeJournal());
+  const lastMessageSendingBots = new LastMessageSendingBotRepository(createTestChangeJournal());
   const botUpdateDelivery = new BotUpdateDeliveryService({
     botMessageViews: new BotMessageViewService({
       accounts,
@@ -1003,7 +993,7 @@ function createDeliveryFixture() {
       messageBoxes,
       messages,
       files,
-      polls: new PollRepository(),
+      polls: new PollRepository(createTestChangeJournal()),
     }),
     botUpdates,
     updateSubscriptions,

@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalSet } from '../../transactions/staging/transactional_collections.ts';
 
 /**
@@ -11,7 +11,7 @@ export class KnownBotPeerRepository {
   readonly #knownPeerKeys: TransactionalSet<string>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#knownPeerKeys = new TransactionalSet(staging);
   }
 

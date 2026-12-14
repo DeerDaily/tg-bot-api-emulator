@@ -18,7 +18,10 @@ import {
   DEFAULT_ALLOWED_UPDATE_TYPES,
 } from '../src/types/bot_api.ts';
 import { createRealTimeScheduler } from './support/scheduler.ts';
-import { createUnprojectedTransactions } from './support/unprojected_transactions.ts';
+import {
+  createTestChangeJournal,
+  createUnprojectedTransactions,
+} from './support/unprojected_transactions.ts';
 import { expectSettlementWithin } from './support/settlement.ts';
 
 const BOT_ID = 10;
@@ -80,7 +83,7 @@ Deno.test('BotUpdatePollingService keeps updates that arrive during a negative o
   if (updates.map((update) => update.update_id).join() !== '1,2,3') {
     throw new Error('Expected the long poll to return every update that arrived while waiting');
   }
-  const remainingUpdates = botUpdates.confirmAndReadPendingUpdates(BOT_ID, { limit: 100 });
+  const remainingUpdates = botUpdates.readPendingUpdates(BOT_ID);
   if (remainingUpdates.map((update) => update.update_id).join() !== '1,2,3') {
     throw new Error('Expected updates that arrived while waiting to remain pending');
   }
@@ -293,15 +296,16 @@ Deno.test('BotUpdatePollingService records the updates each answer confirms and 
 });
 
 function createPollingFixture() {
-  const botUpdates = new BotUpdateRepository();
-  const updateSubscriptions = new BotUpdateSubscriptionRepository();
+  const journal = createTestChangeJournal();
+  const botUpdates = new BotUpdateRepository(journal);
+  const updateSubscriptions = new BotUpdateSubscriptionRepository(journal);
   const botActivity = new BotActivityService({
-    log: new BotActivityLogRepository(),
+    log: new BotActivityLogRepository(journal),
     scheduler: createRealTimeScheduler(),
   });
   const sessionEnd = new AbortController();
   const sessionLifetime = new SessionLifetime(sessionEnd.signal);
-  const transactions = createUnprojectedTransactions(sessionLifetime);
+  const transactions = createUnprojectedTransactions(sessionLifetime, journal);
   const botUpdatePolling = new BotUpdatePollingService({
     botUpdates,
     updateActivity: botActivity,
@@ -311,7 +315,7 @@ function createPollingFixture() {
   });
   // The bots poll and set no webhook, so their subscriptions change only through getUpdates.
   const updateConsumers = new BotUpdateConsumerService({
-    webhooks: new BotWebhookRepository(),
+    webhooks: new BotWebhookRepository(journal),
     pendingUpdates: botUpdates,
     updateSubscriptions,
     polling: botUpdatePolling,

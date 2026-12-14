@@ -460,7 +460,6 @@ in part:
 [account routes](../../src/api/sessions/accounts/mod.ts),
 [expiry routes](../../src/api/sessions/supergroups/mod.ts),
 [message sending](../../src/services/domain/message_sending.ts),
-[service tests](../../tests/chat_admission_service_test.ts),
 [link HTTP tests](../../tests/chat_invite_link_api_test.ts),
 [grammY primary link test](../../tests/grammy_primary_invite_link_test.ts) and
 [join request HTTP tests](../../tests/chat_join_request_api_test.ts).

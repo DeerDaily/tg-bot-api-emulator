@@ -912,3 +912,109 @@ Deno.test('a grammY bot mutes a member through its webhook and observes the chan
     await webhookServer.shutdown();
   }
 });
+
+Deno.test('a restricted member keeps its restriction across voluntary leave, rejoin, and demotion, while unban removal and ban end it', async () => {
+  await using fixture = await createRestrictionFixture();
+  const {
+    api,
+    ada,
+    grace,
+    moderatorBot,
+    supergroup,
+    supergroupPath,
+    readUpdates,
+    describeCall,
+    getChatMember,
+  } = fixture;
+
+  // Restrict Grace, then let her voluntarily leave and be re-added by the owner.
+  await describeCall(moderatorBot, 'restrictChatMember', {
+    chat_id: supergroup.id,
+    user_id: grace.id,
+    permissions: { can_send_messages: true },
+  });
+  await readUpdates(moderatorBot.botApiPath);
+
+  await expectStatus(
+    api.request(`${supergroupPath(grace.id)}/members/${grace.id}`, { method: 'DELETE' }),
+    204,
+    'Expected Grace to voluntarily leave',
+  );
+  const afterLeave = await getChatMember(grace.id);
+
+  await expectStatus(
+    api.request(`${supergroupPath(ada.id)}/members/${grace.id}`, { method: 'PUT' }),
+    204,
+    'Expected Ada to re-add Grace',
+  );
+  const afterRejoin = await getChatMember(grace.id);
+
+  // Demoting a restricted member keeps the restriction and does not list her as an administrator.
+  await expectStatus(
+    api.request(`${supergroupPath(ada.id)}/administrators/${grace.id}`, { method: 'DELETE' }),
+    204,
+    'Expected demoting a restricted member to succeed without lifting the restriction',
+  );
+  const afterDemotion = await getChatMember(grace.id);
+  const [, admins] = await describeCall(moderatorBot, 'getChatAdministrators', {
+    chat_id: supergroup.id,
+  });
+  const leaveAndRejoinUpdates = describeMembershipUpdates(
+    await readUpdates(moderatorBot.botApiPath),
+  );
+
+  // Removal via unbanChatMember(only_if_banned: false) leaves 'left'; banChatMember leaves 'kicked'.
+  const removal = await describeCall(moderatorBot, 'unbanChatMember', {
+    chat_id: supergroup.id,
+    user_id: grace.id,
+    only_if_banned: false,
+  });
+  const afterRemoval = await getChatMember(grace.id);
+
+  await expectStatus(
+    api.request(`${supergroupPath(ada.id)}/members/${grace.id}`, { method: 'PUT' }),
+    204,
+    'Expected Ada to re-add Grace before ban',
+  );
+  await describeCall(moderatorBot, 'restrictChatMember', {
+    chat_id: supergroup.id,
+    user_id: grace.id,
+    permissions: { can_send_messages: true },
+  });
+  const ban = await describeCall(moderatorBot, 'banChatMember', {
+    chat_id: supergroup.id,
+    user_id: grace.id,
+  });
+  const afterBan = await getChatMember(grace.id);
+
+  assertEquals(
+    [
+      [afterLeave.status, afterLeave.is_member, afterLeave.can_send_messages],
+      [afterRejoin.status, afterRejoin.is_member, afterRejoin.can_send_messages],
+      [afterDemotion.status, afterDemotion.is_member, afterDemotion.can_send_messages],
+      (admins as Array<{ user: { id: number } }>).map(({ user }) => user.id).includes(grace.id),
+      leaveAndRejoinUpdates,
+      removal,
+      afterRemoval.status,
+      ban,
+      afterBan.status,
+    ],
+    [
+      ['restricted', false, true],
+      ['restricted', true, true],
+      ['restricted', true, true],
+      false,
+      [
+        `chat_member ${grace.id}: restricted -> restricted`,
+        'message',
+        `chat_member ${grace.id}: restricted -> restricted`,
+        'message',
+      ],
+      [200, true],
+      'left',
+      [200, true],
+      'kicked',
+    ],
+    'Expected restriction preserved across leave/rejoin/demotion and ended by removal or ban',
+  );
+});

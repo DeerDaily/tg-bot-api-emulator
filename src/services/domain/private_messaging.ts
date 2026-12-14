@@ -7,13 +7,13 @@ import type {
 } from '../../types/virtual_chat.ts';
 import type { CanonicalMessageId, PrivateMessage } from '../../types/virtual_message.ts';
 
-export interface CheckBotChatActionAccessInput {
+interface CheckBotChatActionAccessInput {
   readonly fromBotId: number;
   /** The bot's private chat, by the account it is with. */
   readonly chat: PrivateChatAddress;
 }
 
-export type CheckBotChatActionAccessResult =
+type CheckBotChatActionAccessResult =
   | { readonly allowed: true }
   | {
     readonly allowed: false;
@@ -43,12 +43,12 @@ export type GetMessageForBotResult =
       | 'message_not_found';
   };
 
-export interface GetPrivateMessageHistoryInput {
+interface GetPrivateMessageHistoryInput {
   readonly accountId: number;
   readonly botId: number;
 }
 
-export type GetPrivateMessageHistoryResult =
+type GetPrivateMessageHistoryResult =
   | {
     readonly found: true;
     readonly messages: readonly PrivateMessage[];

@@ -436,6 +436,131 @@ for (const chatType of CHAT_TYPES) {
       `Expected the ${chatType} album to refuse an effect only outside private chats`,
     );
   });
+
+  Deno.test(`a bot's message to a ${chatType} chat enforces literal code-point limits, UTF-8 callback data bytes, and post-trim entity offsets`, async () => {
+    await using scenario = await createChatScenario(chatType);
+    const { api, sessionPath, bot, chatId } = scenario;
+    const photoUrl = 'https://cdn.example.com/pixel.gif';
+    await expectStatus(
+      api,
+      `${sessionPath}/web-resources`,
+      jsonRequest('POST', {
+        url: photoUrl,
+        content_type: 'image/gif',
+        content_base64: gifImage(4, 3).toBase64(),
+      }),
+      201,
+    );
+
+    // 4,096 astral code points fit (8,192 UTF-16 code units); 4,097 are refused.
+    const maxText = '😀'.repeat(4_096);
+    const [okTextStatus] = await describeCall(api, bot, 'sendMessage', {
+      chat_id: chatId,
+      text: maxText,
+    });
+    const overTextFailure = await describeCall(api, bot, 'sendMessage', {
+      chat_id: chatId,
+      text: `${maxText}😀`,
+    });
+
+    // 1,024 astral code points fit a caption; 1,025 are refused.
+    const maxCaption = '😀'.repeat(1_024);
+    const [okCaptionStatus] = await describeCall(api, bot, 'sendPhoto', {
+      chat_id: chatId,
+      photo: photoUrl,
+      caption: maxCaption,
+    });
+    const overCaptionFailure = await describeCall(api, bot, 'sendPhoto', {
+      chat_id: chatId,
+      photo: photoUrl,
+      caption: `${maxCaption}😀`,
+    });
+
+    // 32 copies of 'é' are 32 UTF-16 code units but 64 UTF-8 bytes; one more ASCII byte is 65.
+    const maxCallbackData = 'é'.repeat(32);
+    const [okKeyboardStatus, okKeyboardResult] = await describeCall(api, bot, 'sendMessage', {
+      chat_id: chatId,
+      text: 'Choose',
+      reply_markup: { inline_keyboard: [[{ text: 'OK', callback_data: maxCallbackData }]] },
+    });
+    const overCallbackDataFailure = await describeCall(api, bot, 'sendMessage', {
+      chat_id: chatId,
+      text: 'Refused button',
+      reply_markup: {
+        inline_keyboard: [[{ text: 'Too big', callback_data: `${maxCallbackData}a` }]],
+      },
+    });
+
+    // Trimming leading whitespace shifts UTF-16 entity offsets; changing only entities edits.
+    const [trimmedStatus, trimmedResult] = await describeCall(api, bot, 'sendMessage', {
+      chat_id: chatId,
+      text: '  😀 hello  ',
+      entities: [{ type: 'bold', offset: 5, length: 5 }],
+    });
+    const trimmedMessage = trimmedResult as {
+      message_id: number;
+      text: string;
+      entities?: unknown;
+    };
+    const [entityEditStatus, entityEditResult] = await describeCall(api, bot, 'editMessageText', {
+      chat_id: chatId,
+      message_id: trimmedMessage.message_id,
+      text: '😀 hello',
+      entities: [{ type: 'italic', offset: 3, length: 5 }],
+    });
+    const unchangedEditFailure = await describeCall(api, bot, 'editMessageText', {
+      chat_id: chatId,
+      message_id: trimmedMessage.message_id,
+      text: '😀 hello',
+      entities: [{ type: 'italic', offset: 3, length: 5 }],
+    });
+
+    const historyPath = chatType === 'private'
+      ? `${sessionPath}/accounts/${scenario.ada.id}/conversations/private/${bot.bot.id}/messages`
+      : `${sessionPath}/accounts/${scenario.ada.id}/conversations/supergroup/${chatId}/messages`;
+    const { body: history } = await requestJson<{ messages: Array<{ text?: string }> }>(
+      api,
+      'GET',
+      historyPath,
+    );
+
+    assertEquals(
+      [
+        okTextStatus,
+        overTextFailure,
+        okCaptionStatus,
+        overCaptionFailure,
+        okKeyboardStatus,
+        (okKeyboardResult as { reply_markup?: unknown }).reply_markup,
+        overCallbackDataFailure,
+        history.messages.some((message) => message.text === 'Refused button'),
+        trimmedStatus,
+        [trimmedMessage.text, trimmedMessage.entities],
+        entityEditStatus,
+        (entityEditResult as { entities?: unknown }).entities,
+        unchangedEditFailure,
+      ],
+      [
+        200,
+        [400, 'Bad Request: message is too long'],
+        200,
+        [400, 'Bad Request: message caption is too long'],
+        200,
+        { inline_keyboard: [[{ text: 'OK', callback_data: maxCallbackData }]] },
+        [400, 'Bad Request: BUTTON_DATA_INVALID'],
+        false,
+        200,
+        ['😀 hello', [{ offset: 3, length: 5, type: 'bold' }]],
+        200,
+        [{ offset: 3, length: 5, type: 'italic' }],
+        [
+          400,
+          'Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message',
+        ],
+      ],
+      `Expected ${chatType} code-point, UTF-8 callback byte, and post-trim entity rules`,
+    );
+  });
 }
 
 Deno.test("a join request's contact grant lets a bot send to the requester before the chat starts", async () => {

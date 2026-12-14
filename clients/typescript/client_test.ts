@@ -1,9 +1,7 @@
-import { assertEquals } from '@std/assert';
-import { accountProfileSchema } from '../../src/api/contracts/accounts.ts';
+import { assertEquals, assertRejects } from '@std/assert';
 import { TEST_PUBLIC_ORIGIN } from '../../tests/support/emulation_api.ts';
 import { assertEqualsInFieldOrder } from '../../tests/support/field_order_assertion.ts';
 import { createTestInProcessEmulator } from '../../tests/support/emulation_api.ts';
-import { MAX_TELEGRAM_USER_ID } from '../../src/protocol/telegram_identity.ts';
 import {
   type Audio,
   ButtonSelectionError,
@@ -11,26 +9,10 @@ import {
   richMessageToPlainText,
   TelegramEmulationClient,
 } from './mod.ts';
-
-Deno.test('TypeScript client validates the official Telegram user ID range', () => {
-  const accountProfile = {
-    id: MAX_TELEGRAM_USER_ID,
-    is_bot: false as const,
-    first_name: 'Ada',
-  };
-
-  if (!accountProfileSchema.safeParse(accountProfile).success) {
-    throw new Error('Expected the maximum Telegram user ID to be valid');
-  }
-  if (
-    accountProfileSchema.safeParse({
-      ...accountProfile,
-      id: MAX_TELEGRAM_USER_ID + 1,
-    }).success
-  ) {
-    throw new Error('Expected IDs above the Telegram user range to be invalid');
-  }
-});
+import {
+  TEST_ACTION_RECEIPT,
+  TEST_ACTION_RECEIPT_HEADERS,
+} from './test_support/action_receipt_headers.ts';
 
 Deno.test('TypeScript client manages all currently implemented session resources', async () => {
   await using emulator = createTestInProcessEmulator();
@@ -2050,25 +2032,82 @@ Deno.test('TypeScript client reports HTTP failures with request details', async 
   throw new Error('Expected a request for an ended session to fail');
 });
 
-Deno.test('TypeScript client rejects a successful response that violates the contract', async () => {
-  const client = new TelegramEmulationClient('http://emulator.example:9000', {
-    fetch: () => Promise.resolve(Response.json({ id: 1, botApiRoot: false }, { status: 201 })),
+Deno.test('TypeScript client rejects successful action and read responses that violate their contract, keeping status and raw body', async () => {
+  const malformedActionBody = '{\n  "id": 1,\n  "botApiRoot": false\n}';
+  const actionClient = new TelegramEmulationClient('http://emulator.example:9000', {
+    fetch: () =>
+      Promise.resolve(
+        new Response(malformedActionBody, {
+          status: 201,
+          headers: { ...TEST_ACTION_RECEIPT_HEADERS, 'Content-Type': 'application/json' },
+        }),
+      ),
   });
+  const actionError = await assertRejects(
+    () => actionClient.createSession(),
+    EmulationClientError,
+    'does not match its contract',
+  );
+  assertEquals(
+    [actionError.status, actionError.responseBody],
+    [201, malformedActionBody],
+    'Expected malformed action response to preserve status and raw body',
+  );
 
-  try {
-    await client.createSession();
-  } catch (error) {
-    if (
-      error instanceof EmulationClientError &&
-      error.status === 201 &&
-      error.message.includes('does not match its contract')
-    ) {
-      return;
-    }
-    throw error;
-  }
-
-  throw new Error('Expected the client to reject an invalid session response');
+  const malformedReadBody = '{\n  "messages": [{ "message_id": 0 }]\n}';
+  const readClient = new TelegramEmulationClient('http://emulator.example:9000', {
+    fetch: (input) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : input);
+      const sessionId = TEST_ACTION_RECEIPT.sessionId;
+      if (pathname === '/sessions') {
+        return Promise.resolve(
+          Response.json(
+            {
+              id: sessionId,
+              botApiRoot: 'http://emulator.example:9000/bot-api/',
+              uploadProfile: 'cloud',
+            },
+            {
+              status: 201,
+              headers: { ...TEST_ACTION_RECEIPT_HEADERS, Location: `/sessions/${sessionId}` },
+            },
+          ),
+        );
+      }
+      if (pathname === `/sessions/${sessionId}/accounts`) {
+        return Promise.resolve(
+          Response.json(
+            { account: { id: 1, is_bot: false, first_name: 'Ada' } },
+            {
+              status: 201,
+              headers: {
+                ...TEST_ACTION_RECEIPT_HEADERS,
+                Location: `/sessions/${sessionId}/accounts/1`,
+              },
+            },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(malformedReadBody, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    },
+  });
+  const { result: session } = await readClient.createSession();
+  const { result: { account } } = await session.createAccount({ first_name: 'Ada' });
+  const readError = await assertRejects(
+    () => account.getMessages({ chat: { type: 'private', botId: 2 } }),
+    EmulationClientError,
+    'does not match its contract',
+  );
+  assertEquals(
+    [readError.status, readError.responseBody],
+    [200, malformedReadBody],
+    'Expected malformed read response to preserve status and raw body',
+  );
 });
 
 Deno.test('TypeScript client shares contacts and locations and answers their requests', async () => {
@@ -2219,16 +2258,25 @@ Deno.test('TypeScript client registers web resources that bots send files from',
   const content = new TextEncoder().encode('PK\u0003\u0004');
 
   const { result: resource } = await session.registerWebResource({
-    url: 'https://files.example.com/Archive.zip',
+    url: 'https://FILES.example.com/Archive.zip',
     content_type: 'application/zip',
     content,
+  });
+  const { result: missingResource } = await session.registerWebResource({
+    url: 'files.example.com/missing',
+    status: 404,
   });
   assertEqualsInFieldOrder(resource, {
     url: 'https://files.example.com/Archive.zip',
     status: 200,
     content_type: 'application/zip',
     content_length: content.length,
-  }, 'Expected the registered resource');
+  }, 'Expected the registered resource in canonical URL form');
+  assertEqualsInFieldOrder(missingResource, {
+    url: 'http://files.example.com/missing',
+    status: 404,
+    content_length: 0,
+  }, 'Expected an empty 404 resource in canonical URL form');
 
   const response = await fetch(`${session.botApiRoot}/bot${token}/sendDocument`, {
     method: 'POST',

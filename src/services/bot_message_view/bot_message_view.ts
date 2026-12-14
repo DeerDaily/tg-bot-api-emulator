@@ -420,14 +420,11 @@ export class BotMessageViewService {
   }
 
   /**
-   * Returns a change of a bot's standing in a group as the bot receives it. The member must be a
-   * bot, and the chat a basic group or a supergroup.
+   * Returns a change of a bot's standing in a supergroup as the bot receives it. The member must
+   * be a bot.
    */
   viewBotMembershipChangeForBot(event: ChatMemberStatusChangedEvent): BotApiMyChatMemberUpdated {
     const { chat } = event;
-    if (chat.kind === 'channel') {
-      throw new Error(`Bot ${event.memberId} cannot be a member of channel ${chat.id}`);
-    }
     const actor = this.#findUser(event.actorId);
     if (actor === undefined) {
       throw new Error(`User ${event.actorId} that changed a membership does not exist`);
@@ -446,8 +443,7 @@ export class BotMessageViewService {
   }
 
   /**
-   * Returns a change of a user's standing in a group as an administrator bot observes it. The chat
-   * must be a basic group or a supergroup.
+   * Returns a change of a user's standing in a supergroup as an administrator bot observes it.
    *
    * Call it as the change is published: whether the bot may edit the member as an administrator
    * is read from the memberships the change left, which also decide it for the member's old
@@ -458,9 +454,6 @@ export class BotMessageViewService {
     observerBotId: number,
   ): BotApiChatMemberUpdated {
     const { chat } = event;
-    if (chat.kind === 'channel') {
-      throw new Error(`Channel ${chat.id} has no chat member updates`);
-    }
     const actor = this.#findUser(event.actorId);
     if (actor === undefined) {
       throw new Error(`User ${event.actorId} that changed a membership does not exist`);

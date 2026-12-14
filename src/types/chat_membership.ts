@@ -80,7 +80,7 @@ export function findCustomTitleViolation(title: string): CustomTitleViolation | 
  * permissions allow it too. The restriction lasts while the user leaves and joins again, as
  * Telegram keeps it, until it is lifted, or the user is banned or promoted.
  */
-export interface ChatMemberRestriction {
+interface ChatMemberRestriction {
   /**
    * The permissions the user keeps, which never include every permission: TDLib's
    * `DialogParticipantStatus::Restricted` treats a user that keeps them all as unrestricted.
@@ -97,7 +97,7 @@ export interface ChatMemberRestriction {
  * A restricted user's standing, by the Bot API's status name, whether it is a member or not, as
  * the Bot API's `ChatMemberRestricted.is_member` tells.
  */
-export type RestrictedChatMemberStatus<IsMember extends boolean = boolean> =
+type RestrictedChatMemberStatus<IsMember extends boolean = boolean> =
   & { readonly status: 'restricted'; readonly isMember: IsMember }
   & ChatMemberRestriction;
 

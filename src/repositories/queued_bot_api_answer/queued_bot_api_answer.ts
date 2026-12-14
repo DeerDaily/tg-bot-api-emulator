@@ -1,11 +1,11 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 
 /**
  * Answers of one kind that a test queues for a bot's next Bot API calls, so that the calls receive
  * them instead of running.
  */
-export interface QueuedBotApiAnswers {
+interface QueuedBotApiAnswers {
   /**
    * The Bot API method whose calls receive the answers, by its current name; omitted for calls of
    * any method.
@@ -24,7 +24,7 @@ export class QueuedBotApiAnswerRepository<TQueuedAnswers extends QueuedBotApiAns
   readonly #queuedAnswersByBotId: TransactionalMap<number, readonly TQueuedAnswers[]>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#queuedAnswersByBotId = new TransactionalMap(staging);
   }
 

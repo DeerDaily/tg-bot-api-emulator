@@ -21,7 +21,7 @@ import type {
 /** A message showing a poll, as an account that can read its chat addresses it. */
 export type AccountPollMessageKey = AccountChatMessageKey;
 
-export interface SetAccountPollAnswerInput extends AccountPollMessageKey {
+interface SetAccountPollAnswerInput extends AccountPollMessageKey {
   /**
    * The positions of the chosen options, counted from 0, in any order; a repeated position counts
    * once. None retracts the account's answer.
@@ -34,19 +34,19 @@ export interface SetAccountPollAnswerInput extends AccountPollMessageKey {
  * does not exist or the account is no member of it, the chat has no such message, or the message
  * shows no poll.
  */
-export type PollMessageLookupFailureReason =
+type PollMessageLookupFailureReason =
   | AccountChatMessageLookupFailureReason
   | 'message_has_no_poll';
 
 /** A poll an account found through a message showing it, with the account's own answer. */
-export interface AccountPollAnswer {
+interface AccountPollAnswer {
   readonly poll: Poll;
   readonly message: ChatMessage;
   /** The options the account chose, as positions in increasing order; none without an answer. */
   readonly chosenOptionPositions: readonly number[];
 }
 
-export type GetAccountPollAnswerResult =
+type GetAccountPollAnswerResult =
   | ({ readonly found: true } & AccountPollAnswer)
   | { readonly found: false; readonly reason: PollMessageLookupFailureReason };
 
@@ -55,7 +55,7 @@ export type GetAccountPollAnswerResult =
  * no such poll, a poll without a closing time, which stays open until it is stopped, or a poll
  * that is already closed.
  */
-export type ExpirePollResult =
+type ExpirePollResult =
   | { readonly expired: true; readonly poll: Poll }
   | {
     readonly expired: false;
@@ -66,16 +66,16 @@ export type ExpirePollResult =
  * Why an account cannot stop the poll of a message it found: the account did not send the
  * message, as `canAccountEditMessage` decides, or the poll is already closed.
  */
-export type AccountPollStopFailureReason = 'poll_not_stoppable' | 'poll_already_closed';
+type AccountPollStopFailureReason = 'poll_not_stoppable' | 'poll_already_closed';
 
-export type StopAccountPollResult =
+type StopAccountPollResult =
   | { readonly stopped: true; readonly poll: Poll; readonly message: ChatMessage }
   | {
     readonly stopped: false;
     readonly reason: PollMessageLookupFailureReason | AccountPollStopFailureReason;
   };
 
-export type SetAccountPollAnswerResult =
+type SetAccountPollAnswerResult =
   | ({ readonly answered: true } & AccountPollAnswer)
   | {
     readonly answered: false;

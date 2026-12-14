@@ -16,11 +16,11 @@ interface BotRateLimitServiceDependencies {
   readonly rateLimitResponses: RateLimitResponseQueues;
 }
 
-export type QueueRateLimitResponsesResult =
+type QueueRateLimitResponsesResult =
   | { readonly queued: true; readonly responses: QueuedRateLimitResponses }
   | { readonly queued: false; readonly reason: 'bot_not_found' };
 
-export type ListRateLimitResponsesResult =
+type ListRateLimitResponsesResult =
   | { readonly found: true; readonly responses: readonly QueuedRateLimitResponses[] }
   | { readonly found: false; readonly reason: 'bot_not_found' };
 

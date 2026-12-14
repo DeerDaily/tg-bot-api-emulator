@@ -5,7 +5,7 @@
  */
 
 /** An HTTP URL as TDLib's `parse_url` reads it. */
-export interface HttpUrl {
+interface HttpUrl {
   readonly protocol: 'http' | 'https';
   readonly userinfo: string;
   /** Lowercased in ASCII. */
@@ -17,7 +17,7 @@ export interface HttpUrl {
   readonly query: string;
 }
 
-export type HttpUrlParsing =
+type HttpUrlParsing =
   | { readonly parsed: true; readonly url: HttpUrl }
   | { readonly parsed: false; readonly error: string };
 

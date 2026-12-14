@@ -3,7 +3,7 @@ import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { PrivateConversationKey } from '../../types/virtual_chat.ts';
 
-export type ChangeBotBlockResult =
+type ChangeBotBlockResult =
   | { readonly applied: true }
   | { readonly applied: false; readonly reason: 'account_not_found' | 'bot_not_found' };
 

@@ -2,9 +2,11 @@
  * The HTTP harness through which tests talk to an emulator running in the test's own process:
  * building the emulator, creating sessions on it, and exchanging JSON with its routes.
  */
+import type { z } from 'zod';
 import { createEmulationApi } from '../../src/api/mod.ts';
 import type { WallClock } from '../../src/timing/session/session_timing.ts';
 import type { UploadProfile } from '../../src/types/upload_profile.ts';
+import type { ControlErrorBody } from '../../clients/typescript/mod.ts';
 import {
   createInProcessEmulatorWithHandler,
   type InProcessEmulator,
@@ -96,7 +98,7 @@ export async function createSession(
  * An in-process test emulator holding one session. Disposing of it, as `await using` does,
  * disposes of the emulator, which ends the session.
  */
-export interface TestSession extends AsyncDisposable {
+interface TestSession extends AsyncDisposable {
   readonly api: TestInProcessEmulator;
   readonly sessionPath: string;
 }
@@ -153,4 +155,65 @@ export async function requestJson<Body>(
 /** The `RequestInit` of a `method` request carrying `body` as its JSON body. */
 export function jsonRequest(method: 'PATCH' | 'POST' | 'PUT', body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
+/**
+ * Sends a request to `api`, verifies that the response has `expectedStatus`, and parses its JSON
+ * body with `schema`, failing loudly on any status or schema mismatch.
+ */
+export async function requestContractJson<Schema extends z.ZodType>(
+  api: EmulationApi,
+  method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT',
+  path: string,
+  expectedStatus: number,
+  schema: Schema,
+  body?: unknown,
+): Promise<z.output<Schema>> {
+  const response = await api.request(path, {
+    method,
+    ...(body === undefined
+      ? {}
+      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  if (response.status !== expectedStatus) {
+    throw new Error(
+      `Expected ${method} ${path} to answer ${expectedStatus}, received ${response.status}: ${text}`,
+    );
+  }
+  return schema.parse(JSON.parse(text));
+}
+
+export interface RefusalDescription {
+  readonly status: number;
+  readonly reason: string;
+  readonly issues?: readonly {
+    readonly source: string;
+    readonly path: readonly (string | number)[];
+    readonly code: string;
+  }[];
+}
+
+/** The status and reason of a refusal, and the source, path and code of each of its issues. */
+export function describeRefusal(
+  { status, body }: { status: number; body: ControlErrorBody },
+): RefusalDescription {
+  return {
+    status,
+    reason: body.reason,
+    issues: body.issues?.map(({ source, path, code }) => ({ source, path, code })),
+  };
+}
+
+/** A `400 invalid_request` refusal reporting one issue at `path` in `source`. */
+export function invalidRequest(
+  source: string,
+  path: string | readonly (string | number)[],
+  code: string,
+): RefusalDescription {
+  return {
+    status: 400,
+    reason: 'invalid_request',
+    issues: [{ source, path: typeof path === 'string' ? [path] : path, code }],
+  };
 }

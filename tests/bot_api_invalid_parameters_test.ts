@@ -47,13 +47,10 @@ Deno.test('the editing methods name the parameter that does not fit their schema
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected each refusal to name the first offending parameter path, without its value',
   );
 });
@@ -84,13 +81,10 @@ Deno.test('the forward and copy methods name the parameter that does not fit the
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected each refusal to name the first offending parameter path, without its value',
   );
 });
@@ -126,13 +120,10 @@ Deno.test('the forward and copy methods give the official server descriptions fo
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     "Expected Telegram's description for JSON it cannot read, and empty text read as none",
   );
 });
@@ -148,7 +139,7 @@ Deno.test('parameters a reader refuses after the schema keep the description wit
   });
   assertEquals(
     answer,
-    [400, 'Bad Request: invalid editMessageMedia parameters'],
+    [400, false, 400, 'Bad Request: invalid editMessageMedia parameters'],
     'Expected the reader to keep its description',
   );
   // Caption entities are a list to the schema; their reader refuses an offset written as text.
@@ -161,7 +152,7 @@ Deno.test('parameters a reader refuses after the schema keep the description wit
   });
   assertEquals(
     copyAnswer,
-    [400, 'Bad Request: invalid copyMessage parameters'],
+    [400, false, 400, 'Bad Request: invalid copyMessage parameters'],
     'Expected the caption reader to keep its description',
   );
 });
@@ -197,13 +188,10 @@ Deno.test('the chat information methods name the parameter that does not fit the
     ['setChatPermissions', { permissions: {} }, 'Bad Request: chat_id is empty'],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected each refusal from the first step that refuses, naming a schema path without its value',
   );
 });
@@ -226,7 +214,7 @@ Deno.test('getFile names the parameter that does not fit its schema, then requir
   }
   assertEquals(
     answers,
-    cases.map(([, description]) => [400, description]),
+    cases.map(([, description]) => [400, false, 400, description]),
     'Expected the schema to be read before the file is required',
   );
 });
@@ -265,13 +253,10 @@ Deno.test('the update delivery methods name the parameter that does not fit thei
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected each refusal from the first step that refuses, naming a schema path without its value',
   );
 });
@@ -304,13 +289,10 @@ Deno.test('the bot settings methods name the parameter that does not fit their s
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected a schema refusal to name its path, and a reader refusal to keep its description',
   );
 });
@@ -355,13 +337,10 @@ Deno.test('the query answer methods name the parameter that does not fit their s
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     "Expected a schema refusal to name its path, or to give Telegram's own description",
   );
 });
@@ -416,13 +395,10 @@ Deno.test('a JSON parameter is refused only once the parameters read before it f
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected each JSON parameter to be refused where the official server reads it',
   );
 });
@@ -461,13 +437,10 @@ Deno.test('the deletion and reaction methods name the parameter that does not fi
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     "Expected a schema refusal to name its path, or to give Telegram's own description",
   );
 });
@@ -505,13 +478,10 @@ Deno.test('link_preview_options that is not JSON gets the official server descri
     ],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     "Expected Telegram's description for options it cannot read, and empty text read as none",
   );
 });
@@ -561,13 +531,10 @@ Deno.test('the sending methods name the parameter that does not fit their schema
     ['sendSticker', { chat_id: 1 }, 'Bad Request: there is no sticker in the request'],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     "Expected a schema refusal to name its path, and a step's refusal to keep Telegram's words",
   );
 });
@@ -594,13 +561,10 @@ Deno.test('the pinning methods name the parameter that does not fit their schema
     ['pinChatMessage', { message_id: 1 }, 'Bad Request: chat_id is empty'],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected a schema refusal to name its path, and the chat read before the message',
   );
 });
@@ -659,13 +623,10 @@ Deno.test('the member administration methods name the parameter that does not fi
     ['restrictChatMember', { user_id: 2, permissions: {} }, 'Bad Request: chat_id is empty'],
   ];
 
-  const answers = [];
-  for (const [method, parameters] of cases) {
-    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
-  }
-  assertEquals(
-    answers,
-    cases.map(([, , description]) => [400, description]),
+  await expectInvalidParameterCases(
+    api,
+    botApiPath,
+    cases,
     'Expected each refusal from the first step that refuses, naming a schema path without its value',
   );
 });
@@ -679,17 +640,39 @@ async function createFixture() {
   return { api, botApiPath, [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync() };
 }
 
-/** Calls a Bot API method with JSON parameters, answering with the status and description. */
+/** Runs invalid-parameter cases and checks HTTP status, ok: false, matching error_code, and description. */
+async function expectInvalidParameterCases(
+  api: EmulationApi,
+  botApiPath: string,
+  cases: readonly (readonly [method: string, parameters: object, description: string])[],
+  message: string,
+): Promise<void> {
+  const answers = [];
+  for (const [method, parameters] of cases) {
+    answers.push(await callBotApi(api, `${botApiPath}/${method}`, parameters));
+  }
+  assertEquals(
+    answers,
+    cases.map(([, , description]) => [400, false, 400, description]),
+    message,
+  );
+}
+
+/** Calls a Bot API method with JSON parameters, answering with status, ok, error_code, and description. */
 async function callBotApi(
   api: EmulationApi,
   path: string,
   parameters: object,
-): Promise<readonly [number, string | undefined]> {
+): Promise<readonly [number, boolean | undefined, number | undefined, string | undefined]> {
   const response = await api.request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(parameters),
   });
-  const answer = await response.json() as { readonly description?: string };
-  return [response.status, answer.description];
+  const answer = await response.json() as {
+    readonly ok?: boolean;
+    readonly error_code?: number;
+    readonly description?: string;
+  };
+  return [response.status, answer.ok, answer.error_code, answer.description];
 }

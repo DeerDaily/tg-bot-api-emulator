@@ -1,7 +1,8 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { MessageBoxRepository } from '../src/repositories/message_box/message_box.ts';
 
 Deno.test('MessageBoxRepository numbers each owner message box independently and resolves IDs back', () => {
-  const messageBoxes = new MessageBoxRepository();
+  const messageBoxes = new MessageBoxRepository(createTestChangeJournal());
 
   const assignedMessageIds = [
     messageBoxes.assignMessageId(1, 'first'),
@@ -41,7 +42,7 @@ Deno.test('MessageBoxRepository numbers each owner message box independently and
 });
 
 Deno.test('MessageBoxRepository rejects assigning a message twice in one box', () => {
-  const messageBoxes = new MessageBoxRepository();
+  const messageBoxes = new MessageBoxRepository(createTestChangeJournal());
   messageBoxes.assignMessageId(1, 'first');
 
   let rejected = false;

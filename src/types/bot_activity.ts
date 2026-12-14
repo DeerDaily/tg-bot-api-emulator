@@ -18,16 +18,16 @@ export type BotActivityEntry =
   | UpdateConfirmedEntry
   | WebhookAttemptFailedEntry;
 
-export type BotActivityKind = BotActivityEntry['kind'];
+type BotActivityKind = BotActivityEntry['kind'];
 
 /** How a bot's call reached the emulator: as an HTTP request, or in a webhook's response. */
 export type BotApiCallTransport = 'http' | 'webhook_reply';
 
 /** How updates reach a bot: by its `getUpdates` requests, or by requests to its webhook. */
-export type BotUpdateTransport = 'polling' | 'webhook';
+type BotUpdateTransport = 'polling' | 'webhook';
 
 /** A file a call uploaded, described without its content. */
-export interface UploadedFileDescription {
+interface UploadedFileDescription {
   /** The multipart field that carried the file. */
   readonly fieldName: string;
   readonly fileName: string;
@@ -77,7 +77,7 @@ export interface BotApiCallEntry {
  * An update handed to a bot: in a `getUpdates` answer, or in a request to its webhook. An update
  * that is handed over again, because the bot did not confirm it, is recorded each time.
  */
-export interface UpdateDeliveredEntry {
+interface UpdateDeliveredEntry {
   readonly position: number;
   readonly kind: 'update_delivered';
   readonly botId: number;
@@ -98,7 +98,7 @@ export interface UpdateDeliveredEntry {
  * An update the bot confirmed: by a `getUpdates` offset beyond it, or by a webhook's successful
  * answer to it, after any method the answer names has run.
  */
-export interface UpdateConfirmedEntry {
+interface UpdateConfirmedEntry {
   readonly position: number;
   readonly kind: 'update_confirmed';
   readonly botId: number;
@@ -115,7 +115,7 @@ export interface UpdateConfirmedEntry {
  * An attempt to deliver an update to a webhook that failed, which leaves the update pending until
  * the attempt's retry is released.
  */
-export interface WebhookAttemptFailedEntry {
+interface WebhookAttemptFailedEntry {
   readonly position: number;
   readonly kind: 'webhook_attempt_failed';
   readonly botId: number;
