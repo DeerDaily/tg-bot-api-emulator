@@ -21,12 +21,25 @@ type OperationMatch =
   | {
     readonly kind: 'operation';
     readonly operation: DocumentedOperation;
-    /** Percent-decoded, by parameter name. */
+    /** Percent-decoded once, by parameter name. */
     readonly pathParameters: ReadonlyMap<string, string>;
   }
   /** The document lists the path but describes no operation for the request's method on it. */
-  | { readonly kind: 'undocumented-operation'; readonly pathTemplate: string }
-  | { readonly kind: 'undocumented-path' };
+  | {
+    readonly kind: 'undocumented-operation';
+    readonly pathTemplate: string;
+    /** Path segments after splitting on `/` and percent-decoding each segment once. */
+    readonly decodedSegments: readonly string[];
+  }
+  | {
+    readonly kind: 'undocumented-path';
+    /** Path segments after splitting on `/` and percent-decoding each segment once. */
+    readonly decodedSegments: readonly string[];
+  }
+  | {
+    readonly kind: 'malformed-path';
+    readonly reason: string;
+  };
 
 interface CompiledPathTemplate {
   readonly pathTemplate: string;
@@ -56,22 +69,44 @@ export class OperationMatcher {
 
   /** `path` is the request URL's path, still percent-encoded. */
   match(method: string, path: string): OperationMatch {
-    const requestSegments = path.split('/');
+    const decodedSegments = decodePathSegments(path);
+    if (decodedSegments === undefined) {
+      return {
+        kind: 'malformed-path',
+        reason: 'the request path contains invalid percent-encoding',
+      };
+    }
+    const botApiSegments = withCurrentBotApiMethodName(decodedSegments);
     for (const pathTemplate of this.#pathTemplates) {
       const pathParameters = matchSegments(
         pathTemplate.segments,
-        pathTemplate.followsBotApiConventions
-          ? withCurrentBotApiMethodName(requestSegments)
-          : requestSegments,
+        pathTemplate.followsBotApiConventions ? botApiSegments : decodedSegments,
       );
       if (pathParameters === undefined) continue;
       const operation = findOperation(pathTemplate, method.toLowerCase());
       return operation === undefined
-        ? { kind: 'undocumented-operation', pathTemplate: pathTemplate.pathTemplate }
+        ? {
+          kind: 'undocumented-operation',
+          pathTemplate: pathTemplate.pathTemplate,
+          decodedSegments,
+        }
         : { kind: 'operation', operation, pathParameters };
     }
-    return { kind: 'undocumented-path' };
+    return { kind: 'undocumented-path', decodedSegments };
   }
+}
+
+/** Splits `path` on `/` and percent-decodes each segment once; `undefined` on malformed encoding. */
+function decodePathSegments(path: string): readonly string[] | undefined {
+  const decoded: string[] = [];
+  for (const segment of path.split('/')) {
+    try {
+      decoded.push(decodeURIComponent(segment));
+    } catch {
+      return undefined;
+    }
+  }
+  return decoded;
 }
 
 /** `requestSegments` with a final older Bot API method name replaced by its current name. */
@@ -131,12 +166,12 @@ function compilePathTemplate(
 
 function matchSegments(
   templateSegments: readonly CompiledSegment[],
-  requestSegments: readonly string[],
+  decodedRequestSegments: readonly string[],
 ): Map<string, string> | undefined {
-  if (templateSegments.length !== requestSegments.length) return undefined;
+  if (templateSegments.length !== decodedRequestSegments.length) return undefined;
   const pathParameters = new Map<string, string>();
   for (const [index, templateSegment] of templateSegments.entries()) {
-    const requestSegment = requestSegments[index];
+    const requestSegment = decodedRequestSegments[index];
     if (templateSegment.kind === 'literal') {
       const matches = templateSegment.ignoresCase
         ? templateSegment.text.toLowerCase() === requestSegment.toLowerCase()
@@ -147,21 +182,10 @@ function matchSegments(
     const captured = templateSegment.pattern.exec(requestSegment);
     if (captured === null) return undefined;
     for (const [parameterIndex, parameterName] of templateSegment.parameterNames.entries()) {
-      const encodedValue = captured[parameterIndex + 1];
-      const decodedValue = decodePathParameter(encodedValue);
-      if (decodedValue === undefined) return undefined;
-      pathParameters.set(parameterName, decodedValue);
+      pathParameters.set(parameterName, captured[parameterIndex + 1]);
     }
   }
   return pathParameters;
-}
-
-function decodePathParameter(encodedValue: string): string | undefined {
-  try {
-    return decodeURIComponent(encodedValue);
-  } catch {
-    return undefined;
-  }
 }
 
 function escapeRegExp(text: string): string {

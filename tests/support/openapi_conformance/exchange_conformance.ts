@@ -17,7 +17,10 @@ import {
   findResponseViolations,
   type SerializedResponse,
 } from './response_conformance.ts';
-import { findUndocumentedRouteAllowance } from './undocumented_route_allowances.ts';
+import {
+  findAllowedUndocumentedResponseViolations,
+  findUndocumentedRouteAllowance,
+} from './undocumented_route_allowances.ts';
 
 interface CheckedRequest {
   readonly method: string;
@@ -52,15 +55,31 @@ export class OpenApiConformanceChecker {
     const path = request.url.pathname;
     const recordedRequest = { method: request.method, path, query: request.url.search };
     const match = this.#matcher.match(request.method, path);
+    if (match.kind === 'malformed-path') {
+      return {
+        request: recordedRequest,
+        status: response.status,
+        route: { kind: 'undocumented' },
+        violations: [match.reason],
+      };
+    }
     if (match.kind !== 'operation') {
       const pathTemplate = match.kind === 'undocumented-operation' ? match.pathTemplate : undefined;
-      const allowance = findUndocumentedRouteAllowance({ path, pathTemplate });
+      const allowance = findUndocumentedRouteAllowance({
+        method: request.method,
+        pathTemplate,
+        decodedSegments: match.decodedSegments,
+      });
       if (allowance !== undefined) {
         return {
           request: recordedRequest,
           status: response.status,
           route: { kind: 'allowed-undocumented', allowanceReason: allowance.reason },
-          violations: [],
+          violations: findAllowedUndocumentedResponseViolations(
+            allowance,
+            response,
+            this.#validator,
+          ),
         };
       }
       return {

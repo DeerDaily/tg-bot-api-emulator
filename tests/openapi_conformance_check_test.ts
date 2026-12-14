@@ -13,6 +13,7 @@ import { OpenApiConformanceChecker } from './support/openapi_conformance/exchang
 import type { ExchangeRecord } from './support/openapi_conformance/exchange_record.ts';
 import { JsonSchemaValidator } from './support/openapi_conformance/json_schema_validator.ts';
 import { readOpenApiDocument } from './support/openapi_conformance/openapi_document.ts';
+import { OperationMatcher } from './support/openapi_conformance/operation_matcher.ts';
 
 const FIXTURE_DOCUMENT_URL = new URL(
   './fixtures/openapi_conformance/openapi.yaml',
@@ -268,7 +269,11 @@ Deno.test('the conformance check reads form, deepObject and JSON query parameter
 
 Deno.test('the conformance check rejects undocumented routes, except those tests call on purpose', async () => {
   const { checkedApi, records } = createCheckedFixtureApi((api) => {
-    api.all('*', (context) => context.json({ ok: false, error_code: 404 }, 404));
+    api.all('*', (context) =>
+      context.json(
+        { ok: false, error_code: 404, description: 'Not Found' },
+        404,
+      ));
   });
 
   await expectConformanceError(
@@ -279,13 +284,281 @@ Deno.test('the conformance check rejects undocumented routes, except those tests
     checkedApi.request(WIDGETS_PATH, { method: 'PUT' }),
     'the document describes no PUT operation on /sessions/{sessionId}/widgets',
   );
+  await expectConformanceError(
+    checkedApi.request(`${BOT_API_PATH}/getMe`, { method: 'DELETE' }),
+    'the document describes no DELETE operation on /sessions/{sessionId}/bot-api/bot{token}/getMe',
+  );
+  await expectConformanceError(
+    checkedApi.request(`${BOT_API_PATH}/sendDice`, { method: 'DELETE' }),
+    'the document describes no DELETE operation on /sessions/{sessionId}/bot-api/bot{token}/{method}',
+  );
+  await expectConformanceError(
+    checkedApi.request('/sessions/s1/bot-api/filess/bot1:secret/photo.jpg'),
+    'the document lists no path that matches the request',
+  );
+
   await checkedApi.request(`${BOT_API_PATH}/sendDice`, { method: 'POST' });
   await checkedApi.request('/sessions/s1/bot-api/getMe');
+  await checkedApi.request(`${BOT_API_PATH}/`);
+  await checkedApi.request(`${BOT_API_PATH}/getMe/extra`);
+  await checkedApi.request('/sessions/s1/bot-api');
+  await checkedApi.request(BOT_API_PATH);
 
   const allowed = records.filter((record) => record.route.kind === 'allowed-undocumented');
-  if (allowed.length !== 2) {
-    throw new Error(`Expected two allowed undocumented requests, received ${allowed.length}`);
+  if (allowed.length !== 6) {
+    throw new Error(`Expected six allowed undocumented requests, received ${allowed.length}`);
   }
+});
+
+Deno.test('the conformance check validates allowed undocumented Bot API error responses', async () => {
+  const badResponses: readonly [
+    string,
+    string,
+    RequestInit | undefined,
+    (api: Hono) => void,
+    string,
+  ][] = [
+    [
+      'missing description',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) => api.all('*', (c) => c.json({ ok: false, error_code: 404 }, 404)),
+      "must have required property 'description'",
+    ],
+    [
+      '2xx status on undocumented route',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) => api.all('*', (c) => c.json({ ok: false, error_code: 200, description: 'OK' }, 200)),
+      'status 200 is not allowed',
+    ],
+    [
+      '5xx status on undocumented route',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) =>
+        api.all('*', (c) => c.json({ ok: false, error_code: 500, description: 'Internal' }, 500)),
+      'status 500 is not allowed',
+    ],
+    [
+      'wrong 4xx status on undocumented route',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) => api.all('*', (c) => c.json({ ok: false, error_code: 400, description: 'Bad' }, 400)),
+      'status 400 is not allowed',
+    ],
+    [
+      '401 on Bot API root without token subresource',
+      '/sessions/s1/bot-api/getMe',
+      undefined,
+      (api) =>
+        api.all(
+          '*',
+          (c) => c.json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401),
+        ),
+      'status 401 is not allowed',
+    ],
+    [
+      '401 on bare bot<token> without trailing slash',
+      BOT_API_PATH,
+      undefined,
+      (api) =>
+        api.all(
+          '*',
+          (c) => c.json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401),
+        ),
+      'status 401 is not allowed',
+    ],
+    [
+      'mismatched error_code',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) =>
+        api.all('*', (c) => c.json({ ok: false, error_code: 400, description: 'Not Found' }, 404)),
+      'error_code 400 does not match HTTP status 404',
+    ],
+    [
+      'retry parameters on non-429 error',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) =>
+        api.all('*', (c) =>
+          c.json(
+            {
+              ok: false,
+              error_code: 404,
+              description: 'Not Found',
+              parameters: { retry_after: 5 },
+            },
+            404,
+          )),
+      'must NOT have additional properties',
+    ],
+    [
+      'Retry-After header on non-429 error',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) =>
+        api.all('*', (c) =>
+          c.json(
+            { ok: false, error_code: 404, description: 'Not Found' },
+            404,
+            { 'Retry-After': '5' },
+          )),
+      'must not include a Retry-After header',
+    ],
+    [
+      'extra property in error body',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) =>
+        api.all(
+          '*',
+          (c) => c.json({ ok: false, error_code: 404, description: 'Not Found', extra: true }, 404),
+        ),
+      'must NOT have additional properties',
+    ],
+    [
+      'control error envelope on Bot API route',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) => api.all('*', (c) => c.json({ reason: 'session_not_found' }, 404)),
+      "must have required property 'ok'",
+    ],
+    [
+      'empty body on Bot API route',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) => api.all('*', (c) => c.body(null, 404)),
+      'documents a JSON body, but has none',
+    ],
+    [
+      'non-JSON content type',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) => api.all('*', (c) => c.text('Not Found', 404)),
+      'expected application/json',
+    ],
+    [
+      'malformed JSON body',
+      `${BOT_API_PATH}/sendDice`,
+      { method: 'POST' },
+      (api) =>
+        api.all('*', (c) => c.body('{bad json', 404, { 'Content-Type': 'application/json' })),
+      'body is not JSON',
+    ],
+  ];
+
+  for (const [label, path, init, defineRoutes, expectedViolation] of badResponses) {
+    const { checkedApi } = createCheckedFixtureApi(defineRoutes);
+    await expectConformanceError(
+      checkedApi.request(path, init),
+      expectedViolation,
+    ).catch((error) => {
+      throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+
+  // Valid 401 on token subresource paths (unknown method and empty trailing method) passes.
+  const { checkedApi } = createCheckedFixtureApi((api) => {
+    api.all(
+      '*',
+      (c) => c.json({ ok: false, error_code: 401, description: 'Unauthorized' }, 401),
+    );
+  });
+  await checkedApi.request(`${BOT_API_PATH}/sendDice`, { method: 'POST' });
+  await checkedApi.request(`${BOT_API_PATH}/`);
+});
+
+Deno.test('the conformance check percent-decodes path segments once and rejects malformed encoding', async () => {
+  const { checkedApi, records } = createCheckedFixtureApi((api) => {
+    api.get(WIDGETS_PATH, (context) => context.json([{ name: 'cog' }]));
+    api.get(
+      '/sessions/s1/files/:fileId',
+      (context) =>
+        context.body(new Uint8Array([1, 2]), 200, { 'Content-Type': 'application/octet-stream' }),
+    );
+    api.on(
+      ['GET', 'POST'],
+      `${BOT_API_PATH}/:method`,
+      (context) => context.json({ ok: true }),
+    );
+  });
+
+  // Encoded control literal, encoded Bot API method, encoded legacy mixed-case alias.
+  await checkedApi.request('/sessions/s1/%77idgets');
+  await checkedApi.request('/sessions/s1/bot-api/%62ot1:secret/%67etMe');
+  await checkedApi.request(`${BOT_API_PATH}/%4BickChatMember`, { method: 'POST' });
+  // Encoded slash, double-encoded slash, and literal plus stay in one path parameter segment.
+  await checkedApi.request('/sessions/s1/files/a%2Fb');
+  await checkedApi.request('/sessions/s1/files/a%252Fb');
+  await checkedApi.request('/sessions/s1/files/a+b');
+
+  const operationIds = records.map(({ route }) =>
+    route.kind === 'documented' ? route.operationId : route.kind
+  );
+  if (
+    operationIds.join() !==
+      'listWidgets,getMe,banChatMember,downloadFile,downloadFile,downloadFile'
+  ) {
+    throw new Error(`Unexpected matched operations: ${operationIds.join()}`);
+  }
+
+  // Control literals remain case-sensitive even when percent-encoded.
+  await expectConformanceError(
+    checkedApi.request('/sessions/s1/%57idgets'),
+    'the document lists no path that matches the request',
+  );
+
+  // Double-encoded method name and encoded slash in method stay unknown (not matched to getMe).
+  const { checkedApi: botErrorApi, records: botErrorRecords } = createCheckedFixtureApi((api) => {
+    api.all(
+      '*',
+      (c) =>
+        c.json({ ok: false, error_code: 404, description: 'Not Found: method not found' }, 404),
+    );
+  });
+  await botErrorApi.request(`${BOT_API_PATH}/%2567etMe`);
+  await botErrorApi.request(`${BOT_API_PATH}/getMe%2Fextra`);
+  if (
+    botErrorRecords.length !== 2 ||
+    !botErrorRecords.every((record) => record.route.kind === 'allowed-undocumented')
+  ) {
+    throw new Error(
+      `Expected double-encoded and slash-containing methods to stay unknown: ${
+        JSON.stringify(botErrorRecords.map((record) => record.route))
+      }`,
+    );
+  }
+
+  // Verify OperationMatcher decodes each segment once without altering literal plus signs.
+  const matcher = new OperationMatcher(readOpenApiDocument(FIXTURE_DOCUMENT_URL));
+  for (
+    const [rawSegment, expectedFileId] of [
+      ['a%2Fb', 'a/b'],
+      ['a%252Fb', 'a%2Fb'],
+      ['a+b', 'a+b'],
+    ] as const
+  ) {
+    const matched = matcher.match('GET', `/sessions/s1/files/${rawSegment}`);
+    if (matched.kind !== 'operation' || matched.pathParameters.get('fileId') !== expectedFileId) {
+      throw new Error(
+        `Expected fileId=${JSON.stringify(expectedFileId)} for ${rawSegment}, received ${
+          JSON.stringify(matched)
+        }`,
+      );
+    }
+  }
+
+  // Malformed percent-encoding and invalid UTF-8 never slip into an undocumented-route allowance.
+  await expectConformanceError(
+    botErrorApi.request(`${BOT_API_PATH}/%ZZ`),
+    'invalid percent-encoding',
+  );
+  await expectConformanceError(
+    botErrorApi.request(`${BOT_API_PATH}/%E0%A4%A`),
+    'invalid percent-encoding',
+  );
 });
 
 Deno.test("Bot API method paths match by GET, without regard to case, and by Telegram's older names", async () => {
