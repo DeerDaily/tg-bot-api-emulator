@@ -468,9 +468,24 @@ function verifyOrdinaryTypeCheckPreflight(): void {
     throw buildParseError(
       'Ordinary `deno check` failed before updating the noUncheckedIndexedAccess baseline; fix all baseline compiler/import errors first',
       lines,
-      0,
+      findDiagnosticFocusLineIndex(lines),
     );
   }
+}
+
+/**
+ * Picks the most useful focus line in raw `deno check` output: the first TypeScript diagnostic
+ * header or `error:` line, falling back to the last non-empty line.
+ */
+export function findDiagnosticFocusLineIndex(lines: readonly string[]): number {
+  const diagnosticIndex = lines.findIndex((line) =>
+    DIAGNOSTIC_HEADER_PATTERN.test(line) || line.startsWith('error:')
+  );
+  if (diagnosticIndex !== -1) return diagnosticIndex;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if ((lines[index] ?? '').trim().length > 0) return index;
+  }
+  return 0;
 }
 
 /**

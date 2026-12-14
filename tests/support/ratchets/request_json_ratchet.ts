@@ -140,7 +140,8 @@ function collectEmulationApiBindings(
 }
 
 /**
- * Unwraps transparent callee wrappers (`ChainExpression`, `TSNonNullExpression`, and
+ * Unwraps transparent runtime and TypeScript expression wrappers (`ChainExpression`,
+ * `TSNonNullExpression`, `TSAsExpression`, `TSSatisfiesExpression`, `TSTypeAssertion`, and
  * `TSInstantiationExpression`) while recording whether explicit type arguments were supplied on
  * either the call or an instantiated callee expression.
  */
@@ -152,14 +153,12 @@ function unwrapCallTarget(call: Deno.lint.CallExpression): {
   let current: Deno.lint.Expression = call.callee;
 
   while (true) {
-    if (current.type === 'ChainExpression') {
-      current = current.expression;
-    } else if (current.type === 'TSNonNullExpression') {
-      current = current.expression;
-    } else if (current.type === 'TSInstantiationExpression') {
+    if (current.type === 'TSInstantiationExpression') {
       if (current.typeArguments.params.length > 0) {
         hasTypeArguments = true;
       }
+      current = current.expression;
+    } else if (isErasedExpressionWrapper(current)) {
       current = current.expression;
     } else {
       return { target: current, hasTypeArguments };
@@ -188,7 +187,7 @@ function isTrackedNamespaceRequestJsonMember(
   member: Deno.lint.MemberExpression,
   namespaceBindings: ReadonlySet<string>,
 ): boolean {
-  const object = unwrapExpressionWrappers(member.object);
+  const object = unwrapErasedExpression(member.object);
   if (object.type !== 'Identifier') return false;
   if (!namespaceBindings.has(object.name) || isIdentifierShadowed(call, object.name)) {
     return false;
@@ -196,9 +195,24 @@ function isTrackedNamespaceRequestJsonMember(
   return isRequestJsonPropertyKey(member);
 }
 
-function unwrapExpressionWrappers(expression: Deno.lint.Expression): Deno.lint.Expression {
+function isErasedExpressionWrapper(
+  expression: Deno.lint.Expression,
+): expression is
+  | Deno.lint.ChainExpression
+  | Deno.lint.TSNonNullExpression
+  | Deno.lint.TSAsExpression
+  | Deno.lint.TSSatisfiesExpression
+  | Deno.lint.TSTypeAssertion {
+  return expression.type === 'ChainExpression' ||
+    expression.type === 'TSNonNullExpression' ||
+    expression.type === 'TSAsExpression' ||
+    expression.type === 'TSSatisfiesExpression' ||
+    expression.type === 'TSTypeAssertion';
+}
+
+function unwrapErasedExpression(expression: Deno.lint.Expression): Deno.lint.Expression {
   let current = expression;
-  while (current.type === 'ChainExpression' || current.type === 'TSNonNullExpression') {
+  while (isErasedExpressionWrapper(current)) {
     current = current.expression;
   }
   return current;
@@ -208,15 +222,19 @@ function isRequestJsonPropertyKey(member: Deno.lint.MemberExpression): boolean {
   if (!member.computed) {
     return member.property.type === 'Identifier' && member.property.name === 'requestJson';
   }
-  if (member.property.type === 'Literal') {
-    return member.property.value === 'requestJson';
+  if (member.property.type === 'PrivateIdentifier') {
+    return false;
+  }
+  const property = unwrapErasedExpression(member.property);
+  if (property.type === 'Literal') {
+    return property.value === 'requestJson';
   }
   if (
-    member.property.type === 'TemplateLiteral' &&
-    member.property.expressions.length === 0 &&
-    member.property.quasis.length === 1
+    property.type === 'TemplateLiteral' &&
+    property.expressions.length === 0 &&
+    property.quasis.length === 1
   ) {
-    return member.property.quasis[0]?.cooked === 'requestJson';
+    return property.quasis[0]?.cooked === 'requestJson';
   }
   return false;
 }
@@ -266,7 +284,8 @@ function nodeShadowsIdentifier(
     case 'StaticBlock':
       return statementsBindName(node.body, name);
     case 'SwitchStatement':
-      return node.cases.some((switchCase) => statementsBindName(switchCase.consequent, name));
+      return child !== node.discriminant &&
+        node.cases.some((switchCase) => statementsBindName(switchCase.consequent, name));
     default:
       return false;
   }

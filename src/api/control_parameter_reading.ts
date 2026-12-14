@@ -166,7 +166,7 @@ function readTextForms(
 ): ReadonlyMap<string, ParameterTextForm> {
   const textForms = new Map<string, ParameterTextForm>();
   for (const [name, parameterSchema] of Object.entries(schema.shape)) {
-    if (serialization[name] !== undefined) continue;
+    if (Object.hasOwn(serialization, name) && serialization[name] !== undefined) continue;
     const { type } = z.toJSONSchema(parameterSchema, { io: 'input' });
     switch (type) {
       case 'string':

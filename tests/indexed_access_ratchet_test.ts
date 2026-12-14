@@ -1,5 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import {
+  findDiagnosticFocusLineIndex,
   parseDenoCheckDiagnostics,
   validateDenoCheckRun,
 } from './support/ratchets/indexed_access_ratchet.ts';
@@ -371,4 +372,14 @@ Deno.test('parseDenoCheckDiagnostics and validateDenoCheckRun reject missing imp
     Error,
     'UNIQUE_MIDDLE_DIAGNOSTIC',
   );
+
+  // Preflight focus helper jumps past long Check progress prefixes to the first TS/error line.
+  const preflightLines = [
+    ...Array.from({ length: 50 }, (_, i) => `Check src/file_${i}.ts`),
+    "TS2307 [ERROR]: Cannot find module './missing.ts'.",
+    '    at file:///workspace/repo/tests/failure.ts:1:22',
+    'error: Type checking failed.',
+  ];
+  assertEquals(findDiagnosticFocusLineIndex(preflightLines), 50);
+  assertEquals(findDiagnosticFocusLineIndex(['Check src/a.ts', 'Check src/b.ts', '']), 1);
 });

@@ -141,6 +141,54 @@ Deno.test('AST scanner individually counts every direct, aliased, namespace, wra
       `,
     },
     {
+      label: 'TSSatisfiesExpression callee',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => (requestJson satisfies typeof requestJson)<number>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'TSAsExpression callee',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => (requestJson as typeof requestJson)<number>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'TSInstantiationExpression wrapped in TSSatisfiesExpression',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => (requestJson<number> satisfies typeof requestJson<number>)(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'TSTypeAssertion angle-bracket callee',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export const f = (api: EmulationApi) => (<typeof requestJson>requestJson)<number>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'namespace computed key wrapped in as const',
+      source: `
+        import * as apiHelpers from './support/emulation_api.ts';
+        export const f = (api: apiHelpers.EmulationApi) => apiHelpers['requestJson' as const]<number>(api, 'GET', '/');
+      `,
+    },
+    {
+      label: 'switch discriminant evaluated before case lexical scope',
+      source: `
+        import { requestJson, type EmulationApi } from './support/emulation_api.ts';
+        export async function f(api: EmulationApi) {
+          switch (await requestJson<number>(api, 'GET', '/')) {
+            case 1 as never:
+              const requestJson = <T>(v: T) => v;
+              return requestJson<string>('a');
+          }
+        }
+      `,
+    },
+    {
       label: 'multiline nested generics with whitespace',
       source: `
         import { requestJson, type EmulationApi } from './support/emulation_api.ts';

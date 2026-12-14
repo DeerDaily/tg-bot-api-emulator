@@ -10,6 +10,10 @@ import {
   type ControlOperationContract,
   defineControlOperation,
 } from '../src/api/contracts/operation_contract.ts';
+import {
+  createPathParameterReader,
+  createQueryReader,
+} from '../src/api/control_parameter_reading.ts';
 import { expirePollContract } from '../src/api/contracts/polls.ts';
 import {
   getSupergroupAdministratorsContract,
@@ -363,4 +367,28 @@ Deno.test('defineControlOperation rejects duplicate or mismatched path placehold
     Error,
     'serializes unknownKey, which is no query parameter',
   );
+});
+
+Deno.test('Path and query parameter readers ignore Object.prototype keys and explicit undefined serialization overrides', () => {
+  const paramsSchema = z.strictObject({ constructor: z.int() });
+  const querySchema = z.strictObject({ toString: z.boolean(), n: z.int() });
+  const contract = defineControlOperation({
+    operationId: 'readPrototypeNamedParameters',
+    method: 'GET',
+    path: '/{constructor}',
+    params: paramsSchema,
+    query: querySchema,
+    querySerialization: { n: undefined },
+    success: { status: 204, body: { kind: 'empty' } },
+    refusals: {},
+  });
+
+  const readPath = createPathParameterReader(contract, paramsSchema);
+  assertEquals(readPath({ constructor: '42' }), { valid: true, value: { constructor: 42 } });
+
+  const readQuery = createQueryReader(contract, querySchema);
+  assertEquals(readQuery(new URLSearchParams('toString=true&n=123')), {
+    valid: true,
+    value: { toString: true, n: 123 },
+  });
 });
