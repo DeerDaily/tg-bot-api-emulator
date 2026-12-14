@@ -1229,7 +1229,7 @@ export function getBotApiUpdateUserId(update: BotApiUpdate): number | undefined 
 /**
  * Every update type name the official Bot API server recognizes in `allowed_updates`, including
  * types the emulator never produces. Mirrors `get_update_type_name` in `telegram-bot-api/Client.cpp`
- * at commit e3e9dd8e5b3d7ab8537cd5a10dc31d5ffa8f82d1.
+ * at https://github.com/tdlib/telegram-bot-api/blob/e3e9dd8e5b3d7ab8537cd5a10dc31d5ffa8f82d1/telegram-bot-api/Client.cpp.
  */
 export const BOT_API_UPDATE_TYPES = [
   'message',

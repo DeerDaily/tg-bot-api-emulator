@@ -1,10 +1,8 @@
 import { MAX_TELEGRAM_USER_ID } from '../../src/protocol/telegram_identity.ts';
 import { assertEquals } from '@std/assert';
-import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
-import {
-  InlineKeyboard,
-} from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/keyboard.ts';
-import { GrammyError } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/core/error.ts';
+import { Bot } from 'grammy/bot.ts';
+import { InlineKeyboard } from 'grammy/convenience/keyboard.ts';
+import { GrammyError } from 'grammy/core/error.ts';
 
 import { createTestSession, jsonRequest, TEST_PUBLIC_ORIGIN } from '../support/emulation_api.ts';
 import { getPrivateMessageHistoryContract } from '../../src/api/contracts/account_messages.ts';

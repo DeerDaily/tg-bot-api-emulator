@@ -4,7 +4,6 @@
 
 These pages describe the standalone HTTP server. A supported method implements the behavior and
 parameters described on its feature page; it does not imply support for every Telegram option.
-Internal types for additional chat kinds do not make those kinds available through HTTP.
 
 ## Intentional deviations and real gaps
 

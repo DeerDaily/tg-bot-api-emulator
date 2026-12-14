@@ -3,8 +3,8 @@ import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
 import { createChatApiFixture } from './support/http_fixtures.ts';
 import { callBotApiWithFiles } from './support/bot_api_requests.ts';
 import { gifImage } from './support/media_samples.ts';
-import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
-import { InputFile } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/types.ts';
+import { Bot } from 'grammy/bot.ts';
+import { InputFile } from 'grammy/types.ts';
 import { type EmulationApi, requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
 
 interface TestPhotoSize {

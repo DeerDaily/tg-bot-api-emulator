@@ -3,8 +3,10 @@
   "entry": [
     "clients/typescript/in_process/mod.ts",
     "clients/typescript/mod.ts",
+    "clients/typescript/test_support/readonly_snapshot_types.ts",
     "docs/clients/typescript/bot_fixture.ts",
     "src/main.ts",
+    "tests/chat_message_model_types.ts",
     "tests/control_operation_contract_types.ts",
     "tests/domain_service_boundary_types.ts",
     "tests/emulation_api_request_json_types.ts",

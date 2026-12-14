@@ -30,6 +30,7 @@
     "ajv": "npm:ajv@8.20.0",
     "ajv-formats": "npm:ajv-formats@3.0.1",
     "fallow": "npm:fallow@3.55.0",
+    "grammy/": "https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/",
     "grammy/types": "https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/types.ts",
     "grammy-types-reference": "https://cdn.jsdelivr.net/gh/grammyjs/types@5.0.0/mod.ts",
     "https://lib.deno.dev/x/grammy@v1/": "https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/",

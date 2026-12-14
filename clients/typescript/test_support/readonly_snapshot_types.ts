@@ -1,7 +1,11 @@
 /**
- * The client's response types, inferred from the control contracts, are readonly all the way down:
- * neither a nested field nor a list of a snapshot can be changed through its type. Each mutation
- * below must fail to type-check; `deno check` reports an `@ts-expect-error` that has no error.
+ * Check-only type assertions proving the client's response types, inferred from the control
+ * contracts, are readonly all the way down: neither a nested field nor a list of a snapshot can be
+ * changed through its type. Each mutation below must fail to type-check; `deno task check` reports
+ * an `@ts-expect-error` that has no error.
+ *
+ * Indexed elements are narrowed before mutation assertions so `noUncheckedIndexedAccess` cannot
+ * mask a regression in readonly protection. Never executed at runtime.
  */
 import type {
   BotApiCallEntry,
@@ -24,10 +28,9 @@ import type {
   WebhookAttempt,
   WebhookAttemptFailedEntry,
   WebhookRetry,
-} from './mod.ts';
+} from '../mod.ts';
 
-/** Mutations of nested fields and lists that the snapshot types must refuse; never called. */
-export function mutateSnapshots(
+function mutateSnapshots(
   session: EmulationSession,
   joinRequest: ChatJoinRequest,
   inviteLink: SupergroupInviteLink,
@@ -61,8 +64,11 @@ export function mutateSnapshots(
   inviteLink.is_revoked = true;
   // @ts-expect-error A list of objects cannot grow.
   call.uploaded_files.push({ field_name: 'document', file_name: 'a.txt', size_bytes: 1 });
-  // @ts-expect-error An object in a list is readonly.
-  call.uploaded_files[0].size_bytes = 0;
+  const firstUploadedFile = call.uploaded_files[0];
+  if (firstUploadedFile !== undefined) {
+    // @ts-expect-error An object in a list is readonly.
+    firstUploadedFile.size_bytes = 0;
+  }
   // @ts-expect-error A record's members are readonly.
   call.parameters.text = 'Changed';
   // @ts-expect-error A nested union's fields are readonly.
@@ -71,8 +77,12 @@ export function mutateSnapshots(
   delivery.update.update_id = 0;
   // @ts-expect-error A nested union's fields are readonly.
   failure.failure.reason = 'timed_out';
-  // @ts-expect-error A list in a list of objects cannot grow.
-  poll.options[0].text_entities?.push(poll.options[0].text_entities[0]);
+  const firstPollOption = poll.options[0];
+  const firstPollEntity = firstPollOption?.text_entities?.[0];
+  if (firstPollOption !== undefined && firstPollEntity !== undefined) {
+    // @ts-expect-error A list in a list of objects cannot grow.
+    firstPollOption.text_entities?.push(firstPollEntity);
+  }
   // @ts-expect-error A snapshot's own field is readonly.
   rateLimits.remaining_count = 0;
   // @ts-expect-error A union's own field is readonly.
@@ -83,8 +93,11 @@ export function mutateSnapshots(
   inlineQuery.chat.type = 'private';
   // @ts-expect-error A snapshot's own field is readonly.
   callbackQuery.status = 'expired';
-  // @ts-expect-error A list of a snapshot cannot grow.
-  draft.entities?.push(draft.entities[0]);
+  const firstDraftEntity = draft.entities?.[0];
+  if (firstDraftEntity !== undefined) {
+    // @ts-expect-error A list of a snapshot cannot grow.
+    draft.entities?.push(firstDraftEntity);
+  }
   // @ts-expect-error A snapshot's own field is readonly.
   chatAction.action = 'typing';
   // @ts-expect-error A snapshot's own field is readonly.
@@ -95,15 +108,16 @@ export function mutateSnapshots(
   replyInterface.message_id = 1;
   // @ts-expect-error A list of a snapshot cannot grow.
   pollAnswer.option_ids.push(0);
-  // @ts-expect-error A nested list cannot grow.
-  userReaction.reaction.push(userReaction.reaction[0]);
-  // @ts-expect-error An object in a list is readonly.
-  botCommands.commands[0].is_ephemeral = true;
+  const firstReaction = userReaction.reaction[0];
+  if (firstReaction !== undefined) {
+    // @ts-expect-error A nested list cannot grow.
+    userReaction.reaction.push(firstReaction);
+  }
+  const firstCommand = botCommands.commands[0];
+  if (firstCommand !== undefined) {
+    // @ts-expect-error An object in a list is readonly.
+    firstCommand.is_ephemeral = true;
+  }
 }
 
-Deno.test('Response snapshots are readonly all the way down', () => {
-  // The checks are the `@ts-expect-error` mutations above, which `deno check` verifies.
-  if (typeof mutateSnapshots !== 'function') {
-    throw new Error('Expected the mutations to be declared');
-  }
-});
+void mutateSnapshots;

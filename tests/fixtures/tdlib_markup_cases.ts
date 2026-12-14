@@ -1,8 +1,10 @@
 // Cases from `check_parse_html` and `check_parse_markdown` (MarkdownV2) in TDLib's
-// `test/message_entities.cpp` at commit ea97bcdd3a15523c58ddfe772b4547187cf5bbeb, with entity types
-// written as the Bot API names them. The date and time cases match that file at TDLib commit
-// bc9c263e2bfee06aaab41e82db51a103376030bc too; their `FormattedDate` flags are written as the
-// emulator's formats, in which a part given as both short and long is short, as the Bot API shows it.
+// `test/message_entities.cpp` at
+// https://github.com/tdlib/td/blob/ea97bcdd3a15523c58ddfe772b4547187cf5bbeb/test/message_entities.cpp,
+// with entity types written as the Bot API names them. The date and time cases match that file at
+// https://github.com/tdlib/td/blob/bc9c263e2bfee06aaab41e82db51a103376030bc/test/message_entities.cpp
+// too; their `FormattedDate` flags are written as the emulator's formats, in which a part given as
+// both short and long is short, as the Bot API shows it.
 
 import type { TextEntity } from '../../src/types/virtual_message.ts';
 

@@ -55,7 +55,6 @@
     "tests/chat_policy_test.ts": 2,
     "tests/contact_location_reuse_api_test.ts": 10,
     "tests/document_file_test.ts": 2,
-    "tests/documentation_test.ts": 6,
     "tests/draft_and_chat_action_transactions_test.ts": 1,
     "tests/formatted_text_test.ts": 18,
     "tests/grammy_primary_invite_link_test.ts": 5,

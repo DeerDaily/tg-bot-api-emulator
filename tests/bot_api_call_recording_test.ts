@@ -1,17 +1,20 @@
 import { assertEquals } from '@std/assert';
-import { createTestSession, type EmulationApi, requestJson } from './support/emulation_api.ts';
+import { z } from 'zod';
+import { botApiCallEntrySchema } from '../src/api/contracts/bot_activity.ts';
+import {
+  createTestSession,
+  type EmulationApi,
+  requestJson,
+  requestJsonWithSchema,
+} from './support/emulation_api.ts';
 import { createBot } from './support/http_fixtures.ts';
 
-interface BotApiCallActivityEntry {
-  readonly kind: string;
-  readonly method: string;
-  readonly requested_method: string;
-  readonly via: string;
-  readonly parameters: Record<string, string>;
-  readonly answer: { readonly ok: boolean; readonly error_code?: number };
-}
+const botApiCallActivityPageSchema = z.strictObject({
+  entries: z.array(botApiCallEntrySchema),
+  head_position: z.int().min(0),
+});
 
-Deno.test('getUpdates calls are not recorded, whatever they are answered', async () => {
+Deno.test('getUpdates calls are not recorded, whatever they are answered, while other Bot API methods are recorded', async () => {
   await using fixture = await createFixture();
   const { api, sessionPath, botApiPath, bot } = fixture;
   await requestJson(api, 'POST', `${sessionPath}/bots/${bot.id}/server-error-responses`, {
@@ -19,25 +22,32 @@ Deno.test('getUpdates calls are not recorded, whatever they are answered', async
     error_code: 500,
   });
 
+  const webhookUrl = 'https://bot.example/webhook';
   const statuses = [
     await postBotApi(api, `${botApiPath}/getUpdates`, '{}'),
     await postBotApi(api, `${botApiPath}/GETUPDATES`, '{}'),
     await postBotApi(api, `${botApiPath}/getUpdates`, '{'),
     await postBotApi(api, `${botApiPath}/getUpdates`, '{"limit":"many"}'),
-    // A get method is recorded over HTTP, and so is an unknown name that resembles getUpdates.
+    // Other Bot API methods and unknown near-misses are recorded over HTTP.
+    await postBotApi(api, `${botApiPath}/getMe`, '{}'),
     await postBotApi(api, `${botApiPath}/getWebhookInfo`, '{}'),
+    await postBotApi(api, `${botApiPath}/setWebhook`, JSON.stringify({ url: webhookUrl })),
+    await postBotApi(api, `${botApiPath}/deleteWebhook`, '{}'),
     await postBotApi(api, `${botApiPath}/getUpdate`, '{}'),
   ];
   assertEquals(
     [statuses, await readRecordedCalls(api, sessionPath)],
     [
-      [500, 200, 400, 400, 200, 404],
+      [500, 200, 400, 400, 200, 200, 200, 200, 404],
       [
+        ['getMe', 'getMe', 'http', {}, 200],
         ['getWebhookInfo', 'getWebhookInfo', 'http', {}, 200],
+        ['setWebhook', 'setWebhook', 'http', { url: webhookUrl }, 200],
+        ['deleteWebhook', 'deleteWebhook', 'http', {}, 200],
         ['getUpdate', 'getUpdate', 'http', {}, 404],
       ],
     ],
-    'Expected every getUpdates call to be answered and none to be recorded',
+    'Expected every getUpdates call to be answered without recording, and all other calls recorded',
   );
 });
 
@@ -120,10 +130,11 @@ async function postBotApiForAnswer(
 
 /** Reads the session's recorded Bot API calls, each as its names, transport, parameters, status. */
 async function readRecordedCalls(api: EmulationApi, sessionPath: string): Promise<unknown[]> {
-  const { status, body } = await requestJson<{ entries: BotApiCallActivityEntry[] }>(
+  const { status, body } = await requestJsonWithSchema(
     api,
     'GET',
     `${sessionPath}/bot-activity?kind=bot_api_call`,
+    botApiCallActivityPageSchema,
   );
   if (status !== 200) {
     throw new Error(`Expected the bot activity to be read, received ${status}`);

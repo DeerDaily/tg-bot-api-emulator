@@ -9,8 +9,9 @@ import {
 } from '../src/text_entities/telegram_link.ts';
 
 Deno.test('getCheckedLink normalizes links as TDLib does', () => {
-  // From the `check_link` test in TDLib's `test/link.cpp` at commit
-  // ea97bcdd3a15523c58ddfe772b4547187cf5bbeb; an empty expectation marks an invalid link.
+  // From the `check_link` test in TDLib's `test/link.cpp` at
+  // https://github.com/tdlib/td/blob/ea97bcdd3a15523c58ddfe772b4547187cf5bbeb/test/link.cpp; an
+  // empty expectation marks an invalid link.
   const cases: ReadonlyArray<readonly [link: string, expected: string]> = [
     ['sftp://google.com', ''],
     ['tg://google_com', 'tg://google_com/'],

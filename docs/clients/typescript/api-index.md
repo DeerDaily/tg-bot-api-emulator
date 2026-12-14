@@ -18,32 +18,32 @@ Reads, such as `getMessages`, resolve to what they read, and ending a session re
 
 ## Client and session
 
-| Operation                                        | Purpose                                                           | Guide                                                       |
-| ------------------------------------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------- |
-| `new TelegramEmulationClient(url, { fetch? })`   | Connects to an emulator                                           | [Getting started](getting-started.md)                       |
-| `createInProcessEmulator({ publicOrigin? })`     | Runs an emulator in the test process, with `client` and `fetch`   | [In-process emulator](in-process-emulator.md)               |
-| `createSession({ upload_profile? })`             | Creates an isolated session                                       | [Sessions and fixtures](sessions-and-fixtures.md)           |
-| `session.id`, `botApiRoot`, `uploadProfile`      | The session's identity, Bot API root and upload limits            | [Sessions and fixtures](sessions-and-fixtures.md)           |
-| `session.createBot(input)`                       | Registers a bot; returns its token and profile                    | [Sessions and fixtures](sessions-and-fixtures.md)           |
-| `session.createAccount(input)`                   | Registers an account; returns its client                          | [Sessions and fixtures](sessions-and-fixtures.md)           |
-| `session.getMe(token)`                           | Reads a bot's profile as `getMe` returns it                       | [Sessions and fixtures](sessions-and-fixtures.md)           |
-| `session.end()`                                  | Discards the session and everything in it                         | [Sessions and fixtures](sessions-and-fixtures.md)           |
-| `session.downloadFile(fileUniqueId)`             | Reads the content of a file of the session's messages             | [Media and files](media-and-files.md)                       |
-| `session.registerWebResource(input)`             | Serves content at a URL of the session's emulated web             | [Test controls](test-controls.md)                           |
-| `session.queueRateLimitResponses(input)`         | Makes a bot's next calls fail with `429 Too Many Requests`        | [Test controls](test-controls.md)                           |
-| `session.getRateLimitResponses(botId)`           | Lists the rate limit answers still queued                         | [Test controls](test-controls.md)                           |
-| `session.queueServerErrorResponses(input)`       | Makes a bot's next calls fail with `500` or `503`                 | [Test controls](test-controls.md#server-error-answers)      |
-| `session.getServerErrorResponses(botId)`         | Lists the server error answers still queued                       | [Test controls](test-controls.md#server-error-answers)      |
-| `session.setWebhookDelivery(input)`              | Chooses automatic or manual webhook scheduling for a bot          | [Test controls](test-controls.md#webhook-delivery-controls) |
-| `session.getWebhookDelivery(botId)`              | Reads a bot's webhook scheduling                                  | [Test controls](test-controls.md#webhook-delivery-controls) |
-| `session.getWebhookAttempts(botId)`              | Lists a bot's webhook attempts and their outcomes                 | [Test controls](test-controls.md#webhook-delivery-controls) |
-| `session.releaseWebhookRetry(input)`             | Sends a failed webhook attempt's update again at once             | [Test controls](test-controls.md#webhook-delivery-controls) |
-| `session.expireWebhookAttempt(input)`            | Makes a webhook attempt's deadline arrive                         | [Test controls](test-controls.md#webhook-delivery-controls) |
-| `session.expirePoll(pollId)`                     | Closes a poll as its closing time arriving does                   | [Polls](polls.md)                                           |
-| `session.expireChatMemberRestriction(input)`     | Ends a temporary restriction                                      | [Permissions and moderation](permissions-and-moderation.md) |
-| `session.expireChatInviteLink(input)`            | Makes an invite link's expiry date arrive                         | [Invite links](invite-links.md)                             |
-| `session.expireJoinRequesterContact(input)`      | Ends a join request's contact window as five minutes passing does | [Invite links](invite-links.md)                             |
-| `session.expireInlineAnswerCache(inlineQueryId)` | Expires cached inline answers as their `cache_time` passing does  | [Inline mode](inline-mode.md#fresh-answers-after-the-cache) |
+| Operation                                                   | Purpose                                                           | Guide                                                       |
+| ----------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- |
+| `new TelegramEmulationClient(url, { fetch? })`              | Connects to an emulator                                           | [Getting started](getting-started.md)                       |
+| `createInProcessEmulator({ publicOrigin? })`                | Runs an emulator in the test process, with `client` and `fetch`   | [In-process emulator](in-process-emulator.md)               |
+| `client.createSession({ upload_profile? })`                 | Creates an isolated session                                       | [Sessions and fixtures](sessions-and-fixtures.md)           |
+| `session.id`, `session.botApiRoot`, `session.uploadProfile` | The session's identity, Bot API root and upload limits            | [Sessions and fixtures](sessions-and-fixtures.md)           |
+| `session.createBot(input)`                                  | Registers a bot; returns its token and profile                    | [Sessions and fixtures](sessions-and-fixtures.md)           |
+| `session.createAccount(input)`                              | Registers an account; returns its client                          | [Sessions and fixtures](sessions-and-fixtures.md)           |
+| `session.getMe(token)`                                      | Reads a bot's profile as `getMe` returns it                       | [Sessions and fixtures](sessions-and-fixtures.md)           |
+| `session.end()`                                             | Discards the session and everything in it                         | [Sessions and fixtures](sessions-and-fixtures.md)           |
+| `session.downloadFile(fileUniqueId)`                        | Reads the content of a file of the session's messages             | [Media and files](media-and-files.md)                       |
+| `session.registerWebResource(input)`                        | Serves content at a URL of the session's emulated web             | [Test controls](test-controls.md)                           |
+| `session.queueRateLimitResponses(input)`                    | Makes a bot's next calls fail with `429 Too Many Requests`        | [Test controls](test-controls.md)                           |
+| `session.getRateLimitResponses(botId)`                      | Lists the rate limit answers still queued                         | [Test controls](test-controls.md)                           |
+| `session.queueServerErrorResponses(input)`                  | Makes a bot's next calls fail with `500` or `503`                 | [Test controls](test-controls.md#server-error-answers)      |
+| `session.getServerErrorResponses(botId)`                    | Lists the server error answers still queued                       | [Test controls](test-controls.md#server-error-answers)      |
+| `session.setWebhookDelivery(input)`                         | Chooses automatic or manual webhook scheduling for a bot          | [Test controls](test-controls.md#webhook-delivery-controls) |
+| `session.getWebhookDelivery(botId)`                         | Reads a bot's webhook scheduling                                  | [Test controls](test-controls.md#webhook-delivery-controls) |
+| `session.getWebhookAttempts(botId)`                         | Lists a bot's webhook attempts and their outcomes                 | [Test controls](test-controls.md#webhook-delivery-controls) |
+| `session.releaseWebhookRetry(input)`                        | Sends a failed webhook attempt's update again at once             | [Test controls](test-controls.md#webhook-delivery-controls) |
+| `session.expireWebhookAttempt(input)`                       | Makes a webhook attempt's deadline arrive                         | [Test controls](test-controls.md#webhook-delivery-controls) |
+| `session.expirePoll(pollId)`                                | Closes a poll as its closing time arriving does                   | [Polls](polls.md)                                           |
+| `session.expireChatMemberRestriction(input)`                | Ends a temporary restriction                                      | [Permissions and moderation](permissions-and-moderation.md) |
+| `session.expireChatInviteLink(input)`                       | Makes an invite link's expiry date arrive                         | [Invite links](invite-links.md)                             |
+| `session.expireJoinRequesterContact(input)`                 | Ends a join request's contact window as five minutes passing does | [Invite links](invite-links.md)                             |
+| `session.expireInlineAnswerCache(inlineQueryId)`            | Expires cached inline answers as their `cache_time` passing does  | [Inline mode](inline-mode.md#fresh-answers-after-the-cache) |
 
 ## Bot activity
 
@@ -54,7 +54,7 @@ Reads, such as `getMessages`, resolve to what they read, and ending a session re
 | `activity.waitFor(filter, { after })`               | Waits for the first matching entry after a position | [Observing bot behavior](observing-bot-behavior.md) |
 | `activity.assertNone(filter, { after, before })`    | Checks that a recorded range has no matching entry  | [Observing bot behavior](observing-bot-behavior.md) |
 | `activity.cursor({ after })`, `cursor.next(filter)` | Waits for a sequence of entries in order            | [Observing bot behavior](observing-bot-behavior.md) |
-| `latest(...positions)`                              | The latest of several positions or entries          | [Observing bot behavior](observing-bot-behavior.md) |
+| `cursor.position`                                   | The position the cursor's next wait starts after    | [Observing bot behavior](observing-bot-behavior.md) |
 | `BotActivityTimeoutError`                           | A wait found no matching entry in time              | [Observing bot behavior](observing-bot-behavior.md) |
 | `UnexpectedBotActivityError`                        | `assertNone` found matching entries                 | [Observing bot behavior](observing-bot-behavior.md) |
 
@@ -95,20 +95,17 @@ Reads, such as `getMessages`, resolve to what they read, and ending a session re
 
 ## Account: buttons, menus and rich messages
 
-| Operation                   | Purpose                                                      | Guide                                     |
-| --------------------------- | ------------------------------------------------------------ | ----------------------------------------- |
-| `pressButton`               | Presses a callback button chosen by its label or a predicate | [Buttons and menus](buttons-and-menus.md) |
-| `pressCallbackButton`       | Presses a callback button by its callback data               | [Buttons and menus](buttons-and-menus.md) |
-| `getCallbackQuery`          | Reads a callback query with the bot's answer                 | [Buttons and menus](buttons-and-menus.md) |
-| `listButtons`, `findButton` | Lists a message's buttons, or finds one, without pressing it | [Buttons and menus](buttons-and-menus.md) |
-| `ButtonSelectionError`      | A selector matched no button, or several                     | [Buttons and menus](buttons-and-menus.md) |
-| `getReplyInterface`         | Reads the reply keyboard or forced reply the app shows       | [Buttons and menus](buttons-and-menus.md) |
-| `pressReplyKeyboardButton`  | Presses a reply keyboard button                              | [Buttons and menus](buttons-and-menus.md) |
-| `getBotCommands`            | Reads the commands the app suggests in a private chat        | [Buttons and menus](buttons-and-menus.md) |
-| `getSupergroupBotCommands`  | Reads the commands the app suggests in a supergroup          | [Buttons and menus](buttons-and-menus.md) |
-| `getMenuButton`             | Reads the menu button the app shows                          | [Buttons and menus](buttons-and-menus.md) |
-| `richMessageToPlainText`    | Reads what a rich message shows as plain text                | [Rich messages](rich-messages.md)         |
-| `richTextToPlainText`       | Reads a piece of rich text as plain text                     | [Rich messages](rich-messages.md)         |
+| Operation                  | Purpose                                                      | Guide                                     |
+| -------------------------- | ------------------------------------------------------------ | ----------------------------------------- |
+| `pressButton`              | Presses a callback button chosen by its label or a predicate | [Buttons and menus](buttons-and-menus.md) |
+| `pressCallbackButton`      | Presses a callback button by its callback data               | [Buttons and menus](buttons-and-menus.md) |
+| `getCallbackQuery`         | Reads a callback query with the bot's answer                 | [Buttons and menus](buttons-and-menus.md) |
+| `ButtonSelectionError`     | A selector matched no button, or several                     | [Buttons and menus](buttons-and-menus.md) |
+| `getReplyInterface`        | Reads the reply keyboard or forced reply the app shows       | [Buttons and menus](buttons-and-menus.md) |
+| `pressReplyKeyboardButton` | Presses a reply keyboard button                              | [Buttons and menus](buttons-and-menus.md) |
+| `getBotCommands`           | Reads the commands the app suggests in a private chat        | [Buttons and menus](buttons-and-menus.md) |
+| `getSupergroupBotCommands` | Reads the commands the app suggests in a supergroup          | [Buttons and menus](buttons-and-menus.md) |
+| `getMenuButton`            | Reads the menu button the app shows                          | [Buttons and menus](buttons-and-menus.md) |
 
 ## Account: polls, reactions and inline mode
 
@@ -161,6 +158,16 @@ Reads, such as `getMessages`, resolve to what they read, and ending a session re
 | `approveChatJoinRequest`      | Lets a requester in as an administrator           | [Invite links](invite-links.md)                             |
 | `declineChatJoinRequest`      | Leaves a requester outside as an administrator    | [Invite links](invite-links.md)                             |
 
+## Helpers and constants
+
+| Operation                   | Purpose                                                                       | Guide                                                                |
+| --------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `latest(...positions)`      | The latest of several positions or entries                                    | [Observing bot behavior](observing-bot-behavior.md)                  |
+| `listButtons`, `findButton` | Lists a message's buttons, or finds one, without pressing it                  | [Buttons and menus](buttons-and-menus.md)                            |
+| `richMessageToPlainText`    | Reads what a rich message shows as plain text                                 | [Rich messages](rich-messages.md)                                    |
+| `richTextToPlainText`       | Reads a piece of rich text as plain text                                      | [Rich messages](rich-messages.md)                                    |
+| `CONTROL_REFUSAL_REASONS`   | Every `reason` an `EmulationControlError` can carry besides `invalid_request` | [Troubleshooting](troubleshooting.md#the-emulator-refuses-a-request) |
+
 ## Errors
 
 | Error                        | Raised when                                                                | Guide                                 |
@@ -170,7 +177,3 @@ Reads, such as `getMessages`, resolve to what they read, and ending a session re
 | `BotActivityTimeoutError`    | A wait finds no matching entry in time                                     | [Troubleshooting](troubleshooting.md) |
 | `UnexpectedBotActivityError` | `assertNone` finds matching entries                                        | [Troubleshooting](troubleshooting.md) |
 | `ButtonSelectionError`       | A button selector matches no button, or several                            | [Troubleshooting](troubleshooting.md) |
-
-`CONTROL_REFUSAL_REASONS` lists every `reason` an `EmulationControlError` can carry besides
-`invalid_request`; [Troubleshooting](troubleshooting.md#the-emulator-refuses-a-request) explains
-them.

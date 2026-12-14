@@ -2,8 +2,8 @@ import { fixFormattedText, type FormattedTextFixing } from '../src/text_entities
 import type { TextEntity } from '../src/types/virtual_message.ts';
 
 // Unless noted, cases come from the `fix_formatted_text` test in TDLib's `test/message_entities.cpp`
-// at commit ea97bcdd3a15523c58ddfe772b4547187cf5bbeb, for the options Telegram uses when a message
-// is sent: empty text rejected and whitespace trimmed.
+// at https://github.com/tdlib/td/blob/ea97bcdd3a15523c58ddfe772b4547187cf5bbeb/test/message_entities.cpp,
+// for the options Telegram uses when a message is sent: empty text rejected and whitespace trimmed.
 
 const MENTIONABLE_USER_ID = 1;
 const context = { isMentionableUser: (userId: number) => userId === MENTIONABLE_USER_ID };

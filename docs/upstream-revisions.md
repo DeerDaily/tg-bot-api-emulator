@@ -1,12 +1,14 @@
 # Upstream revisions
 
 The emulator follows Telegram's open-source software as it was at fixed commits. This page lists the
-upstream commits the repository cites and the areas of the emulator that depend on each. It is
-maintained by hand, and nothing checks it against the citations, so treat it as the starting point
-for a re-review after an upstream release, not as a guarantee: compare the cited files between the
-listed commit and the new one, re-check the listed areas, update the links that cite the commit, and
-search the repository for citations this page misses. A change that cites another upstream commit
-adds it here.
+upstream commits the repository cites and the areas of the emulator that depend on each.
+`tests/upstream_revisions_documentation_test.ts` checks local citation synchronization: every
+40-character GitHub commit, blob, or tree URL in working-tree text files under `docs/`, `src/`,
+`tests/`, and `clients/` must name an `(owner/repo, commit)` pair declared here, every declared pair
+must be cited outside this page, and the `grammyjs/types` version below must match `deno.json`'s
+`grammy-types-reference` pin. Upstream applicability, link validity, and behavioral diffs against
+newer releases still require human review: compare the cited files between the listed commit and the
+new one, re-check the listed areas, and update the links and declarations together.
 
 ## Official Bot API server
 
@@ -18,7 +20,7 @@ committed 2026-08-25, Bot API 10.3. It is the server the
   - the methods the server implements and how it reads their parameters, which
     `src/api/sessions/bot_api/` follows;
   - the error descriptions the server writes, which the error catalogue in
-    `src/api/sessions/bot_api/errors/` links to;
+    `src/api/sessions/bot_api/errors/` follows;
   - how the server writes Bot API objects, which `src/projections/` and the wire types in
     `src/types/bot_api*.ts` follow, and which the evidence of the deviations in
     `tests/bot_api_type_conformance_test.ts` cites;
@@ -27,9 +29,10 @@ committed 2026-08-25, Bot API 10.3. It is the server the
 - `telegram-bot-api/Query.cpp` and `Query.h`: how answers and errors, with `retry_after`, are
   written.
 - Feature pages: every page in [`docs/features/`](features/README.md) cites it.
-- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts`, the root of the
-  error catalogue's links; `src/types/bot_api.ts`; `tests/bot_api_error_presentation_test.ts`, which
-  checks that the catalogue's links use this revision; and `tests/bot_api_type_conformance_test.ts`.
+- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts`,
+  `src/types/bot_api.ts`, `tests/bot_api_type_conformance_test.ts`,
+  `tests/bot_api_invalid_parameters_test.ts`, `tests/http/inline_mode_test.ts`,
+  `tests/http/keyboard_check_order_test.ts`, and `tests/http/rich_messages_test.ts`.
 
 ## TDLib
 
@@ -72,10 +75,9 @@ functions it follows.
 - `td/generate/scheme/td_api.tl`: the TDLib API's own descriptions of fields and limits.
 - Feature pages: every page in [`docs/features/`](features/README.md), the index included, except
   `bot-activity.md`.
-- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts`, the root of the
-  error catalogue's links; `tests/bot_api_error_presentation_test.ts`, which checks that the
-  catalogue's links use this revision; `tests/bot_api_type_conformance_test.ts`; and the fixtures
-  `tests/fixtures/tdlib_detected_entity_cases.ts` and `tests/fixtures/tdlib_markup_cases.ts`.
+- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts`,
+  `tests/bot_api_type_conformance_test.ts`, `tests/http/rich_messages_test.ts`,
+  `tests/fixtures/tdlib_detected_entity_cases.ts`, and `tests/fixtures/tdlib_markup_cases.ts`.
 
 **[`tdlib/td` at `ea97bcdd3a15523c58ddfe772b4547187cf5bbeb`](https://github.com/tdlib/td/commit/ea97bcdd3a15523c58ddfe772b4547187cf5bbeb)**,
 committed 2026-09-21: the tests that the text-handling fixtures were ported from.
