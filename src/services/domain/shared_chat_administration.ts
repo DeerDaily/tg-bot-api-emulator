@@ -1,6 +1,5 @@
 import { MAX_CUSTOM_TITLE_LENGTH } from '../../protocol/supergroup_rights.ts';
 import type {
-  BasicGroupRegistrationResult,
   ChatMemberAdditionResult,
   ChatMemberRemovalResult,
   ChatMemberStatusUpdateResult,
@@ -53,8 +52,6 @@ import {
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import {
-  type BasicGroup,
-  type Channel,
   type ChatActor,
   createChatInstance,
   type SharedChat,
@@ -65,32 +62,7 @@ import type {
   SupergroupServiceContent,
 } from '../../types/virtual_message.ts';
 
-export interface CreateBasicGroupInput {
-  readonly title: string;
-  readonly creatorAccountId: number;
-  readonly initialMemberIds: readonly number[];
-}
-
-type BasicGroupParticipantValidationFailureReason =
-  | 'creator_account_not_found'
-  | 'initial_member_not_found'
-  | 'initial_members_not_unique';
-
-export type BasicGroupCreationFailureReason =
-  | BasicGroupParticipantValidationFailureReason
-  | 'identity_limit_reached';
-
-export type BasicGroupCreationResult =
-  | {
-    readonly created: true;
-    readonly group: BasicGroup;
-  }
-  | {
-    readonly created: false;
-    readonly reason: BasicGroupCreationFailureReason;
-  };
-
-export interface CreateSupergroupInput {
+interface CreateSupergroupInput {
   readonly title: string;
   /** Makes the supergroup public under this username; omitted for a private supergroup. */
   readonly username?: string;
@@ -98,12 +70,12 @@ export interface CreateSupergroupInput {
   readonly creatorAccountId: number;
 }
 
-export type SupergroupCreationFailureReason =
+type SupergroupCreationFailureReason =
   | 'creator_account_not_found'
   | 'username_taken'
   | 'identity_limit_reached';
 
-export type SupergroupCreationResult =
+type SupergroupCreationResult =
   | {
     readonly created: true;
     readonly supergroup: Supergroup;
@@ -113,48 +85,27 @@ export type SupergroupCreationResult =
     readonly reason: SupergroupCreationFailureReason;
   };
 
-export interface CreateChannelInput {
-  readonly title: string;
-  readonly description?: string;
-  readonly creatorAccountId: number;
-}
-
-export type ChannelCreationFailureReason =
-  | 'creator_account_not_found'
-  | 'identity_limit_reached';
-
-export type ChannelCreationResult =
-  | {
-    readonly created: true;
-    readonly channel: Channel;
-  }
-  | {
-    readonly created: false;
-    readonly reason: ChannelCreationFailureReason;
-  };
-
-export interface AddChatMemberInput {
+interface AddChatMemberInput {
   readonly actorAccountId: number;
   readonly chatId: number;
   readonly memberId: number;
 }
 
-export type AddChatMemberFailureReason =
+type AddChatMemberFailureReason =
   | 'actor_account_not_found'
   | 'chat_not_found'
   | 'actor_not_authorized'
   | 'member_not_found'
-  | 'bot_not_permitted_in_channel'
   | 'member_already_present';
 
-export type AddChatMemberResult =
+type AddChatMemberResult =
   | { readonly added: true }
   | {
     readonly added: false;
     readonly reason: AddChatMemberFailureReason;
   };
 
-export interface AdmitAccountInput {
+interface AdmitAccountInput {
   /** The account that joins. */
   readonly accountId: number;
   readonly chatId: number;
@@ -167,19 +118,19 @@ export interface AdmitAccountInput {
   readonly approverId?: number;
 }
 
-export interface LeaveChatInput {
+interface LeaveChatInput {
   /** The account or bot that leaves. */
   readonly memberId: number;
   readonly chatId: number;
 }
 
-export type LeaveChatFailureReason =
+type LeaveChatFailureReason =
   | 'member_not_found'
   | 'chat_not_found'
   | 'not_a_member'
   | 'owner_cannot_leave';
 
-export type LeaveChatResult =
+type LeaveChatResult =
   | { readonly left: true }
   | {
     readonly left: false;
@@ -188,13 +139,13 @@ export type LeaveChatResult =
     readonly formerStatus?: FormerChatMemberStatus;
   };
 
-export interface RemoveChatMemberInput {
+interface RemoveChatMemberInput {
   readonly actorAccountId: number;
   readonly chatId: number;
   readonly memberId: number;
 }
 
-export type RemoveChatMemberFailureReason =
+type RemoveChatMemberFailureReason =
   | 'actor_account_not_found'
   | 'chat_not_found'
   | 'actor_not_authorized'
@@ -202,14 +153,14 @@ export type RemoveChatMemberFailureReason =
   | 'not_a_member'
   | 'member_is_owner';
 
-export type RemoveChatMemberResult =
+type RemoveChatMemberResult =
   | { readonly removed: true }
   | {
     readonly removed: false;
     readonly reason: RemoveChatMemberFailureReason;
   };
 
-export interface PromoteChatMemberInput {
+interface PromoteChatMemberInput {
   /** The owner, or an administrator with `can_promote_members`. */
   readonly actorAccountId: number;
   readonly chatId: number;
@@ -259,7 +210,7 @@ type AdministratorNotPromotedByActor = 'administrator_not_promoted_by_actor';
  * Why an account cannot promote a member, change an administrator's rights, or demote one, in the
  * order they are checked.
  */
-export type ChatMemberRoleChangeFailureReason =
+type ChatMemberRoleChangeFailureReason =
   | AccountAdministrationTargetFailureReason
   /** The user is not a member of the supergroup. */
   | 'not_a_member'
@@ -268,17 +219,17 @@ export type ChatMemberRoleChangeFailureReason =
   | 'not_enough_rights'
   | AdministratorNotPromotedByActor;
 
-export type PromoteChatMemberFailureReason =
+type PromoteChatMemberFailureReason =
   | 'no_rights_granted'
   | ChatMemberRoleChangeFailureReason
   /** The account would grant a right it does not hold, which Telegram refuses as `RIGHT_FORBIDDEN`. */
   | 'rights_not_held';
 
-export type PromoteChatMemberResult =
+type PromoteChatMemberResult =
   | { readonly promoted: true }
   | { readonly promoted: false; readonly reason: PromoteChatMemberFailureReason };
 
-export interface SetCustomTitleInput {
+interface SetCustomTitleInput {
   /** The owner, who alone sets custom titles here. */
   readonly actorAccountId: number;
   readonly chatId: number;
@@ -291,7 +242,7 @@ export interface SetCustomTitleInput {
 /** Why a custom title is refused: Telegram cannot read it, or its servers refuse it. */
 type CustomTitleRefusal = 'text_encoding_invalid' | `custom_title_${CustomTitleViolation}`;
 
-export type SetCustomTitleResult =
+type SetCustomTitleResult =
   | { readonly set: true }
   | {
     readonly set: false;
@@ -301,7 +252,7 @@ export type SetCustomTitleResult =
       | CustomTitleRefusal;
   };
 
-export interface SetCustomTitleAsBotInput {
+interface SetCustomTitleAsBotInput {
   readonly actorBotId: number;
   readonly chatId: number;
   /** An administrator the bot may edit. */
@@ -314,7 +265,7 @@ export interface SetCustomTitleAsBotInput {
  * Why a bot cannot set an administrator's custom title, in the order the official Bot API server
  * and then Telegram check them.
  */
-export type SetCustomTitleAsBotFailureReason =
+type SetCustomTitleAsBotFailureReason =
   | 'bot_not_found'
   | SupergroupBotAccessFailureReason
   | 'member_not_found'
@@ -325,18 +276,18 @@ export type SetCustomTitleAsBotFailureReason =
   | 'custom_title_not_editable'
   | CustomTitleRefusal;
 
-export type SetCustomTitleAsBotResult =
+type SetCustomTitleAsBotResult =
   | { readonly set: true }
   | { readonly set: false; readonly reason: SetCustomTitleAsBotFailureReason };
 
-export interface SetContentProtectionInput {
+interface SetContentProtectionInput {
   /** The owner, who alone restricts saving content. */
   readonly actorAccountId: number;
   readonly chatId: number;
   readonly hasProtectedContent: boolean;
 }
 
-export type SetContentProtectionResult =
+type SetContentProtectionResult =
   | { readonly set: true }
   | {
     readonly set: false;
@@ -349,7 +300,7 @@ const MAX_CHAT_TITLE_LENGTH = 128;
 /** The most characters of a chat's description, which TDLib keeps and Telegram's servers accept. */
 const MAX_CHAT_DESCRIPTION_LENGTH = 255;
 
-export interface ChangeSupergroupTitleInput {
+interface ChangeSupergroupTitleInput {
   /** The account or bot that changes the title, which the service message names. */
   readonly actor: ChatActor;
   readonly chatId: number;
@@ -357,7 +308,7 @@ export interface ChangeSupergroupTitleInput {
   readonly title: string;
 }
 
-export interface ChangeSupergroupDescriptionInput {
+interface ChangeSupergroupDescriptionInput {
   /** The account or bot that changes the description. */
   readonly actor: ChatActor;
   readonly chatId: number;
@@ -376,21 +327,21 @@ type SupergroupInfoChangeFailureReason =
   /** The actor may not change the supergroup's information, as `canChangeSupergroupInfo` decides. */
   | 'not_enough_rights';
 
-export type ChangeSupergroupTitleResult =
+type ChangeSupergroupTitleResult =
   | { readonly changed: true }
   | {
     readonly changed: false;
     readonly reason: SupergroupInfoChangeFailureReason | 'title_empty';
   };
 
-export type ChangeSupergroupDescriptionResult =
+type ChangeSupergroupDescriptionResult =
   | { readonly changed: true }
   | {
     readonly changed: false;
     readonly reason: SupergroupInfoChangeFailureReason | 'description_not_modified';
   };
 
-export interface ChangeDefaultPermissionsInput {
+interface ChangeDefaultPermissionsInput {
   /** The account or bot that changes what members may do by default. */
   readonly actor: ChatActor;
   readonly chatId: number;
@@ -398,7 +349,7 @@ export interface ChangeDefaultPermissionsInput {
   readonly permissions: ChatPermissions;
 }
 
-export type ChangeDefaultPermissionsResult =
+type ChangeDefaultPermissionsResult =
   | { readonly changed: true }
   | {
     readonly changed: false;
@@ -411,18 +362,18 @@ export type ChangeDefaultPermissionsResult =
       | 'not_enough_rights';
   };
 
-export interface DemoteChatMemberInput {
+interface DemoteChatMemberInput {
   /** The owner, or an administrator with `can_promote_members` that promoted the administrator. */
   readonly actorAccountId: number;
   readonly chatId: number;
   readonly memberId: number;
 }
 
-export type DemoteChatMemberResult =
+type DemoteChatMemberResult =
   | { readonly demoted: true }
   | { readonly demoted: false; readonly reason: ChatMemberRoleChangeFailureReason };
 
-export interface BanChatMemberInput {
+interface BanChatMemberInput {
   readonly actorBotId: number;
   readonly chatId: number;
   /** The account or bot to ban, whether it is a member or not. */
@@ -435,7 +386,7 @@ export interface BanChatMemberInput {
 }
 
 /** Why a bot cannot ban a user or lift its ban, in the order Telegram checks them. */
-export type BotModerationFailureReason =
+type BotModerationFailureReason =
   | 'bot_not_found'
   | SupergroupBotAccessFailureReason
   | 'cannot_restrict_self'
@@ -444,11 +395,11 @@ export type BotModerationFailureReason =
   | 'not_enough_rights'
   | 'member_is_administrator';
 
-export type BanChatMemberResult =
+type BanChatMemberResult =
   | { readonly banned: true }
   | { readonly banned: false; readonly reason: BotModerationFailureReason };
 
-export interface RestrictChatMemberInput {
+interface RestrictChatMemberInput {
   readonly actorBotId: number;
   readonly chatId: number;
   /** The account or bot to restrict, whether it is a member or not. */
@@ -463,7 +414,7 @@ export interface RestrictChatMemberInput {
 }
 
 /** Why a bot cannot restrict a user or lift its restriction, in the order TDLib checks them. */
-export type RestrictChatMemberFailureReason =
+type RestrictChatMemberFailureReason =
   | BotModerationFailureReason
   /** The bot would lift its own restriction. */
   | 'cannot_unrestrict_self'
@@ -473,11 +424,11 @@ export type RestrictChatMemberFailureReason =
    */
   | 'not_enough_rights_to_promote';
 
-export type RestrictChatMemberResult =
+type RestrictChatMemberResult =
   | { readonly restricted: true }
   | { readonly restricted: false; readonly reason: RestrictChatMemberFailureReason };
 
-export interface PromoteChatMemberAsBotInput {
+interface PromoteChatMemberAsBotInput {
   readonly actorBotId: number;
   readonly chatId: number;
   /** The account or bot to promote, change the rights of, or demote. */
@@ -490,7 +441,7 @@ export interface PromoteChatMemberAsBotInput {
  * Why a bot cannot promote a user, change an administrator's rights, or demote one, in the order
  * TDLib and then Telegram's servers check them.
  */
-export type PromoteChatMemberAsBotFailureReason =
+type PromoteChatMemberAsBotFailureReason =
   | 'bot_not_found'
   | SupergroupBotAccessFailureReason
   | 'member_not_found'
@@ -517,7 +468,7 @@ export type PromoteChatMemberAsBotFailureReason =
   /** The bot would lift its own restriction. */
   | 'cannot_unrestrict_self';
 
-export type PromoteChatMemberAsBotResult =
+type PromoteChatMemberAsBotResult =
   | { readonly promoted: true }
   | { readonly promoted: false; readonly reason: PromoteChatMemberAsBotFailureReason };
 
@@ -544,7 +495,7 @@ export interface RestrictChatMemberAsAccountInput {
   readonly requestedRestrictionEndUnixSeconds?: number;
 }
 
-export interface LiftRestrictionAsAccountInput {
+interface LiftRestrictionAsAccountInput {
   /** The owner, or an administrator with `can_restrict_members`. */
   readonly actorAccountId: number;
   readonly chatId: number;
@@ -555,7 +506,7 @@ export interface LiftRestrictionAsAccountInput {
  * Why an account cannot restrict a user of a supergroup, or lift the user's restriction, in the
  * order they are checked.
  */
-export type AccountRestrictionFailureReason =
+type AccountRestrictionFailureReason =
   | AccountAdministrationTargetFailureReason
   | AccountAdministrationRefusal
   /**
@@ -567,16 +518,16 @@ export type AccountRestrictionFailureReason =
   | 'not_enough_rights'
   | AdministratorNotPromotedByActor;
 
-export type AccountRestrictionResult =
+type AccountRestrictionResult =
   | { readonly changed: true }
   | { readonly changed: false; readonly reason: AccountRestrictionFailureReason };
 
-export interface ExpireRestrictionInput {
+interface ExpireRestrictionInput {
   readonly chatId: number;
   readonly memberId: number;
 }
 
-export type ExpireRestrictionResult =
+type ExpireRestrictionResult =
   | { readonly expired: true; readonly status: ChatMemberStatus }
   | {
     readonly expired: false;
@@ -587,7 +538,7 @@ export type ExpireRestrictionResult =
       | 'restriction_not_temporary';
   };
 
-export interface UnbanChatMemberInput {
+interface UnbanChatMemberInput {
   readonly actorBotId: number;
   readonly chatId: number;
   readonly memberId: number;
@@ -595,24 +546,24 @@ export interface UnbanChatMemberInput {
   readonly onlyIfBanned: boolean;
 }
 
-export type UnbanChatMemberResult =
+type UnbanChatMemberResult =
   | { readonly unbanned: true }
   | {
     readonly unbanned: false;
     readonly reason: Exclude<BotModerationFailureReason, 'cannot_restrict_self'>;
   };
 
-export interface ChatMemberQueryInput {
+interface ChatMemberQueryInput {
   /** The bot that asks, which must be a member of the supergroup. */
   readonly observerBotId: number;
   readonly chatId: number;
 }
 
-export interface GetChatMemberStatusInput extends ChatMemberQueryInput {
+interface GetChatMemberStatusInput extends ChatMemberQueryInput {
   readonly userId: number;
 }
 
-export type GetChatMemberStatusResult =
+type GetChatMemberStatusResult =
   | { readonly found: true; readonly status: ChatMemberStatus }
   | {
     readonly found: false;
@@ -620,12 +571,12 @@ export type GetChatMemberStatusResult =
   };
 
 /** A current member of a chat with its standing. */
-export interface ChatMemberStanding {
+interface ChatMemberStanding {
   readonly userId: number;
   readonly status: ChatMembership;
 }
 
-export type GetChatAdministratorsResult =
+type GetChatAdministratorsResult =
   | {
     readonly found: true;
     /** The owner, then the administrators in the order they joined. */
@@ -633,14 +584,14 @@ export type GetChatAdministratorsResult =
   }
   | { readonly found: false; readonly reason: 'bot_not_found' | SupergroupBotAccessFailureReason };
 
-export interface GetAdministratorsForAccountInput {
+interface GetAdministratorsForAccountInput {
   /** The account that inspects the supergroup, which must be a member of it. */
   readonly observerAccountId: number;
   readonly chatId: number;
 }
 
 /** The owner or an administrator of a supergroup, as a member account inspects it. */
-export interface AdministratorStandingForAccount {
+interface AdministratorStandingForAccount {
   readonly userId: number;
   readonly status: Extract<ChatMembership, { status: 'owner' }> | AdministratorMembership;
   /**
@@ -650,7 +601,7 @@ export interface AdministratorStandingForAccount {
   readonly canBeEdited: boolean;
 }
 
-export type GetAdministratorsForAccountResult =
+type GetAdministratorsForAccountResult =
   | {
     readonly found: true;
     /** The owner, then the administrators in the order they joined. */
@@ -661,11 +612,11 @@ export type GetAdministratorsForAccountResult =
     readonly reason: 'account_not_found' | 'chat_not_found' | 'not_a_member';
   };
 
-export type GetChatMemberCountResult =
+type GetChatMemberCountResult =
   | { readonly found: true; readonly memberCount: number }
   | { readonly found: false; readonly reason: 'bot_not_found' | SupergroupBotAccessFailureReason };
 
-export type GetReadableSupergroupResult =
+type GetReadableSupergroupResult =
   | { readonly found: true; readonly supergroup: Supergroup }
   | { readonly found: false; readonly reason: 'bot_not_found' | SupergroupBotAccessFailureReason };
 
@@ -711,22 +662,9 @@ interface SharedChatIdentityReservationStore {
   getByUsername(username: string): TelegramIdentity | undefined;
 }
 
-interface BasicGroupStore {
-  registerBasicGroup(
-    group: BasicGroup,
-    ownerAccountId: number,
-    initialMemberIds: readonly number[],
-  ): BasicGroupRegistrationResult;
-}
-
-interface OwnerOnlySharedChatStore {
+interface SupergroupRegistrationStore {
   registerSupergroup(
     supergroup: Supergroup,
-    ownerAccountId: number,
-  ): SharedChatRegistrationResult;
-
-  registerChannel(
-    channel: Channel,
     ownerAccountId: number,
   ): SharedChatRegistrationResult;
 }
@@ -772,8 +710,7 @@ interface ChatMembershipStore {
 }
 
 type SharedChatStore =
-  & BasicGroupStore
-  & OwnerOnlySharedChatStore
+  & SupergroupRegistrationStore
   & ChatMembershipStore;
 
 /**
@@ -906,35 +843,6 @@ export class SharedChatAdministrationService {
     this.#currentUnixTimeSeconds = currentUnixTimeSeconds;
   }
 
-  createBasicGroup(input: CreateBasicGroupInput): BasicGroupCreationResult {
-    return this.#transactions.withinTransaction(() => {
-      const participantValidationFailure = this.#validateBasicGroupParticipants(input);
-      if (participantValidationFailure !== undefined) {
-        return { created: false, reason: participantValidationFailure };
-      }
-
-      const groupId = this.#reserveSharedChatId('basic_group');
-      if (groupId === undefined) {
-        return { created: false, reason: 'identity_limit_reached' };
-      }
-      const group: BasicGroup = {
-        kind: 'basic_group',
-        id: groupId,
-        title: input.title,
-      };
-      const registration = this.#sharedChats.registerBasicGroup(
-        group,
-        input.creatorAccountId,
-        input.initialMemberIds,
-      );
-      if (!registration.registered) {
-        throw new Error(`Reserved basic group could not be registered: ${registration.reason}`);
-      }
-
-      return { created: true, group };
-    });
-  }
-
   createSupergroup(input: CreateSupergroupInput): SupergroupCreationResult {
     return this.#transactions.withinTransaction(() => {
       if (this.#accounts.getById(input.creatorAccountId) === undefined) {
@@ -970,31 +878,6 @@ export class SharedChatAdministrationService {
     });
   }
 
-  createChannel(input: CreateChannelInput): ChannelCreationResult {
-    return this.#transactions.withinTransaction(() => {
-      if (this.#accounts.getById(input.creatorAccountId) === undefined) {
-        return { created: false, reason: 'creator_account_not_found' };
-      }
-
-      const channelId = this.#reserveSharedChatId('channel');
-      if (channelId === undefined) {
-        return { created: false, reason: 'identity_limit_reached' };
-      }
-      const channel: Channel = {
-        kind: 'channel',
-        id: channelId,
-        title: input.title,
-        description: input.description,
-      };
-      const registration = this.#sharedChats.registerChannel(channel, input.creatorAccountId);
-      if (!registration.registered) {
-        throw new Error(`Reserved channel could not be registered: ${registration.reason}`);
-      }
-
-      return { created: true, channel };
-    });
-  }
-
   addChatMember(input: AddChatMemberInput): AddChatMemberResult {
     return this.#transactions.withinTransaction(() => {
       if (this.#accounts.getById(input.actorAccountId) === undefined) {
@@ -1016,9 +899,6 @@ export class SharedChatAdministrationService {
       const member = this.#identifyUser(input.memberId);
       if (member === undefined) {
         return { added: false, reason: 'member_not_found' };
-      }
-      if (chat.kind === 'channel' && member.kind === 'bot') {
-        return { added: false, reason: 'bot_not_permitted_in_channel' };
       }
 
       // As an owner does in Telegram's apps, adding a banned user lifts its ban.
@@ -1163,9 +1043,7 @@ export class SharedChatAdministrationService {
         actor: { kind: 'account', accountId: input.actorAccountId },
         memberId: input.memberId,
         membership,
-        statusAfterLeaving: chat.kind === 'basic_group'
-          ? LEFT_CHAT_MEMBER_STATUS
-          : { status: 'kicked' },
+        statusAfterLeaving: { status: 'kicked' },
       });
       return { removed: true };
     });
@@ -2491,9 +2369,7 @@ export class SharedChatAdministrationService {
       readonly changedAtUnixSeconds: number;
     },
   ): void {
-    if (chat.kind === 'supergroup') {
-      this.#serviceMessages.recordSupergroupServiceMessage({ chatId: chat.id, ...change });
-    }
+    this.#serviceMessages.recordSupergroupServiceMessage({ chatId: chat.id, ...change });
   }
 
   /** Identifies a user as an account or a bot, as changes name their actors and members. */
@@ -2502,48 +2378,5 @@ export class SharedChatAdministrationService {
       return { kind: 'account', accountId: userId };
     }
     return this.#bots.getById(userId) === undefined ? undefined : { kind: 'bot', botId: userId };
-  }
-
-  #validateBasicGroupParticipants(
-    input: CreateBasicGroupInput,
-  ): BasicGroupParticipantValidationFailureReason | undefined {
-    if (this.#accounts.getById(input.creatorAccountId) === undefined) {
-      return 'creator_account_not_found';
-    }
-
-    const participantIds = new Set([input.creatorAccountId]);
-    for (const initialMemberId of input.initialMemberIds) {
-      if (participantIds.has(initialMemberId)) {
-        return 'initial_members_not_unique';
-      }
-      participantIds.add(initialMemberId);
-    }
-    for (const initialMemberId of input.initialMemberIds) {
-      if (
-        this.#accounts.getById(initialMemberId) === undefined &&
-        this.#bots.getById(initialMemberId) === undefined
-      ) {
-        return 'initial_member_not_found';
-      }
-    }
-
-    return undefined;
-  }
-
-  #reserveSharedChatId(kind: SharedChat['kind']): number | undefined {
-    const identityReservation = this.#identities.reserveIdentity({ kind });
-    if (!identityReservation.reserved) {
-      if (identityReservation.reason !== 'identity_limit_reached') {
-        throw new Error(
-          `${kind} identity reservation failed unexpectedly: ${identityReservation.reason}`,
-        );
-      }
-      return undefined;
-    }
-    if (identityReservation.identity.kind !== kind) {
-      throw new Error(`${kind} identity reservation returned a different identity kind`);
-    }
-
-    return identityReservation.identity.id;
   }
 }

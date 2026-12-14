@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals, assertThrows } from '@std/assert';
 import { CheckoutRepository } from '../src/repositories/checkout/checkout.ts';
 
@@ -17,7 +18,7 @@ const ATTEMPT_INPUT = {
 } as const;
 
 Deno.test('CheckoutRepository keeps one active attempt per invoice, under fresh IDs', () => {
-  const checkouts = new CheckoutRepository();
+  const checkouts = new CheckoutRepository(createTestChangeJournal());
   const first = checkouts.addPendingAttempt(ATTEMPT_INPUT);
   const otherInvoice = checkouts.addPendingAttempt({ ...ATTEMPT_INPUT, invoiceMessageId: 'other' });
 
@@ -36,7 +37,7 @@ Deno.test('CheckoutRepository keeps one active attempt per invoice, under fresh 
 });
 
 Deno.test('CheckoutRepository changes only an active attempt', () => {
-  const checkouts = new CheckoutRepository();
+  const checkouts = new CheckoutRepository(createTestChangeJournal());
   const refused = checkouts.addPendingAttempt(ATTEMPT_INPUT);
   const ended = checkouts.changeActiveAttemptState(refused.id, {
     status: 'refused',
@@ -69,7 +70,7 @@ const PAYMENT = {
 } as const;
 
 Deno.test('CheckoutRepository completes only an approved attempt, and pays its invoice for good', () => {
-  const checkouts = new CheckoutRepository();
+  const checkouts = new CheckoutRepository(createTestChangeJournal());
   const attempt = checkouts.addPendingAttempt(ATTEMPT_INPUT);
 
   assertThrows(

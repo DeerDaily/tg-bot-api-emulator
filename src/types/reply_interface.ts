@@ -157,7 +157,7 @@ export interface ReplyKeyboard {
 }
 
 /** A request that the recipient's client show a reply interface to the message. */
-export interface ForcedReply {
+interface ForcedReply {
   readonly kind: 'forced_reply';
   /** Shown in the input field while replying; omitted for the client's default. */
   readonly inputFieldPlaceholder?: string;
@@ -172,7 +172,7 @@ export interface ForcedReply {
 export type ReplyInterface = ReplyKeyboard | ForcedReply;
 
 /** A request that the recipient's client remove the reply keyboard it shows. */
-export interface ReplyKeyboardRemoval {
+interface ReplyKeyboardRemoval {
   readonly kind: 'reply_keyboard_removal';
   /** As `ReplyKeyboard` describes it. */
   readonly isSelective: boolean;

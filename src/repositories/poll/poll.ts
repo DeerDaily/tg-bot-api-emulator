@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { NewPoll, Poll, PollId } from '../../types/poll.ts';
 import type { FormattedText } from '../../types/virtual_message.ts';
@@ -15,7 +15,7 @@ export class PollRepository {
   readonly #pollsById: TransactionalMap<PollId, Poll>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#pollsById = new TransactionalMap(staging);
   }
 

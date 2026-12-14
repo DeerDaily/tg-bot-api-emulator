@@ -8,33 +8,16 @@ import { assertEquals } from '@std/assert';
 
 import type { ControlErrorBody } from '../../clients/typescript/mod.ts';
 import { callBotApi, updateMessages } from '../support/bot_api_requests.ts';
-import { requestJson } from '../support/emulation_api.ts';
+import {
+  describeRefusal,
+  invalidRequest as invalidControlRequest,
+  type RefusalDescription,
+  requestJson,
+} from '../support/emulation_api.ts';
 import { createPrivateConversationFixture } from '../support/http_fixtures.ts';
 
-interface RefusalDescription {
-  readonly status: number;
-  readonly reason: string;
-  readonly issues?: readonly {
-    readonly source: string;
-    readonly path: readonly (string | number)[];
-    readonly code: string;
-  }[];
-}
-
-/** The status and reason of a refusal, and the source, path and code of each of its issues. */
-function describeRefusal(
-  { status, body }: { status: number; body: ControlErrorBody },
-): RefusalDescription {
-  return {
-    status,
-    reason: body.reason,
-    issues: body.issues?.map(({ source, path, code }) => ({ source, path, code })),
-  };
-}
-
-function invalidRequest(path: readonly (string | number)[], code: string): RefusalDescription {
-  return { status: 400, reason: 'invalid_request', issues: [{ source: 'body', path, code }] };
-}
+const invalidRequest = (path: readonly (string | number)[], code: string): RefusalDescription =>
+  invalidControlRequest('body', path, code);
 
 function refusal(reason: string): RefusalDescription {
   return { status: 400, reason, issues: undefined };

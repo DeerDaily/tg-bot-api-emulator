@@ -246,9 +246,6 @@ function addChatMember(
     case 'chat_not_found':
     case 'member_not_found':
       return { status: 404, body: { reason: result.reason } };
-    // Only supergroups are addressed here, and they accept bots.
-    case 'bot_not_permitted_in_channel':
-      throw new Error(`Supergroup ${chatId} refused bot ${userId} as a channel`);
     default: {
       const unhandledReason: never = result.reason;
       throw new Error(`Unhandled chat member addition failure: ${unhandledReason}`);

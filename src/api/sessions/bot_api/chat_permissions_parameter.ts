@@ -2,7 +2,7 @@ import type { ChatPermission, ChatPermissions } from '../../../types/chat_permis
 import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 import { parseBotApiJsonParameter } from './request_parameters.ts';
 
-export type ChatPermissionsParameterReading =
+type ChatPermissionsParameterReading =
   | { readonly read: true; readonly permissions: ChatPermissions }
   | { readonly read: false; readonly description: string };
 

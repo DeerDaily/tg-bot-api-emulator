@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
@@ -75,7 +76,7 @@ Deno.test('BotDefaultAdministratorRightsService answers an unknown bot', () => {
 function createFixture() {
   const bots = new BotRepository();
   const virtualUsers = new VirtualUserService({
-    identities: new TelegramIdentityRepository(),
+    identities: new TelegramIdentityRepository(createTestChangeJournal()),
     accounts: new AccountRepository(),
     bots,
   });
@@ -83,7 +84,9 @@ function createFixture() {
     createVirtualBot(virtualUsers, { first_name: 'Admin Bot', username: 'admin_bot' }).profile.id;
   const defaultAdministratorRights = new BotDefaultAdministratorRightsService({
     bots,
-    defaultAdministratorRights: new BotDefaultAdministratorRightsRepository(),
+    defaultAdministratorRights: new BotDefaultAdministratorRightsRepository(
+      createTestChangeJournal(),
+    ),
   });
   return { defaultAdministratorRights, botId };
 }

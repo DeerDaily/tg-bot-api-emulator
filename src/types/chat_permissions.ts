@@ -25,7 +25,7 @@ const ADMINISTRATOR_RIGHT_PERMISSIONS = [
   'can_manage_topics',
 ] as const satisfies readonly ChatPermission[];
 
-export type AdministratorRightPermission = typeof ADMINISTRATOR_RIGHT_PERMISSIONS[number];
+type AdministratorRightPermission = typeof ADMINISTRATOR_RIGHT_PERMISSIONS[number];
 
 /** Whether a permission is also an administrator right, as `ADMINISTRATOR_RIGHT_PERMISSIONS` lists. */
 export function isAdministratorRightPermission(

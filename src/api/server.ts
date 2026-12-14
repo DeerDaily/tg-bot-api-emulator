@@ -1,6 +1,6 @@
 export const DEFAULT_PORT = 8081;
 
-export interface TelegramEmulationServerOptions {
+interface TelegramEmulationServerOptions {
   hostname?: string;
   port?: number;
 }

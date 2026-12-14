@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type {
   DefaultAdministratorRights,
@@ -6,7 +6,7 @@ import type {
 } from '../../types/bot_default_administrator_rights.ts';
 
 /** Identifies the default administrator rights a bot asks for in one kind of chat. */
-export interface BotDefaultAdministratorRightsKey {
+interface BotDefaultAdministratorRightsKey {
   readonly botId: number;
   readonly kind: DefaultAdministratorRightsChatKind;
 }
@@ -19,7 +19,7 @@ export class BotDefaultAdministratorRightsRepository {
   readonly #rightsByKey: TransactionalMap<string, DefaultAdministratorRights>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#rightsByKey = new TransactionalMap(staging);
   }
 

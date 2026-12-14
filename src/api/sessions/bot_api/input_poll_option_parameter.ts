@@ -5,7 +5,7 @@ import type { FormattedTextError } from './formatted_text_reading.ts';
 import type { UnreadFormattedText } from './inline_query_answer_parameters.ts';
 import { type JsonObjectFieldError, parseBotApiJsonParameter } from './request_parameters.ts';
 
-export type InputPollOptionsParameterReading =
+type InputPollOptionsParameterReading =
   | { readonly read: true; readonly options: readonly UnreadFormattedText[] }
   | { readonly read: false; readonly description: string };
 

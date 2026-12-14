@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { BotActivityLogRepository } from '../src/repositories/bot_activity_log/bot_activity_log.ts';
 import {
@@ -259,7 +260,7 @@ Deno.test('BotActivityService stops holding a read whose reader stops waiting', 
 
 function createBotActivity(): BotActivityService {
   return new BotActivityService({
-    log: new BotActivityLogRepository(),
+    log: new BotActivityLogRepository(createTestChangeJournal()),
     scheduler: createRealTimeScheduler(),
   });
 }

@@ -30,7 +30,7 @@ export interface SpecifiedStarsInvoice {
   readonly payload: string;
 }
 
-export type InvoiceNormalization =
+type InvoiceNormalization =
   | { readonly normalized: true; readonly invoice: StarsInvoice }
   | { readonly normalized: false; readonly failure: InvoiceRefusal };
 

@@ -5,7 +5,7 @@ import type { MarkupParsing } from './markup_input.ts';
 /** The Bot API parse modes, by the lowercase names Telegram matches case-insensitively. */
 const PARSE_MODES = ['markdown', 'markdownv2', 'html'] as const;
 
-export type ParseMode = typeof PARSE_MODES[number];
+type ParseMode = typeof PARSE_MODES[number];
 
 export function isParseMode(name: string): name is ParseMode {
   return (PARSE_MODES as readonly string[]).includes(name);

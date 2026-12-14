@@ -59,20 +59,20 @@ import {
 } from './requested_peer_sharing.ts';
 
 /** The message whose reply interface an account's client shows, with that interface. */
-export interface ShownReplyInterface<Message extends ChatMessage = ChatMessage> {
+interface ShownReplyInterface<Message extends ChatMessage = ChatMessage> {
   readonly message: Message;
   readonly replyInterface: ReplyInterface;
 }
 
 /** An account's read of the reply interface its client shows in one of its chats. */
-export interface AccountReplyInterfaceReading<Address extends ChatAddress> {
+interface AccountReplyInterfaceReading<Address extends ChatAddress> {
   readonly accountId: number;
   /** The chat as the account addresses it: its private chat with a bot, or a supergroup. */
   readonly chat: Address;
 }
 
 /** An account's press of a button of the reply keyboard its client shows in a private chat. */
-export interface PrivateChatReplyKeyboardPress {
+interface PrivateChatReplyKeyboardPress {
   readonly fromAccountId: number;
   /** The account's private chat, by the bot it is with. */
   readonly chat: PrivateChatAddress;
@@ -92,7 +92,7 @@ export interface PrivateChatReplyKeyboardPress {
  * An account's press of a button of the reply keyboard its client shows in a supergroup, which
  * answers no request, as only private chats show buttons with one.
  */
-export interface SupergroupReplyKeyboardPress {
+interface SupergroupReplyKeyboardPress {
   readonly fromAccountId: number;
   readonly chat: SupergroupChatAddress;
   /** The text of the button to press. */
@@ -149,7 +149,7 @@ interface ReplyInterfaceTargeting<Types extends ReplyInterfaceTargetingTypes> {
 }
 
 /** An account reaches its private chat with an existing bot, whether or not it blocks the bot. */
-export interface PrivateChatReplyInterfaceTypes {
+interface PrivateChatReplyInterfaceTypes {
   readonly address: PrivateChatAddress;
   readonly reached: { readonly key: PrivateChatKey };
   readonly message: PrivateMessage;
@@ -159,7 +159,7 @@ export interface PrivateChatReplyInterfaceTypes {
 }
 
 /** An account reaches a supergroup as a member, whose press answers no request. */
-export interface SupergroupReplyInterfaceTypes {
+interface SupergroupReplyInterfaceTypes {
   readonly address: SupergroupChatAddress;
   readonly reached: { readonly key: SupergroupChatKey };
   readonly message: SupergroupMessage;
@@ -168,7 +168,7 @@ export interface SupergroupReplyInterfaceTypes {
   readonly pressResult: AccountMessageSendResult<AccountSupergroupSendingTypes>;
 }
 
-export type GetReplyInterfaceResult<Types extends ReplyInterfaceTargetingTypes> =
+type GetReplyInterfaceResult<Types extends ReplyInterfaceTargetingTypes> =
   | {
     readonly found: true;
     /** Omitted when the client shows its usual input. */
@@ -184,7 +184,7 @@ export type GetReplyInterfaceResult<Types extends ReplyInterfaceTargetingTypes> 
  * `MessageSendingService` sends an account's message or service message, or why the press's
  * button or answer is refused.
  */
-export type PrivateChatReplyKeyboardPressResult =
+type PrivateChatReplyKeyboardPressResult =
   | AccountMessageSendResult<AccountPrivateChatSendingTypes>
   | AccountPrivateChatServiceMessageSendResult
   | {
@@ -196,7 +196,7 @@ export type PrivateChatReplyKeyboardPressResult =
       | SharedChatFailureReason;
   };
 
-export type ReplyKeyboardPressResult<Types extends ReplyInterfaceTargetingTypes> =
+type ReplyKeyboardPressResult<Types extends ReplyInterfaceTargetingTypes> =
   | Types['pressResult']
   | {
     readonly sent: false;

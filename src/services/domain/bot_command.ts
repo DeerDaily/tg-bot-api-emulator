@@ -25,25 +25,25 @@ export interface SpecifiedBotCommand {
 }
 
 /** Addresses one command list of the bot: a scope and a language. */
-export interface BotCommandListTarget {
+interface BotCommandListTarget {
   readonly botId: number;
   readonly scope: BotCommandScope;
   readonly languageCode: BotLanguageCode;
 }
 
-export interface SetBotCommandsInput extends BotCommandListTarget {
+interface SetBotCommandsInput extends BotCommandListTarget {
   readonly commands: readonly SpecifiedBotCommand[];
 }
 
 /** Why a scope or language cannot address a command list, in the order Telegram checks them. */
-export type BotCommandListTargetFailureReason =
+type BotCommandListTargetFailureReason =
   | 'bot_not_found'
   | SupergroupBotAccessFailureReason
   | 'scope_not_allowed_in_private_chats'
   | 'language_code_invalid';
 
 /** Why a command is rejected, in the order Telegram checks each command. */
-export type BotCommandFailureReason =
+type BotCommandFailureReason =
   | 'command_not_utf8'
   | 'command_description_not_utf8'
   | 'command_empty'
@@ -60,25 +60,25 @@ export type SetBotCommandsResult =
     readonly reason: BotCommandListTargetFailureReason | BotCommandFailureReason;
   };
 
-export type GetBotCommandsResult =
+type GetBotCommandsResult =
   | { readonly found: true; readonly commands: readonly BotCommand[] }
   | { readonly found: false; readonly reason: BotCommandListTargetFailureReason };
 
-export type DeleteBotCommandsResult =
+type DeleteBotCommandsResult =
   | { readonly deleted: true }
   | { readonly deleted: false; readonly reason: BotCommandListTargetFailureReason };
 
-export type GetPrivateChatCommandsResult =
+type GetPrivateChatCommandsResult =
   | { readonly found: true; readonly commands: readonly BotCommand[] }
   | { readonly found: false; readonly reason: 'account_not_found' | 'bot_not_found' };
 
 /** The commands one bot of a supergroup suggests to a member. */
-export interface SupergroupBotCommands {
+interface SupergroupBotCommands {
   readonly botId: number;
   readonly commands: readonly BotCommand[];
 }
 
-export type GetSupergroupCommandsResult =
+type GetSupergroupCommandsResult =
   | { readonly found: true; readonly botCommands: readonly SupergroupBotCommands[] }
   | {
     readonly found: false;
@@ -86,7 +86,7 @@ export type GetSupergroupCommandsResult =
   };
 
 /** Identifies a supergroup as one of its members sees it. */
-export interface SupergroupMemberKey {
+interface SupergroupMemberKey {
   readonly accountId: number;
   readonly chatId: number;
 }

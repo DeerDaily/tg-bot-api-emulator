@@ -69,22 +69,22 @@ export interface WebhookAttemptHandle {
   failAndAwaitRetry(failure: WebhookAttemptFailure, retryDelaySeconds: number): Promise<void>;
 }
 
-export type WebhookSchedulingResult =
+type WebhookSchedulingResult =
   | { readonly found: true; readonly scheduling: WebhookScheduling }
   | { readonly found: false; readonly reason: 'bot_not_found' };
 
-export type ListWebhookAttemptsResult =
+type ListWebhookAttemptsResult =
   | { readonly found: true; readonly attempts: readonly WebhookAttempt[] }
   | { readonly found: false; readonly reason: 'bot_not_found' };
 
-export type ReleaseWebhookRetryResult =
+type ReleaseWebhookRetryResult =
   | { readonly released: true; readonly attempt: WebhookAttempt }
   | {
     readonly released: false;
     readonly reason: 'bot_not_found' | 'attempt_not_found' | 'retry_not_waiting';
   };
 
-export type ExpireWebhookAttemptResult =
+type ExpireWebhookAttemptResult =
   | {
     readonly expired: true;
     /** The attempt once its outcome is decided. */

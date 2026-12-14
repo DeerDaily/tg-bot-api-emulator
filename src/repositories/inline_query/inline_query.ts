@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import {
   TransactionalMap,
   TransactionalSet,
@@ -7,7 +7,7 @@ import type { GeoLocation } from '../../types/geo_location.ts';
 import type { InlineQuery, InlineQueryAnswer, InlineQueryId } from '../../types/inline_query.ts';
 import type { AccountChatAddress } from '../../types/virtual_chat.ts';
 
-export interface AddInlineQueryInput {
+interface AddInlineQueryInput {
   readonly accountId: number;
   readonly botId: number;
   readonly chat: AccountChatAddress;
@@ -28,7 +28,7 @@ export class InlineQueryRepository {
   #nextInlineQueryNumber = 1;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#inlineQueriesById = new TransactionalMap(staging);
     this.#cachedAnswerQueryIds = new TransactionalSet(staging);

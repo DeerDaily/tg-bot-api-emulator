@@ -56,10 +56,10 @@ export type WebhookAttemptFailure =
  * releases the retry, then `released`; `cancelled` when delivery stopped during the wait, because
  * the webhook was replaced or deleted or the session ended.
  */
-export type WebhookRetryStatus = 'waiting' | 'released' | 'cancelled';
+type WebhookRetryStatus = 'waiting' | 'released' | 'cancelled';
 
 /** The wait that a failed attempt schedules before its update is sent again. */
-export interface WebhookRetry {
+interface WebhookRetry {
   /** The wait, in seconds, that `automatic` scheduling observes; `manual` scheduling ignores it. */
   readonly delaySeconds: number;
   readonly status: WebhookRetryStatus;

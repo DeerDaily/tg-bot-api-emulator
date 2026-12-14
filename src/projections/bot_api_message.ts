@@ -11,7 +11,6 @@ import {
   type BotApiEditDate,
   type BotApiExternalReplyInfo,
   type BotApiExternalReplyMedia,
-  type BotApiGroupChat,
   type BotApiGroupChatBotMember,
   type BotApiInaccessibleMessage,
   type BotApiInlineQuery,
@@ -73,7 +72,7 @@ import { countPollVoters, type Poll, type PollType } from '../types/poll.ts';
 import type { StoredFileId } from '../types/stored_file.ts';
 import type { VirtualAccountProfile } from '../types/virtual_account.ts';
 import type { VirtualBotProfile } from '../types/virtual_bot.ts';
-import type { BasicGroup, Supergroup } from '../types/virtual_chat.ts';
+import type { Supergroup } from '../types/virtual_chat.ts';
 import {
   type BotToBotPrivateMessage,
   type ChatMessage,
@@ -180,8 +179,7 @@ export interface ObservedPrivateMessage<Message extends PrivateMessage> {
   readonly context: MessageProjectionContext;
 }
 
-export interface PrivateMessageForBotProjectionInput
-  extends ObservedPrivateMessage<PrivateMessage> {
+interface PrivateMessageForBotProjectionInput extends ObservedPrivateMessage<PrivateMessage> {
   /** The replied message as the observing bot sees it; omitted when there is none to show. */
   readonly repliedMessage?: BotApiRepliedPrivateMessage;
   /**
@@ -193,7 +191,7 @@ export interface PrivateMessageForBotProjectionInput
     | BotApiInaccessibleMessage<BotApiPrivateChat>;
 }
 
-export interface RepliedPrivateMessageForBotProjectionInput
+interface RepliedPrivateMessageForBotProjectionInput
   extends ObservedPrivateMessage<PrivateMessage> {
   /**
    * The message a pin's service message pinned, as the observing bot sees it; omitted for other
@@ -302,7 +300,7 @@ export interface ObservedBotToBotPrivateMessage {
   readonly context: MessageProjectionContext;
 }
 
-export interface BotToBotPrivateMessageProjectionInput extends ObservedBotToBotPrivateMessage {
+interface BotToBotPrivateMessageProjectionInput extends ObservedBotToBotPrivateMessage {
   /** The replied message as the observing bot sees it; omitted when there is none to show. */
   readonly repliedMessage?: BotApiRepliedPrivateMessage;
 }
@@ -371,8 +369,7 @@ export interface ObservedSupergroupMessage<Message extends SupergroupMessage> {
   readonly context: MessageProjectionContext;
 }
 
-export interface SupergroupMessageProjectionInput
-  extends ObservedSupergroupMessage<SupergroupMessage> {
+interface SupergroupMessageProjectionInput extends ObservedSupergroupMessage<SupergroupMessage> {
   /** The replied message; omitted when there is none to show. */
   readonly repliedMessage?: BotApiRepliedSupergroupMessage;
   /**
@@ -384,7 +381,7 @@ export interface SupergroupMessageProjectionInput
     | BotApiInaccessibleMessage<BotApiSupergroupChat>;
 }
 
-export interface RepliedSupergroupMessageProjectionInput
+interface RepliedSupergroupMessageProjectionInput
   extends ObservedSupergroupMessage<SupergroupMessage> {
   /**
    * The message a pin's service message pinned; omitted for other messages, and for a deleted
@@ -975,7 +972,7 @@ function projectCaption(caption: FormattedText, mentionedUsers: ReadonlyMap<numb
   };
 }
 
-export interface CallbackQueryForBotProjectionInput {
+interface CallbackQueryForBotProjectionInput {
   readonly callbackQuery: CallbackQuery;
   /** The account that pressed the button. */
   readonly account: VirtualAccountProfile;
@@ -1062,7 +1059,7 @@ export function projectChosenInlineResultForBot(
   };
 }
 
-export interface BotBlockChangeForBotProjectionInput {
+interface BotBlockChangeForBotProjectionInput {
   readonly event: BotBlockChangedEvent;
   /** The account that blocked or unblocked the bot. */
   readonly account: VirtualAccountProfile;
@@ -1108,9 +1105,9 @@ export function projectMessageGenerationStoppedForBot(
  */
 export type AdministratorEditability = (administrator: SupergroupAdministrator) => boolean;
 
-export interface BotMembershipChangeProjectionInput {
+interface BotMembershipChangeProjectionInput {
   readonly event: ChatMemberStatusChangedEvent;
-  readonly chat: BasicGroup | Supergroup;
+  readonly chat: Supergroup;
   /** The user that made the change: the bot itself when it left. */
   readonly actor: BotApiUser;
   /** The bot whose membership changed, which observes the change. */
@@ -1119,13 +1116,13 @@ export interface BotMembershipChangeProjectionInput {
   readonly canObserverEdit: AdministratorEditability;
 }
 
-/** Projects a change of a bot's standing in a group as the bot receives it. */
+/** Projects a change of a bot's standing in a supergroup as the bot receives it. */
 export function projectBotMembershipChangeForBot(
   { event, chat, actor, bot, canObserverEdit }: BotMembershipChangeProjectionInput,
 ): BotApiMyChatMemberUpdated {
   const user = projectBotAsUser(bot);
   return {
-    chat: projectGroupChat(chat),
+    chat: projectSupergroupChat(chat),
     from: actor,
     date: event.changedAtUnixSeconds,
     old_chat_member: projectGroupChatBotMember(user, event.oldStatus, canObserverEdit),
@@ -1133,9 +1130,9 @@ export function projectBotMembershipChangeForBot(
   };
 }
 
-export interface ChatMemberChangeProjectionInput {
+interface ChatMemberChangeProjectionInput {
   readonly event: ChatMemberStatusChangedEvent;
-  readonly chat: BasicGroup | Supergroup;
+  readonly chat: Supergroup;
   /** The user that made the change: the member itself when it left. */
   readonly actor: BotApiUser;
   /** The account or bot whose standing changed. */
@@ -1147,14 +1144,14 @@ export interface ChatMemberChangeProjectionInput {
 }
 
 /**
- * Projects a change of a user's standing in a group as an administrator bot observes it, in the
- * field order of the official Bot API server's `JsonChatMemberUpdated`.
+ * Projects a change of a user's standing in a supergroup as an administrator bot observes it, in
+ * the field order of the official Bot API server's `JsonChatMemberUpdated`.
  */
 export function projectChatMemberChange(
   { event, chat, actor, member, canObserverEdit, inviteLink }: ChatMemberChangeProjectionInput,
 ): BotApiChatMemberUpdated {
   return {
-    chat: projectGroupChat(chat),
+    chat: projectSupergroupChat(chat),
     from: actor,
     date: event.changedAtUnixSeconds,
     old_chat_member: projectChatMember(member, event.oldStatus, canObserverEdit),
@@ -1163,7 +1160,7 @@ export function projectChatMemberChange(
   };
 }
 
-export interface ChatJoinRequestProjectionInput {
+interface ChatJoinRequestProjectionInput {
   readonly event: ChatJoinRequestedEvent;
   /** The account that sent the request. */
   readonly requester: VirtualAccountProfile;
@@ -1311,13 +1308,6 @@ function projectBotPrivateChat(
     ...(last_name === undefined ? {} : { last_name }),
     username,
   };
-}
-
-/** Shows a group chat as its members see it. */
-function projectGroupChat(chat: BasicGroup | Supergroup): BotApiGroupChat {
-  return chat.kind === 'supergroup'
-    ? projectSupergroupChat(chat)
-    : { id: chat.id, title: chat.title, type: 'group' };
 }
 
 /** Shows a supergroup as the official Bot API server's `JsonChat` does, with its username. */

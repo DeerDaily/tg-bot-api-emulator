@@ -1,10 +1,10 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { BotDescriptionKind } from '../../types/bot_description.ts';
 import type { BotLanguageCode } from '../../types/bot_language_code.ts';
 
 /** Identifies one text of a bot's profile: its kind and language. */
-export interface BotDescriptionKey {
+interface BotDescriptionKey {
   readonly botId: number;
   readonly kind: BotDescriptionKind;
   readonly languageCode: BotLanguageCode;
@@ -18,7 +18,7 @@ export class BotDescriptionRepository {
   readonly #textsByKey: TransactionalMap<string, string>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#textsByKey = new TransactionalMap(staging);
   }
 

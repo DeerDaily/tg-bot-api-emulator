@@ -1,26 +1,51 @@
 import { assertEquals } from '@std/assert';
-import type { NewPoll } from '../src/types/poll.ts';
-import { createStagedSessionFixture, FAILED_VIEW_MESSAGE } from './support/staged_session.ts';
 
-Deno.test('a command whose projection fails after one recipient commits nothing it staged', () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
-  const { alpha, beta, polls, transactions } = fixture;
-  const committedPoll = polls.addPoll(POLL);
-  const stateBefore = fixture.readState(committedPoll.id);
+import { BotUpdateRepository } from '../src/repositories/bot_update/bot_update.ts';
+import { SessionLifetime } from '../src/services/session_lifetime/session_lifetime.ts';
+import { SessionTransactions } from '../src/transactions/session/session_transactions.ts';
+import { SessionChangeJournal } from '../src/transactions/staging/change_staging.ts';
+import type { BotApiSupergroupMessage } from '../src/types/bot_api.ts';
+import {
+  createBotApiCommandSession,
+  FAILED_VIEW_MESSAGE,
+} from './support/bot_api_command_session.ts';
+import { gifImage } from './support/media_samples.ts';
+import { createVirtualBot } from './support/virtual_users.ts';
 
-  fixture.views.failingObserverId = beta;
-  let stagedPollId = '';
+Deno.test('a command whose projection fails after one recipient commits nothing it staged', async () => {
+  using fixture = await createSupergroupTransactionFixture({ privacyMode: false });
+  const { session, chatId, alpha, beta } = fixture;
+  const stateBefore = fixture.readState();
+  const viewedByAlpha: BotApiSupergroupMessage[] = [];
+  const restoreViews = fixture.failSupergroupViewsFor(beta.id, {
+    onView: (viewerId, view) => {
+      if (viewerId === alpha.id) viewedByAlpha.push(view);
+    },
+  });
+
   const commandError = captureError(() =>
-    transactions.execute(() => {
-      fixture.sendBotText(alpha, 'Morning, team');
-      stagedPollId = polls.addPoll(POLL).id;
-      polls.setVoterAnswer(committedPoll.id, fixture.adaId, [1]);
-      fixture.recordActivity(alpha);
+    session.transactions.execute(() => {
+      session.messageSending.sendChatMessage({
+        fromBotId: alpha.id,
+        chat: { type: 'supergroup', chatId },
+        content: { kind: 'text', text: 'Morning, team' },
+      });
+      session.botActivity.recordBotApiCall({
+        botId: alpha.id,
+        method: 'sendMessage',
+        requestedMethod: 'sendMessage',
+        via: 'http',
+        parameters: { chat_id: String(chatId), text: 'Morning, team' },
+        uploadedFiles: [],
+        answer: { ok: true, result: { message_id: 1 } },
+        chatId,
+      });
       // Alpha's update and its file ID for the photo are staged before Beta's view fails.
       fixture.sendAccountPhoto('Notes');
     })
   );
-  const [alphaView] = fixture.views.messageViewsSeen;
+  restoreViews();
+  const [alphaView] = viewedByAlpha;
   const stagedPhoto = alphaView !== undefined && 'photo' in alphaView
     ? alphaView.photo.at(-1)
     : undefined;
@@ -28,48 +53,47 @@ Deno.test('a command whose projection fails after one recipient commits nothing 
   assertEquals(
     {
       error: commandError,
-      state: fixture.readState(committedPoll.id),
-      stagedPoll: polls.getPoll(stagedPollId) === undefined,
-      stagedPhotoFile: stagedPhoto === undefined
-        ? 'not viewed'
-        : fixture.files.findObserverFile(alpha, stagedPhoto.file_id) === undefined,
+      state: fixture.readState(),
+      stagedPhotoViewed: stagedPhoto !== undefined,
+      stagedPhotoFile: stagedPhoto !== undefined &&
+        session.mediaFiles.findObserverFile(alpha.id, stagedPhoto.file_id) !== undefined,
     },
     {
       error: FAILED_VIEW_MESSAGE,
       state: stateBefore,
-      stagedPoll: true,
-      stagedPhotoFile: true,
+      stagedPhotoViewed: true,
+      stagedPhotoFile: false,
     },
     'Expected the failed command to leave every repository as it was',
   );
 
   // The next command numbers its messages and updates as though the failed one never ran.
-  fixture.views.failingObserverId = undefined;
-  transactions.execute(() => fixture.sendAccountPhoto('Notes'));
+  session.transactions.execute(() => fixture.sendAccountPhoto('Notes'));
+  const alphaUpdates = await fixture.callMethodExpectingResult(alpha, 'getUpdates', {}) as Array<
+    { update_id: number; message?: { message_id: number } }
+  >;
   assertEquals(
     {
-      messageIds: fixture.views.messageViewsSeen.slice(-2).map((message) => message.message_id),
-      alphaUpdateIds: fixture.botUpdates.readPendingUpdates(alpha).map((update) =>
-        update.update_id
-      ),
+      messageIds: alphaUpdates.map((update) => update.message?.message_id),
+      alphaUpdateIds: alphaUpdates.map((update) => update.update_id),
     },
     {
-      messageIds: [stateBefore.messageCount + 1, stateBefore.messageCount + 1],
-      alphaUpdateIds: [stateBefore.updates[0].nextUpdateId],
+      messageIds: [stateBefore.messageCount + 1],
+      alphaUpdateIds: [fixture.nextAlphaUpdateId],
     },
     'Expected the failed command to have used up no message or update ID',
   );
 });
 
-Deno.test('an album whose second member fails to project commits none of its members', () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
+Deno.test('an album whose second member fails to project commits none of its members', async () => {
+  using fixture = await createSupergroupTransactionFixture({ privacyMode: false });
   const stateBefore = fixture.readState();
+  const restoreViews = fixture.failSupergroupViewsFor(fixture.alpha.id, { failingViewNumber: 2 });
 
-  fixture.views.failingObserverId = fixture.alpha;
-  fixture.views.failingMessageViewNumber = 2;
   const commandError = captureError(() =>
-    fixture.transactions.execute(() => fixture.sendAccountAlbum(['First', 'Second']))
+    fixture.session.transactions.execute(() => fixture.sendAccountAlbum(['First', 'Second']))
   );
+  restoreViews();
 
   assertEquals(
     { error: commandError, state: fixture.readState() },
@@ -79,11 +103,21 @@ Deno.test('an album whose second member fails to project commits none of its mem
 });
 
 Deno.test('consumers learn of a command only once it is published, and a failing one undoes nothing', async () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
-  const { alpha, botUpdates, journal, transactions } = fixture;
+  const notificationFailures: string[] = [];
+  const journal = new SessionChangeJournal({
+    reportNotificationFailure: (error) => {
+      notificationFailures.push(error instanceof Error ? error.message : String(error));
+    },
+  });
+  const botUpdates = new BotUpdateRepository(journal);
+  const transactions = new SessionTransactions({
+    journal,
+    lifetime: new SessionLifetime(new AbortController().signal),
+    projector: { project: () => {} },
+  });
   const notifications: string[] = [];
-  const longPoll = botUpdates.waitForUpdate(alpha, {
-    awaitedUpdateId: botUpdates.getNextUpdateId(alpha),
+  const longPoll = botUpdates.waitForUpdate(10, {
+    awaitedUpdateId: botUpdates.getNextUpdateId(10),
   });
 
   transactions.execute(() => {
@@ -91,7 +125,13 @@ Deno.test('consumers learn of a command only once it is published, and a failing
       notifications.push('failing consumer');
       throw new Error('The consumer failed');
     });
-    fixture.sendAccountPhoto('Notes');
+    botUpdates.enqueueMessageUpdate(10, {
+      message_id: 1,
+      from: { id: 1, is_bot: false, first_name: 'Ada' },
+      chat: { id: 1, type: 'private', first_name: 'Ada' },
+      date: 1_700_000_000,
+      text: 'Notes',
+    });
     journal.notifyAfterPublication(() => notifications.push('later consumer'));
     notifications.push(`command ended with ${notifications.length} notifications`);
   });
@@ -99,8 +139,8 @@ Deno.test('consumers learn of a command only once it is published, and a failing
   assertEquals(
     {
       notifications,
-      failures: fixture.notificationFailures,
-      alphaUpdates: botUpdates.readPendingUpdates(alpha).length,
+      failures: notificationFailures,
+      alphaUpdates: botUpdates.readPendingUpdates(10).length,
       longPoll: await longPoll,
     },
     {
@@ -117,26 +157,27 @@ Deno.test('consumers learn of a command only once it is published, and a failing
   );
 });
 
-Deno.test('a command after its session ended does not run, and commands do not nest', () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
+Deno.test('a command after its session ended does not run, and commands do not nest', async () => {
+  using fixture = await createSupergroupTransactionFixture({ privacyMode: false });
+  const { session } = fixture;
   const stateBefore = fixture.readState();
 
   const nestingError = captureError(() =>
-    fixture.transactions.execute(() => {
+    session.transactions.execute(() => {
       fixture.sendAccountPhoto('Outer');
-      fixture.transactions.execute(() => fixture.sendAccountPhoto('Inner'));
+      session.transactions.execute(() => fixture.sendAccountPhoto('Inner'));
     })
   );
   const joinedChangeError = captureError(() =>
-    fixture.transactions.execute(() => {
-      fixture.transactions.withinTransaction(() => fixture.sendAccountPhoto('Joined'));
+    session.transactions.execute(() => {
+      session.transactions.withinTransaction(() => fixture.sendAccountPhoto('Joined'));
       throw new Error('The command failed after its change');
     })
   );
   const stateAfterFailures = fixture.readState();
-  fixture.endSession();
+  session.end();
   let ranAfterEnd = false;
-  const execution = fixture.transactions.execute(() => {
+  const execution = session.transactions.execute(() => {
     ranAfterEnd = true;
   });
 
@@ -153,39 +194,151 @@ Deno.test('a command after its session ended does not run, and commands do not n
   );
 });
 
-Deno.test('each event of a command is projected against the state the command staged before it', () => {
-  const fixture = createStagedSessionFixture({ privacyMode: true });
-  const { alpha, beta, botUpdates } = fixture;
+Deno.test('each event of a command is projected against staged state and drops aborted bot routing', async () => {
+  using fixture = await createSupergroupTransactionFixture({ privacyMode: true });
+  const { session, adaId, chatId, alpha, beta } = fixture;
 
-  fixture.transactions.execute(() => {
-    // Before any bot has written, a command without a username reaches every bot in privacy mode.
-    fixture.sendAccountText('/help');
-    fixture.sendBotText(alpha, 'I am listening');
+  const abortedSendError = captureError(() =>
+    session.transactions.execute(() => {
+      session.messageSending.sendChatMessage({
+        fromBotId: alpha.id,
+        chat: { type: 'supergroup', chatId },
+        content: { kind: 'text', text: 'Aborted reply' },
+      });
+      throw new Error('The send aborted before publication');
+    })
+  );
+
+  session.transactions.execute(() => {
+    // Alpha's aborted send must not claim last-bot routing, so /help still reaches every bot.
+    session.messageSending.sendAccountSupergroupMessage({
+      fromAccountId: adaId,
+      chat: { type: 'supergroup', chatId },
+      content: { kind: 'text', text: '/help' },
+    });
+    session.messageSending.sendChatMessage({
+      fromBotId: alpha.id,
+      chat: { type: 'supergroup', chatId },
+      content: { kind: 'text', text: 'I am listening' },
+    });
     // Alpha now wrote last, so only it receives the next such command.
-    fixture.sendAccountText('/start');
+    session.messageSending.sendAccountSupergroupMessage({
+      fromAccountId: adaId,
+      chat: { type: 'supergroup', chatId },
+      content: { kind: 'text', text: '/start' },
+    });
   });
 
-  const texts = (botId: number) =>
-    botUpdates.readPendingUpdates(botId).map((update) =>
-      'message' in update && 'text' in update.message ? update.message.text : undefined
-    );
+  const texts = async (bot: typeof alpha) =>
+    (await fixture.callMethodExpectingResult(bot, 'getUpdates', {}) as Array<
+      { message?: { text?: string } }
+    >).map((update) => update.message?.text);
   assertEquals(
-    { alpha: texts(alpha), beta: texts(beta) },
-    { alpha: ['/help', '/start'], beta: ['/help'] },
-    'Expected the routing Alpha staged to decide who received the later command',
+    { abortedSendError, alpha: await texts(alpha), beta: await texts(beta) },
+    {
+      abortedSendError: 'The send aborted before publication',
+      alpha: ['/help', '/start'],
+      beta: ['/help'],
+    },
+    'Expected aborted bot routing to roll back and committed routing to steer the later command',
   );
 });
 
-const POLL: NewPoll = {
-  creator: { kind: 'account', accountId: 1 },
-  question: { text: 'Lunch?', entities: [] },
-  optionTexts: [{ text: 'Yes', entities: [] }, { text: 'No', entities: [] }],
-  isAnonymous: false,
-  allowsMultipleAnswers: false,
-  allowsRevoting: true,
-  type: { kind: 'regular' },
-  isClosed: false,
-};
+async function createSupergroupTransactionFixture(
+  { privacyMode }: { readonly privacyMode: boolean },
+) {
+  using disposalOnFailure = new DisposableStack();
+  const harness = disposalOnFailure.use(createBotApiCommandSession('session-transactions'));
+  const { session } = harness;
+  const adaId = harness.createAccount('Ada');
+  const createGroupBot = (username: string) =>
+    createVirtualBot(session.virtualUsers, {
+      first_name: username,
+      username,
+      can_read_all_group_messages: !privacyMode,
+    }).profile;
+  const alpha = createGroupBot('alpha_bot');
+  const beta = createGroupBot('beta_bot');
+  const creation = session.sharedChatAdministration.createSupergroup({
+    title: 'Team',
+    creatorAccountId: adaId,
+  });
+  if (!creation.created) {
+    throw new Error(`Expected supergroup to be created: ${creation.reason}`);
+  }
+  const chatId = creation.supergroup.id;
+  for (const bot of [alpha, beta]) {
+    session.sharedChatAdministration.addChatMember({
+      actorAccountId: adaId,
+      chatId,
+      memberId: bot.id,
+    });
+  }
+  let nextAlphaUpdateId = 1;
+  for (const bot of [alpha, beta]) {
+    const pending = await harness.callMethodExpectingResult(bot, 'getUpdates', {}) as Array<
+      { update_id: number }
+    >;
+    const last = pending.at(-1);
+    if (last !== undefined) {
+      await harness.callMethodExpectingResult(bot, 'getUpdates', {
+        offset: String(last.update_id + 1),
+      });
+      if (bot.id === alpha.id) nextAlphaUpdateId = last.update_id + 1;
+    }
+  }
+
+  const disposal = disposalOnFailure.move();
+  return {
+    ...harness,
+    adaId,
+    chatId,
+    alpha,
+    beta,
+    nextAlphaUpdateId,
+    sendAccountPhoto: (caption: string) =>
+      session.messageSending.sendAccountSupergroupMessage({
+        fromAccountId: adaId,
+        chat: { type: 'supergroup', chatId },
+        content: {
+          kind: 'media',
+          upload: {
+            type: 'photo',
+            content: gifImage(4, 3),
+            width: 4,
+            height: 3,
+            imageFormat: 'gif',
+          },
+          caption,
+        },
+      }),
+    sendAccountAlbum: (captions: readonly string[]) =>
+      session.messageSending.sendAccountSupergroupAlbum({
+        fromAccountId: adaId,
+        chat: { type: 'supergroup', chatId },
+        contents: captions.map((caption) => ({
+          kind: 'media',
+          upload: {
+            type: 'photo',
+            content: gifImage(4, 3),
+            width: 4,
+            height: 3,
+            imageFormat: 'gif',
+          },
+          caption,
+        })),
+      }),
+    readState: () => {
+      const history = session.supergroupMessaging.getMessageHistory({ accountId: adaId, chatId });
+      return {
+        messageCount: history.found ? history.messages.length : -1,
+        pendingUpdates: harness.countPendingUpdates([alpha, beta]),
+        activityHead: session.botActivity.getHeadPosition(),
+      };
+    },
+    [Symbol.dispose]: () => disposal.dispose(),
+  };
+}
 
 function captureError(run: () => unknown): string {
   try {

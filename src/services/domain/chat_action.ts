@@ -28,13 +28,13 @@ export type ExpireChatActionResult =
   };
 
 /** Identifies a supergroup as one of its members sees it. */
-export interface SupergroupChatActionsKey {
+interface SupergroupChatActionsKey {
   readonly accountId: number;
   readonly chatId: number;
 }
 
 /** Identifies the chat action one bot shows in a supergroup, as one of its members sees it. */
-export interface SupergroupBotChatActionKey extends SupergroupChatActionsKey {
+interface SupergroupBotChatActionKey extends SupergroupChatActionsKey {
   readonly botId: number;
 }
 

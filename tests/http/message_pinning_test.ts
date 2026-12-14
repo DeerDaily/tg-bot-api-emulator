@@ -437,3 +437,114 @@ Deno.test("a join request's contact grant lets a bot write to the requester, but
     'Expected the grant to allow no pin until Grace started the chat',
   );
 });
+
+Deno.test('public supergroups withhold member pin permission by default, and getChat shows the latest pinned message', async () => {
+  await using scenario = await createChatScenario('supergroup');
+  const { api, sessionPath, ada, grace, bot, chatId: privateGroupId } = scenario;
+  const { body: { supergroup: publicGroup } } = await requestJson<{ supergroup: { id: number } }>(
+    api,
+    'POST',
+    `${sessionPath}/accounts/${ada.id}/supergroups`,
+    { title: 'Public Team', username: 'public_pin_team' },
+  );
+  for (const userId of [grace.id, bot.bot.id]) {
+    await expectStatus(
+      api,
+      `${sessionPath}/accounts/${ada.id}/conversations/supergroup/${publicGroup.id}/members/${userId}`,
+      { method: 'PUT' },
+      204,
+    );
+  }
+  await expectStatus(
+    api,
+    `${sessionPath}/accounts/${ada.id}/conversations/supergroup/${privateGroupId}/members/${grace.id}`,
+    { method: 'PUT' },
+    204,
+  );
+  await expectStatus(
+    api,
+    `${sessionPath}/accounts/${ada.id}/conversations/supergroup/${publicGroup.id}/administrators/${bot.bot.id}`,
+    jsonRequest('PUT', { can_pin_messages: true }),
+    204,
+  );
+
+  const sendPublic = async (text: string) =>
+    (await requestJson<{ message: { message_id: number } }>(
+      api,
+      'POST',
+      `${sessionPath}/accounts/${ada.id}/messages`,
+      { to: { type: 'supergroup', chatId: publicGroup.id }, text },
+    )).body.message.message_id;
+  const firstId = await sendPublic('First');
+  const secondId = await sendPublic('Second');
+
+  // By default, plain members can pin in a private supergroup, but not in a public supergroup.
+  const privatePinByMember = await changePinAsAccount(
+    api,
+    'PUT',
+    conversationPathOf(sessionPath, 'supergroup', {
+      accountId: grace.id,
+      botId: bot.bot.id,
+      chatId: privateGroupId,
+    }) + `/pinned-messages/${scenario.accountMessageId}`,
+  );
+  const publicPinDenied = await changePinAsAccount(
+    api,
+    'PUT',
+    conversationPathOf(sessionPath, 'supergroup', {
+      accountId: grace.id,
+      botId: bot.bot.id,
+      chatId: publicGroup.id,
+    }) + `/pinned-messages/${firstId}`,
+  );
+
+  // Promoting Grace with can_pin_messages lets her pin in the public supergroup.
+  await expectStatus(
+    api,
+    `${sessionPath}/accounts/${ada.id}/conversations/supergroup/${publicGroup.id}/administrators/${grace.id}`,
+    jsonRequest('PUT', { can_pin_messages: true }),
+    204,
+  );
+  // Pin the newer message first, then the older one: getChat still shows the newest by send order,
+  // and unpinning without message_id unpins that newest-by-send message.
+  const pinSecond = await changePinAsAccount(
+    api,
+    'PUT',
+    conversationPathOf(sessionPath, 'supergroup', {
+      accountId: grace.id,
+      botId: bot.bot.id,
+      chatId: publicGroup.id,
+    }) + `/pinned-messages/${secondId}`,
+  );
+  const pinFirst = await changePinAsAccount(
+    api,
+    'PUT',
+    conversationPathOf(sessionPath, 'supergroup', {
+      accountId: grace.id,
+      botId: bot.bot.id,
+      chatId: publicGroup.id,
+    }) + `/pinned-messages/${firstId}`,
+  );
+  const [, chatAfterReversePin] = await describeCall(api, bot, 'getChat', {
+    chat_id: publicGroup.id,
+  });
+  await describeCall(api, bot, 'unpinChatMessage', { chat_id: publicGroup.id });
+  const [, chatAfterLatestUnpin] = await describeCall(api, bot, 'getChat', {
+    chat_id: publicGroup.id,
+  });
+
+  assertEquals(
+    [
+      privatePinByMember,
+      publicPinDenied,
+      pinSecond,
+      pinFirst,
+      (chatAfterReversePin as { pinned_message?: { message_id: number } }).pinned_message
+        ?.message_id,
+      (chatAfterLatestUnpin as { pinned_message?: { message_id: number } }).pinned_message
+        ?.message_id,
+    ],
+    [[204], [403, 'not_enough_rights'], [204], [204], secondId, firstId],
+    'Expected public supergroup default pin restriction and newest-by-send ordering in getChat',
+  );
+});

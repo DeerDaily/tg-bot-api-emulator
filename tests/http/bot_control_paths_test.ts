@@ -5,7 +5,7 @@
 import { assertEquals } from '@std/assert';
 
 import type { ControlErrorBody } from '../../clients/typescript/mod.ts';
-import { createTestSession, requestJson } from '../support/emulation_api.ts';
+import { createTestSession, describeRefusal, requestJson } from '../support/emulation_api.ts';
 import { createBot } from '../support/http_fixtures.ts';
 
 /** Each bot control, by its method, its path under the bot, and a body it accepts. */
@@ -21,25 +21,6 @@ const BOT_CONTROLS:
     ['POST', 'webhook-attempts/1/retry-release'],
     ['POST', 'webhook-attempts/1/expiry'],
   ];
-
-interface RefusalDescription {
-  readonly status: number;
-  readonly issues?: readonly {
-    readonly source: string;
-    readonly path: readonly (string | number)[];
-    readonly code: string;
-  }[];
-}
-
-/** The status of a refusal, and the source, path and code of each of its issues. */
-function describeRefusal(
-  { status, body }: { status: number; body: ControlErrorBody },
-): RefusalDescription {
-  return {
-    status,
-    issues: body.issues?.map(({ source, path, code }) => ({ source, path, code })),
-  };
-}
 
 Deno.test('Bot controls take bot IDs written in decimal digits within the user ID range', async () => {
   await using testSession = await createTestSession();
@@ -71,6 +52,7 @@ Deno.test('Bot controls take bot IDs written in decimal digits within the user I
       refusals.map(describeRefusal),
       BOT_CONTROLS.map(() => ({
         status: 400,
+        reason: 'invalid_request',
         issues: [{ source: 'path', path: ['botId'], code }],
       })),
       `Expected the bot ID ${botId} to be an issue of its path parameter`,
@@ -106,7 +88,11 @@ Deno.test('Webhook attempt controls take attempt IDs written in decimal digits f
   assertEquals(
     refusals.map(describeRefusal),
     ['invalid_type', 'invalid_type', 'too_small', 'invalid_type', 'too_small', 'too_small'].map(
-      (code) => ({ status: 400, issues: [{ source: 'path', path: ['webhookAttemptId'], code }] }),
+      (code) => ({
+        status: 400,
+        reason: 'invalid_request',
+        issues: [{ source: 'path', path: ['webhookAttemptId'], code }],
+      }),
     ),
     'Expected each attempt ID no attempt can have to be an issue of its path parameter',
   );
@@ -118,7 +104,7 @@ Deno.test('Webhook attempt controls take attempt IDs written in decimal digits f
         `${sessionPath}/bots/${bot.id}/webhook-attempts/1/expiry`,
       ),
     ),
-    { status: 404, issues: undefined },
+    { status: 404, reason: 'attempt_not_found', issues: undefined },
     'Expected an attempt ID the bot has no attempt of to be refused as missing',
   );
 });
@@ -146,8 +132,16 @@ Deno.test('A queued answer for a method the emulator does not implement is an is
   assertEquals(
     refusals.map(describeRefusal),
     [
-      { status: 400, issues: [{ source: 'body', path: ['method'], code: 'invalid_value' }] },
-      { status: 400, issues: [{ source: 'body', path: ['method'], code: 'invalid_value' }] },
+      {
+        status: 400,
+        reason: 'invalid_request',
+        issues: [{ source: 'body', path: ['method'], code: 'invalid_value' }],
+      },
+      {
+        status: 400,
+        reason: 'invalid_request',
+        issues: [{ source: 'body', path: ['method'], code: 'invalid_value' }],
+      },
     ],
     'Expected each name of no implemented method reported at the body field',
   );

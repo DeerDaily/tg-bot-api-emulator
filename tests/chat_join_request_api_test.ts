@@ -2106,6 +2106,89 @@ Deno.test('a grammY bot keeps the chat a requester started after the owner decli
   }
 });
 
+Deno.test('one bot prompt to a requester claims every pending requester contact that bot may claim across supergroups', async () => {
+  await using fixture = await createJoinRequestFixture();
+  const {
+    api,
+    sessionPath,
+    ada,
+    grace,
+    inviterBot,
+    coInviterBot,
+    supergroup,
+    callBot,
+    requestLink,
+    useLink,
+    getRequesterContacts,
+  } = fixture;
+
+  // Create a second supergroup where both inviterBot and coInviterBot can approve join requests.
+  const { body: { supergroup: secondGroup } } = await requestJson<{ supergroup: { id: number } }>(
+    api,
+    'POST',
+    `${sessionPath}/accounts/${ada.id}/supergroups`,
+    { title: 'Second Team' },
+  );
+  const secondGroupPath =
+    `${sessionPath}/accounts/${ada.id}/conversations/supergroup/${secondGroup.id}`;
+  for (const bot of [inviterBot, coInviterBot]) {
+    await expectStatus(
+      api.request(`${secondGroupPath}/members/${bot.bot.id}`, { method: 'PUT' }),
+      204,
+      'Expected bot added to second supergroup',
+    );
+    await expectStatus(
+      api.request(
+        `${secondGroupPath}/administrators/${bot.bot.id}`,
+        jsonRequest('PUT', { can_invite_users: true }),
+      ),
+      204,
+      'Expected bot promoted in second supergroup',
+    );
+  }
+  const secondLink = (await callBot(inviterBot, 'createChatInviteLink', {
+    chat_id: secondGroup.id,
+    creates_join_request: true,
+  })).body.result as CreatedInviteLink;
+
+  // Grace requests to join both supergroups, giving both bots open contact grants on both.
+  await useLink(grace, requestLink.invite_link);
+  await useLink(grace, secondLink.invite_link);
+
+  // One message from inviterBot claims BOTH pending contacts; coInviterBot can no longer write.
+  const prompt = await callBot(inviterBot, 'sendMessage', {
+    chat_id: grace.id,
+    text: 'Please verify',
+  });
+  const secondBotAttempt = await callBot(coInviterBot, 'sendMessage', {
+    chat_id: grace.id,
+    text: 'Too late',
+  });
+  const secondGroupContacts = (await requestJson<{
+    join_requests: Array<
+      { user_id: number; requester_contact: { status: string; bot_ids: number[] } }
+    >;
+  }>(api, 'GET', `${secondGroupPath}/join-requests`)).body.join_requests.map((
+    { user_id, requester_contact },
+  ) => [user_id, requester_contact.status, requester_contact.bot_ids]);
+
+  assertEquals(
+    [
+      prompt.status,
+      secondBotAttempt.status,
+      await getRequesterContacts(),
+      secondGroupContacts,
+    ],
+    [
+      200,
+      400,
+      [[grace.id, 'claimed', [inviterBot.bot.id]]],
+      [[grace.id, 'claimed', [inviterBot.bot.id]]],
+    ],
+    `Expected one prompt in ${supergroup.id}/${secondGroup.id} to claim both open contacts`,
+  );
+});
+
 /** Waits for `promise`, failing the test when it takes longer than five seconds. */
 async function withinFiveSeconds<Value>(promise: Promise<Value>, awaited: string): Promise<Value> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;

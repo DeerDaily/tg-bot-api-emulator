@@ -25,7 +25,7 @@ import {
 } from './request_parameters.ts';
 
 /** A bot's call of a method the emulator implements, as it arrived. */
-export interface BotApiMethodCall {
+interface BotApiMethodCall {
   readonly method: BotApiMethod;
   /** The method name as the bot called it, which may be an older name or differ in case. */
   readonly requestedMethodName: string;

@@ -19,7 +19,7 @@ import type {
   AccountChatMessageReader,
 } from './account_chat_message.ts';
 
-export interface SubmitCheckoutInput {
+interface SubmitCheckoutInput {
   readonly payerAccountId: number;
   /** The bot of the payer's private chat, which sent the invoice. */
   readonly botId: number;
@@ -32,41 +32,41 @@ export interface SubmitCheckoutInput {
  * for it, the message is no invoice, the invoice has been paid, the account blocks the bot, or the
  * invoice's earlier attempt is still pending or approved.
  */
-export type SubmitCheckoutFailureReason =
+type SubmitCheckoutFailureReason =
   | Exclude<AccountChatMessageLookupFailureReason, 'chat_not_found' | 'not_a_member'>
   | 'message_not_invoice'
   | 'invoice_already_paid'
   | 'bot_blocked'
   | 'checkout_attempt_active';
 
-export type SubmitCheckoutResult =
+type SubmitCheckoutResult =
   | { readonly submitted: true; readonly attempt: CheckoutAttempt }
   | { readonly submitted: false; readonly reason: SubmitCheckoutFailureReason };
 
-export interface PreCheckoutQueryAnswerInput {
+interface PreCheckoutQueryAnswerInput {
   readonly fromBotId: number;
   readonly preCheckoutQueryId: PreCheckoutQueryId;
   readonly answer: PreCheckoutQueryAnswer;
 }
 
-export type PreCheckoutQueryAnswerResult =
+type PreCheckoutQueryAnswerResult =
   | { readonly answered: true; readonly attempt: CheckoutAttempt }
   | { readonly answered: false; readonly reason: 'pre_checkout_query_not_answerable' };
 
 /** Identifies a checkout attempt by the account that pays. */
-export interface AccountCheckoutAttemptKey {
+interface AccountCheckoutAttemptKey {
   readonly accountId: number;
   readonly attemptId: PreCheckoutQueryId;
 }
 
-export type AbandonCheckoutAttemptResult =
+type AbandonCheckoutAttemptResult =
   | { readonly abandoned: true; readonly attempt: CheckoutAttempt }
   | {
     readonly abandoned: false;
     readonly reason: 'checkout_attempt_not_found' | 'checkout_attempt_ended';
   };
 
-export type ExpireCheckoutAttemptResult =
+type ExpireCheckoutAttemptResult =
   | { readonly expired: true; readonly attempt: CheckoutAttempt }
   | {
     readonly expired: false;
@@ -78,13 +78,13 @@ export type ExpireCheckoutAttemptResult =
  * because the bot has not answered or refused it or the attempt has ended, the invoice message was
  * deleted, or the account blocks the bot.
  */
-export type CompleteCheckoutAttemptFailureReason =
+type CompleteCheckoutAttemptFailureReason =
   | 'checkout_attempt_not_found'
   | 'checkout_attempt_not_approved'
   | 'invoice_message_deleted'
   | 'bot_blocked';
 
-export type CompleteCheckoutAttemptResult =
+type CompleteCheckoutAttemptResult =
   | { readonly completed: true; readonly attempt: CheckoutAttempt }
   | { readonly completed: false; readonly reason: CompleteCheckoutAttemptFailureReason };
 

@@ -1,10 +1,10 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { BotCommand, BotCommandScope } from '../../types/bot_command.ts';
 import type { BotLanguageCode } from '../../types/bot_language_code.ts';
 
 /** Identifies one command list of a bot: its scope and language. */
-export interface BotCommandListKey {
+interface BotCommandListKey {
   readonly botId: number;
   readonly scope: BotCommandScope;
   readonly languageCode: BotLanguageCode;
@@ -22,7 +22,7 @@ export class BotCommandRepository {
   >;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#commandListsByBotId = new TransactionalMap(staging);
   }

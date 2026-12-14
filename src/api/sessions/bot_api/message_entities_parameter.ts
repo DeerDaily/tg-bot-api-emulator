@@ -9,7 +9,7 @@ import type {
 import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 import { jsonParameter } from './request_parameters.ts';
 
-export type MessageEntitiesParameterReading =
+type MessageEntitiesParameterReading =
   | { readonly read: true; readonly entities: readonly TextEntity[] }
   | { readonly read: false; readonly description: string };
 
@@ -25,7 +25,7 @@ export type MessageEntityError = {
  * Entities as `readMessageEntities` reads them: the entities, Telegram's error for the first it
  * cannot parse, or an entity that Telegram would read leniently.
  */
-export type MessageEntitiesReading =
+type MessageEntitiesReading =
   | { readonly read: true; readonly entities: readonly TextEntity[] }
   | {
     readonly read: false;

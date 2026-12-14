@@ -48,7 +48,7 @@ import {
 } from '../../types/virtual_message.ts';
 
 /** A bot's pin of a message of one of its chats. */
-export interface BotMessagePin {
+interface BotMessagePin {
   readonly fromBotId: number;
   /** The chat as the bot addresses it. */
   readonly chat: ChatAddress;
@@ -65,7 +65,7 @@ export interface BotMessagePin {
 }
 
 /** A bot's unpin of a message of one of its chats. */
-export interface BotMessageUnpin {
+interface BotMessageUnpin {
   readonly fromBotId: number;
   readonly chat: ChatAddress;
   /**
@@ -76,13 +76,13 @@ export interface BotMessageUnpin {
 }
 
 /** A bot's unpin of every pinned message of one of its chats. */
-export interface BotChatMessagesUnpin {
+interface BotChatMessagesUnpin {
   readonly fromBotId: number;
   readonly chat: ChatAddress;
 }
 
 /** An account's pin of a message of its private chat with a bot, or of a supergroup. */
-export interface AccountMessagePin {
+interface AccountMessagePin {
   readonly fromAccountId: number;
   /** The chat as the account addresses it. */
   readonly chat: ChatAddress;
@@ -96,14 +96,14 @@ export interface AccountMessagePin {
 }
 
 /** An account's unpin of a message of its private chat with a bot, or of a supergroup. */
-export interface AccountMessageUnpin {
+interface AccountMessageUnpin {
   readonly fromAccountId: number;
   readonly chat: ChatAddress;
   /** As for `BotMessageUnpin`, by the ID `AccountMessagePin` describes. */
   readonly messageId?: number;
 }
 
-export interface GetPinnedMessagesInput {
+interface GetPinnedMessagesInput {
   readonly accountId: number;
   readonly chat: ChatAddress;
 }
@@ -255,19 +255,19 @@ type BotNotFoundReason = 'bot_not_found';
 /** The failure of an account whose identity does not exist. */
 type PinnerNotFoundReason = 'pinner_not_found';
 
-export type BotMessagePinResult = MessagePinResult<BotPinningTypes, BotNotFoundReason>;
-export type BotMessageUnpinResult = MessageUnpinResult<BotPinningTypes, BotNotFoundReason>;
-export type BotChatMessagesUnpinResult = ChatMessagesUnpinResult<
+type BotMessagePinResult = MessagePinResult<BotPinningTypes, BotNotFoundReason>;
+type BotMessageUnpinResult = MessageUnpinResult<BotPinningTypes, BotNotFoundReason>;
+type BotChatMessagesUnpinResult = ChatMessagesUnpinResult<
   BotPinningTypes,
   BotNotFoundReason
 >;
-export type AccountMessagePinResult = MessagePinResult<AccountPinningTypes, PinnerNotFoundReason>;
-export type AccountMessageUnpinResult = MessageUnpinResult<
+type AccountMessagePinResult = MessagePinResult<AccountPinningTypes, PinnerNotFoundReason>;
+type AccountMessageUnpinResult = MessageUnpinResult<
   AccountPinningTypes,
   PinnerNotFoundReason
 >;
 
-export type GetPinnedMessagesResult =
+type GetPinnedMessagesResult =
   | {
     readonly found: true;
     /** The chat's pinned messages, newest first. */

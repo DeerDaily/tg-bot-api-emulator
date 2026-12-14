@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import {
   type CheckoutAttempt,
@@ -10,7 +10,7 @@ import {
 import type { StarsInvoice } from '../../types/invoice.ts';
 import type { CanonicalMessageId } from '../../types/virtual_message.ts';
 
-export interface AddPendingCheckoutAttemptInput {
+interface AddPendingCheckoutAttemptInput {
   readonly payerAccountId: number;
   readonly merchantBotId: number;
   readonly invoiceMessageId: CanonicalMessageId;
@@ -37,7 +37,7 @@ export class CheckoutRepository {
   #nextPreCheckoutQueryNumber = 1;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#attemptsById = new TransactionalMap(staging);
     this.#activeAttemptIdsByInvoiceMessageId = new TransactionalMap(staging);

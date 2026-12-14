@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
@@ -78,7 +79,7 @@ function createVirtualUserState(): {
   bots: BotRepository;
   virtualUsers: VirtualUserService;
 } {
-  const identities = new TelegramIdentityRepository();
+  const identities = new TelegramIdentityRepository(createTestChangeJournal());
   const accounts = new AccountRepository();
   const bots = new BotRepository();
   return {

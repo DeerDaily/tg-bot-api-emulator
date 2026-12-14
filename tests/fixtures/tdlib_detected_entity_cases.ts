@@ -265,7 +265,7 @@ export const TDLIB_TG_URL_CASES: readonly TdlibFindCase[] = [
 ];
 
 /** A text, and the URLs and email addresses that `find_urls` finds in it. */
-export type TdlibUrlCase = readonly [
+type TdlibUrlCase = readonly [
   text: string,
   expectedUrls: readonly string[],
   expectedEmailAddresses: readonly string[],

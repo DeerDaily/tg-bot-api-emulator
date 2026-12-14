@@ -403,7 +403,6 @@ Other origins are users. Channel and chat origins are [real gaps](#real-gaps).
 [reply rules](../../src/types/message_reply.ts),
 [chat actions](../../src/services/domain/chat_action.ts),
 [message drafts](../../src/services/domain/message_draft.ts),
-[private messaging tests](../../tests/private_messaging_service_test.ts),
 [bot-to-bot private chat tests](../../tests/bot_to_bot_private_chat_api_test.ts),
 [grammY bot-to-bot private exchange](../../tests/grammy_bot_to_bot_private_chat_test.ts),
 [sending tests per chat type](../../tests/http/message_sending_test.ts),

@@ -10,7 +10,10 @@ import {
   createBotApiCommandSession,
   FAILED_RECORDING_MESSAGE,
 } from './support/bot_api_command_session.ts';
-import { createUnprojectedTransactions } from './support/unprojected_transactions.ts';
+import {
+  createTestChangeJournal,
+  createUnprojectedTransactions,
+} from './support/unprojected_transactions.ts';
 
 const WEBHOOK_URL = 'https://bot.example/webhook';
 
@@ -208,6 +211,7 @@ Deno.test('a webhook failure whose record fails strands no update and records no
 Deno.test('effects run once their command is published, in order, and never for one that aborts', () => {
   const transactions = createUnprojectedTransactions(
     new SessionLifetime(new AbortController().signal),
+    createTestChangeJournal(),
   );
   const effects: string[] = [];
 
@@ -315,7 +319,10 @@ function createDeliveryFixture(
         limit: 100,
         waitMilliseconds,
       });
-      return reading.read ? reading.entries : [];
+      if (!reading.read) {
+        throw new Error(`Expected bot activity read to succeed, received ${reading.reason}`);
+      }
+      return reading.entries;
     },
     /** The statuses of Alpha's webhook attempts, earliest first. */
     listAttemptStatuses: () => {

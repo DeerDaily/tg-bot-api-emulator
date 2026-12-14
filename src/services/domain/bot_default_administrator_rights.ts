@@ -7,17 +7,17 @@ import {
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 
 /** Addresses the default administrator rights a bot asks for in one kind of chat. */
-export interface BotDefaultAdministratorRightsTarget {
+interface BotDefaultAdministratorRightsTarget {
   readonly botId: number;
   readonly kind: DefaultAdministratorRightsChatKind;
 }
 
-export interface SetBotDefaultAdministratorRightsInput extends BotDefaultAdministratorRightsTarget {
+interface SetBotDefaultAdministratorRightsInput extends BotDefaultAdministratorRightsTarget {
   /** The rights as the bot requested them; none to remove its default rights. */
   readonly requestedRights: Iterable<ChatAdministratorRightName>;
 }
 
-export type SetBotDefaultAdministratorRightsResult =
+type SetBotDefaultAdministratorRightsResult =
   | { readonly set: true }
   | { readonly set: false; readonly reason: 'bot_not_found' };
 

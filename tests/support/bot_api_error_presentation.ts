@@ -8,12 +8,12 @@ import type { BotApiMethodAnswer } from '../../src/api/sessions/bot_api/method_c
  * A failure without the flag that tells its operation's outcome, such as `deleted: false`, which
  * the presenting function adds back.
  */
-export type FailureDetails<Failure, OutcomeFlag extends PropertyKey> = Failure extends unknown
+type FailureDetails<Failure, OutcomeFlag extends PropertyKey> = Failure extends unknown
   ? Omit<Failure, OutcomeFlag>
   : never;
 
 /** A failure with the status and description Telegram answers it with. */
-export type PresentationCase<Details> = readonly [
+type PresentationCase<Details> = readonly [
   details: Details,
   status: number,
   description: string,

@@ -74,7 +74,7 @@ import { createSessionUserMentionContext } from './session_user_mention.ts';
 import { findMissingSendPermission, type SendPermissionMissingFailure } from './message_sending.ts';
 
 /** A message of the bot's private chat with an account, which the bot edits. */
-export interface BotPrivateChatMessageTarget {
+interface BotPrivateChatMessageTarget {
   readonly fromBotId: number;
   /** The bot's private chat, by the account it is with. */
   readonly chat: PrivateChatAddress;
@@ -83,7 +83,7 @@ export interface BotPrivateChatMessageTarget {
 }
 
 /** A message of a supergroup, which a bot edits as a member. */
-export interface BotSupergroupMessageTarget {
+interface BotSupergroupMessageTarget {
   readonly fromBotId: number;
   readonly chat: SupergroupChatAddress;
   /** The supergroup's ID of the message. */
@@ -95,7 +95,7 @@ export interface BotSupergroupMessageTarget {
  * private chat with an account, as `BotPrivateChatMessageTarget` addresses it, or of a supergroup,
  * as `BotSupergroupMessageTarget` does. The address's type selects the chat type's targeting.
  */
-export interface BotChatMessageTarget {
+interface BotChatMessageTarget {
   readonly fromBotId: number;
   readonly chat: ChatAddress;
   /** The ID by which the chat's messages are addressed, as its chat type's target names it. */
@@ -106,13 +106,13 @@ export interface BotChatMessageTarget {
  * A message an account sent through the bot's inline mode, which the bot edits by its inline
  * message identifier, in any chat, whether or not the bot is in it.
  */
-export interface BotInlineMessageTarget {
+interface BotInlineMessageTarget {
   readonly fromBotId: number;
   readonly inlineMessageId: InlineMessageId;
 }
 
 /** A bot's new text, or rich message, for a text or rich message. */
-export interface BotTextEdit {
+interface BotTextEdit {
   /**
    * New text with the formatting the bot specified, which Telegram validates and normalizes, or a
    * new rich message.
@@ -123,7 +123,7 @@ export interface BotTextEdit {
 }
 
 /** A bot's new caption for captioned media; an empty caption removes it. */
-export type BotCaptionEdit = SpecifiedCaption & {
+type BotCaptionEdit = SpecifiedCaption & {
   /** Whether a photo or video shows its caption above itself; other media ignores it. */
   readonly showsCaptionAboveMedia: boolean;
   /** The keyboard the edited message shows; omitting it removes the message's keyboard. */
@@ -131,7 +131,7 @@ export type BotCaptionEdit = SpecifiedCaption & {
 };
 
 /** A bot's new media, with its caption, for a message. */
-export interface BotMediaEdit {
+interface BotMediaEdit {
   /** The new media and its caption with the formatting the bot specified. */
   readonly media: MediaContent;
   /** The keyboard the edited message shows; omitting it removes the message's keyboard. */
@@ -139,19 +139,19 @@ export interface BotMediaEdit {
 }
 
 /** A bot's new inline keyboard for a message, whose content stays as it is. */
-export interface BotKeyboardEdit {
+interface BotKeyboardEdit {
   /** The keyboard the edited message shows; omitting it removes the message's keyboard. */
   readonly inlineKeyboard?: InlineKeyboard;
 }
 
 /** A bot's stop of the poll of a message, which then shows the new keyboard. */
-export interface BotPollStop {
+interface BotPollStop {
   /** The keyboard the poll's message shows once stopped; omitting it removes the keyboard. */
   readonly inlineKeyboard?: InlineKeyboard;
 }
 
 /** An account's edit of the text or caption of its message in a private chat with a bot. */
-export interface AccountPrivateChatMessageEdit {
+interface AccountPrivateChatMessageEdit {
   readonly fromAccountId: number;
   /** The account's private chat, by the bot it is with. */
   readonly chat: PrivateChatAddress;
@@ -161,7 +161,7 @@ export interface AccountPrivateChatMessageEdit {
 }
 
 /** An account's edit of the text or caption of its message in a supergroup. */
-export interface AccountSupergroupMessageEdit {
+interface AccountSupergroupMessageEdit {
   readonly fromAccountId: number;
   readonly chat: SupergroupChatAddress;
   /** The supergroup's ID of the message. */
@@ -267,7 +267,7 @@ export interface BotSupergroupEditTypes {
  * A bot reaches an inline message by its identifier alone, in a chat of any type: TDLib checks no
  * right for a message it has no chat to check in, and the message's chat decides its buttons.
  */
-export interface BotInlineMessageEditTypes {
+interface BotInlineMessageEditTypes {
   readonly target: BotInlineMessageTarget;
   readonly reached: { readonly message: ChatMessage };
   /** The identifier names no message, a deleted one, or another bot's inline message. */
@@ -281,7 +281,7 @@ export interface BotInlineMessageEditTypes {
  * The types of a bot's edit of a message of one of its chats, whichever chat type its address
  * selects: the private chat's or the supergroup's failures and messages, and no inline message's.
  */
-export type BotChatEditTypes = BotPrivateChatEditTypes | BotSupergroupEditTypes;
+type BotChatEditTypes = BotPrivateChatEditTypes | BotSupergroupEditTypes;
 
 /** The edited message, or why the edit failed. */
 type MessageEditOutcome<Edited extends ChatMessage, Failure extends { readonly reason: string }> =
@@ -398,20 +398,20 @@ interface AccountEditTargeting<Types extends AccountEditTargetingTypes> {
 }
 
 /** An account reaches its private chat with a bot by the bot's ID, without starting it. */
-export interface AccountPrivateChatEditTypes {
+interface AccountPrivateChatEditTypes {
   readonly target: AccountPrivateChatMessageEdit;
   readonly message: PrivateMessage;
   readonly lookupFailureReason: 'bot_not_found' | 'message_not_found';
 }
 
 /** An account reaches a supergroup as a member. */
-export interface AccountSupergroupEditTypes {
+interface AccountSupergroupEditTypes {
   readonly target: AccountSupergroupMessageEdit;
   readonly message: SupergroupMessage;
   readonly lookupFailureReason: 'chat_not_found' | 'not_a_member' | 'message_not_found';
 }
 
-export type AccountEditResult<Types extends AccountEditTargetingTypes> = MessageEditOutcome<
+type AccountEditResult<Types extends AccountEditTargetingTypes> = MessageEditOutcome<
   Types['message'],
   | {
     readonly reason:

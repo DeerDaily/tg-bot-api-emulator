@@ -12,7 +12,7 @@ type JsonPath = readonly JsonPathSegment[];
  * A JSON query parameter's value, read twice: as the emulator's JSON values, whose numbers keep
  * the exact decimal values their text spells, and as `JSON.parse` reads it, which a schema checks.
  */
-export interface JsonQueryParameterValue {
+interface JsonQueryParameterValue {
   readonly exactValue: JsonValue;
   readonly parsedValue: unknown;
 }
@@ -22,7 +22,7 @@ export interface JsonQueryParameterValue {
  * limit, and its issues. A member that an object names more than once is an issue that leaves the
  * value readable, so that its schema can still report the value's other issues.
  */
-export interface JsonQueryParameterReading {
+interface JsonQueryParameterReading {
   readonly value: JsonQueryParameterValue | undefined;
   readonly issues: readonly ControlRequestIssue[];
 }

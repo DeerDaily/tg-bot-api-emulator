@@ -15,7 +15,7 @@ import type { TextEntity } from '../../types/virtual_message.ts';
 
 // Telegram's rules for the text of rich messages, which apply alike in every chat type.
 
-export type RichMessageNormalization<Files extends RichMessageFileTypes> =
+type RichMessageNormalization<Files extends RichMessageFileTypes> =
   | { readonly normalized: true; readonly richMessage: RichMessage<Files> }
   | {
     readonly normalized: false;

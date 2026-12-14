@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BlockedUserRepository } from '../src/repositories/blocked_user/blocked_user.ts';
@@ -60,10 +61,10 @@ Deno.test('BotBlockingService blocks only bots, for known accounts', () => {
 });
 
 function createBotBlockingFixture() {
-  const identities = new TelegramIdentityRepository();
+  const identities = new TelegramIdentityRepository(createTestChangeJournal());
   const accounts = new AccountRepository();
   const bots = new BotRepository();
-  const blockedUsers = new BlockedUserRepository();
+  const blockedUsers = new BlockedUserRepository(createTestChangeJournal());
   const publishedEvents: ChatDomainEvent[] = [];
   let currentUnixTimeSeconds = 1_700_000_000;
   const botBlocking = new BotBlockingService({

@@ -1,7 +1,7 @@
 import type { BotApiChatInviteLink, BotApiUser } from '../types/bot_api.ts';
 import { type ChatInviteLink, hideInviteLinkHash } from '../types/chat_invite_link.ts';
 
-export interface ChatInviteLinkProjectionInput {
+interface ChatInviteLinkProjectionInput {
   readonly link: ChatInviteLink;
   /** The administrator that created the link. */
   readonly creator: BotApiUser;

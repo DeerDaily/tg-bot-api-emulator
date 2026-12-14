@@ -13,7 +13,7 @@ export type ReactionTypeError =
  * The reactions a `reaction` parameter names: ordinary emoji, or a custom emoji, which the
  * emulator never allows in a chat, so Telegram's servers would refuse it as `REACTION_INVALID`.
  */
-export type ReactionTypesParameterReading =
+type ReactionTypesParameterReading =
   | {
     readonly read: true;
     /** The emoji of the ordinary reactions, in order; none removes the bot's reactions. */

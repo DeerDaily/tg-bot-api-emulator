@@ -14,7 +14,7 @@ import { readMarkupDateTimeFormat } from './date_time_format.ts';
  * Failures carry TDLib's own error message, which callers wrap as Telegram does.
  */
 
-export type LinkCheck =
+type LinkCheck =
   | { readonly valid: true; readonly url: string }
   | { readonly valid: false; readonly error: string };
 
@@ -76,7 +76,7 @@ export function getLinkUserId(link: string): number | undefined {
   return Number(userId);
 }
 
-export type CustomEmojiLinkReading =
+type CustomEmojiLinkReading =
   | { readonly kind: 'custom_emoji'; readonly customEmojiId: string }
   | { readonly kind: 'invalid'; readonly error: string };
 
@@ -100,7 +100,7 @@ export function getLinkCustomEmojiId(link: string): CustomEmojiLinkReading {
 }
 
 /** The date and time that a `tg://time` link describes. */
-export interface LinkDateTime {
+interface LinkDateTime {
   /** The positive Unix time of the link's `unix` parameter. */
   readonly unixTime: number;
   /** Omitted when the link chooses no format. */
@@ -147,7 +147,7 @@ export function getLinkDateTime(link: string): LinkDateTime | undefined {
 }
 
 /** A link that opens a bot's private chat to start the bot with a parameter. */
-export interface BotStartLink {
+interface BotStartLink {
   /** The bot's username, as the link writes it. */
   readonly username: string;
   readonly startParameter: string;

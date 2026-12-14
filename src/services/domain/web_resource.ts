@@ -18,12 +18,12 @@ interface WebResourceServiceDependencies {
   readonly webResources: WebResourceStore;
 }
 
-export type WebResourceRegistration = Omit<WebResource, 'url'> & {
+type WebResourceRegistration = Omit<WebResource, 'url'> & {
   /** The resource's HTTP URL, read as Telegram reads the URL a bot sends a file by. */
   readonly url: string;
 };
 
-export type RegisterWebResourceResult =
+type RegisterWebResourceResult =
   | { readonly registered: true; readonly resource: WebResource }
   | { readonly registered: false; readonly reason: 'url_invalid'; readonly urlError: string }
   | {

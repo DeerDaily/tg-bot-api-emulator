@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { PollRepository } from '../src/repositories/poll/poll.ts';
 import { normalizeNewPoll } from '../src/services/domain/poll_normalization.ts';
@@ -45,7 +46,7 @@ function createPoll(
   settings: Partial<Pick<Poll, 'allowsMultipleAnswers' | 'allowsRevoting' | 'isClosed'>>,
   answers: ReadonlyArray<readonly [number, readonly number[]]> = [],
 ): Poll {
-  const polls = new PollRepository();
+  const polls = new PollRepository(createTestChangeJournal());
   let poll = polls.addPoll({ ...NEW_POLL, ...settings });
   for (const [voterId, optionPositions] of answers) {
     poll = polls.setVoterAnswer(poll.id, voterId, optionPositions);
@@ -101,7 +102,7 @@ Deno.test('checkPollAnswer applies the checks of TDLib set_poll_answer in its or
 });
 
 Deno.test('PollRepository keeps each voter answer, from which the counts follow', () => {
-  const polls = new PollRepository();
+  const polls = new PollRepository(createTestChangeJournal());
   const poll = polls.addPoll({ ...NEW_POLL, allowsMultipleAnswers: true });
   const otherPoll = polls.addPoll(NEW_POLL);
   if (poll.id === otherPoll.id || !/^[1-9]\d*$/.test(poll.id)) {
@@ -287,7 +288,7 @@ Deno.test('normalizeNewPoll checks quizzes as TDLib checks them, then the docume
 
 Deno.test('showsQuizSolution shows a quiz solution to its bot, its voters, and once closed', () => {
   // A voter that retracts its answer to a quiz that allows revoting no longer sees the solution.
-  const polls = new PollRepository();
+  const polls = new PollRepository(createTestChangeJournal());
   const quiz = polls.addPoll({
     ...NEW_POLL,
     type: {
@@ -315,7 +316,7 @@ Deno.test('showsQuizSolution shows a quiz solution to its bot, its voters, and o
 });
 
 Deno.test('showsQuizSolution shows an account quiz to the bot of the private chat it was sent to', () => {
-  const polls = new PollRepository();
+  const polls = new PollRepository(createTestChangeJournal());
   const quiz = polls.addPoll({
     ...NEW_POLL,
     creator: { kind: 'account', accountId: 7 },

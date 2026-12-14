@@ -106,7 +106,7 @@ export class ReceivedRequestCounter {
 }
 
 /** What a webhook received in one request: the update it was sent, and how it was sent. */
-export interface ReceivedWebhookRequest {
+interface ReceivedWebhookRequest {
   readonly method: string;
   readonly url: string;
   readonly headers: Headers;
@@ -122,7 +122,7 @@ export type WebhookResponder = (
 ) => Response | Promise<Response>;
 
 /** What a test supplies to a session whose webhook requests it answers. */
-export interface WebhookSessionOptions {
+interface WebhookSessionOptions {
   /** The session's ID; `webhook-session` when omitted. */
   readonly id?: string;
   /** The session's scheduler; real time when omitted. */

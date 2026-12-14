@@ -556,11 +556,10 @@ not show. The emulator chooses where they are not visible:
 [private chat refusals by method](../../tests/http/chat_reference_dispatch_test.ts),
 [privacy filtering](../../src/services/update_delivery/bot_update_delivery.ts),
 [last message-sending bot](../../src/repositories/last_message_sending_bot/last_message_sending_bot.ts),
-[administration tests](../../tests/shared_chat_administration_service_test.ts),
+[supergroup HTTP tests](../../tests/http/supergroups_test.ts),
 [delivery tests](../../tests/bot_update_delivery_service_test.ts),
-[bot-to-bot tests](../../tests/bot_to_bot_communication_api_test.ts),
-[grammY bot-to-bot exchange](../../tests/grammy_bot_to_bot_test.ts) and
-[supergroup messaging tests](../../tests/supergroup_messaging_service_test.ts).
+[bot-to-bot tests](../../tests/bot_to_bot_communication_api_test.ts) and
+[grammY bot-to-bot exchange](../../tests/grammy_bot_to_bot_test.ts).
 
 [privacy-faq]: https://core.telegram.org/bots/faq#what-messages-will-my-bot-get
 [json-chat]: https://github.com/tdlib/telegram-bot-api/blob/e3e9dd8e5b3d7ab8537cd5a10dc31d5ffa8f82d1/telegram-bot-api/Client.cpp#L1554-L1847

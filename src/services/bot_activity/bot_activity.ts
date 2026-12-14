@@ -38,7 +38,7 @@ interface BotActivityServiceDependencies {
 /** A call as it is recorded, before the log assigns its position. */
 export type RecordedBotApiCall = Omit<BotApiCallEntry, 'position' | 'kind'>;
 
-export interface ReadBotActivityRequest {
+interface ReadBotActivityRequest {
   /** Only entries after this position are read; 0 reads from the first entry. */
   readonly after: number;
   /**

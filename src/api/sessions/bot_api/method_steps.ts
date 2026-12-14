@@ -120,7 +120,7 @@ interface BotApiMethodOfSteps<Schema extends z.ZodType, Prepared> {
  * A method whose steps prepare a command that its call's transaction executes, as
  * `BotApiCommandPreparer` describes: the steps read without changing the session.
  */
-export interface BotApiCommandMethodOfSteps<Schema extends z.ZodType, Prepared>
+interface BotApiCommandMethodOfSteps<Schema extends z.ZodType, Prepared>
   extends BotApiMethodOfSteps<Schema, Prepared> {
   /**
    * Checks every condition that depends on the session's state, then changes the session and
@@ -150,7 +150,7 @@ export function commandMethodOfSteps<Schema extends z.ZodType, Prepared>(
  * before its call's transaction executes the command. Neither the steps nor the wait change the
  * session.
  */
-export interface BotApiWaitingCommandMethodOfSteps<Schema extends z.ZodType, Prepared, Ready>
+interface BotApiWaitingCommandMethodOfSteps<Schema extends z.ZodType, Prepared, Ready>
   extends BotApiMethodOfSteps<Schema, Prepared> {
   /**
    * Waits for what the steps read names, checking the session's commit gate as soon as each of
@@ -198,7 +198,7 @@ export function waitingCommandMethodOfSteps<Schema extends z.ZodType, Prepared, 
  * own changes, as a `BotApiMethodHandler` does; one that waits, as a long poll does, checks its
  * session as such a handler does.
  */
-export interface BotApiHandledMethodOfSteps<Schema extends z.ZodType, Prepared>
+interface BotApiHandledMethodOfSteps<Schema extends z.ZodType, Prepared>
   extends BotApiMethodOfSteps<Schema, Prepared> {
   readonly execute: (
     context: BotApiMethodContext,

@@ -1,7 +1,7 @@
 import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 import { parseBotApiJsonParameter } from './request_parameters.ts';
 
-export type CorrectOptionIdsParameterReading =
+type CorrectOptionIdsParameterReading =
   | { readonly read: true; readonly correctOptionPositions: readonly number[] }
   | { readonly read: false; readonly description: string };
 

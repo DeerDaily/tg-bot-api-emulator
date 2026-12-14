@@ -43,7 +43,7 @@ export interface PollClosingTime {
 }
 
 /** An answer option of a poll. */
-export interface PollOption {
+interface PollOption {
   /**
    * The Bot API's `persistent_id`, which keeps identifying the option however options are added
    * or deleted. Telegram's servers choose these identifiers; the emulator uses the decimal text of
@@ -59,7 +59,7 @@ export interface PollOption {
  * poll, through the message that sent it, and only a creating bot receives the poll's updates: as
  * the Bot API documents for `Update`, bots receive votes only in polls they sent.
  */
-export type PollCreator =
+type PollCreator =
   | { readonly kind: 'account'; readonly accountId: number }
   | { readonly kind: 'bot'; readonly botId: number };
 
@@ -147,7 +147,7 @@ export interface Poll {
 }
 
 /** How many accounts voted for each option of a poll, and how many voted at all. */
-export interface PollVoterCounts {
+interface PollVoterCounts {
   /** The voters of each option, in the order of the poll's options. */
   readonly optionVoterCounts: readonly number[];
   /** The accounts that chose any option, each counted once. */

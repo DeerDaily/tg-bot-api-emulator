@@ -26,7 +26,7 @@ export interface CallbackQueryAnswer {
  * as when a bot that was offline catches up after Telegram's answer deadline has passed. The bot's
  * accepted answer consumes an awaiting query; an answered or expired query accepts no answer.
  */
-export type CallbackQueryState =
+type CallbackQueryState =
   | { readonly status: 'awaiting_answer' }
   | { readonly status: 'answered'; readonly answer: CallbackQueryAnswer }
   | { readonly status: 'expired' };

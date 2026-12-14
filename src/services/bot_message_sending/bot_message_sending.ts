@@ -40,7 +40,7 @@ import type {
 } from '../domain/supergroup_messaging.ts';
 
 /** The message that a sent message replies to, as `reply_parameters` specify it. */
-export interface ReplyTarget {
+interface ReplyTarget {
   /** The message's ID in its chat, as the bot knows it. */
   readonly messageId: number;
   /**
@@ -58,10 +58,10 @@ export interface ReplyTarget {
  * Where and how a send method sends its message, apart from what it replies to. The reply markup
  * is an inline keyboard or a change of the reply interface.
  */
-export type SendDestinationOptions = BotMessageReplyMarkup & SendDeliveryOptions;
+type SendDestinationOptions = BotMessageReplyMarkup & SendDeliveryOptions;
 
 /** Where and how a send method sends its messages, apart from their reply and reply markup. */
-export interface SendDeliveryOptions {
+interface SendDeliveryOptions {
   /**
    * The Bot API `chat_id`: for a private chat, the other user's ID, which is positive; for a
    * supergroup, its negative chat ID.
@@ -89,12 +89,12 @@ export type SendRequestOptions = SendDestinationOptions & {
  * bot, or the chat's other bot is one the bot does not know. Telegram reports each as an unknown
  * chat; the domain keeps them apart.
  */
-export type BotPrivateChatAccessFailureReason =
+type BotPrivateChatAccessFailureReason =
   | 'account_not_found'
   | 'conversation_not_started'
   | 'peer_bot_unknown';
 
-export type SendFailureReason =
+type SendFailureReason =
   | 'message_text_empty'
   | 'chat_not_found'
   | BotPrivateChatAccessFailureReason
@@ -143,7 +143,7 @@ export interface MessageTarget {
  * An upload of an album's message that Telegram's servers refuse once the album is sent: content
  * they cannot process as a photo, or a file larger than a local Bot API server lets bots upload.
  */
-export type ServerRefusedUploadFailure =
+type ServerRefusedUploadFailure =
   | { readonly reason: 'image_invalid' | 'photo_dimensions_invalid' }
   | (BotUploadTooBigFailure & { readonly uploadProfile: 'local' });
 
@@ -156,7 +156,7 @@ export type ServerRefusedUploadFailure =
  * Where and how `sendInvoice` sends an invoice, and what it replies to. An invoice carries no reply
  * markup: Telegram's clients show their own Pay button on it.
  */
-export type SendInvoiceOptions = SendDeliveryOptions & {
+type SendInvoiceOptions = SendDeliveryOptions & {
   /** Omitted for an invoice that replies to no message. */
   readonly replyTo?: ReplyTarget;
 };
@@ -166,12 +166,12 @@ export type SendInvoiceOptions = SendDeliveryOptions & {
  * it is an invoice that Telegram refuses, or one to a chat other than a private chat, where the
  * emulator does not send invoices.
  */
-export type SendInvoiceResult =
+type SendInvoiceResult =
   | SendResult
   | ({ readonly sent: false } & InvoiceRefusal)
   | { readonly sent: false; readonly reason: 'invoice_chat_not_private' };
 
-export type SendMediaGroupResult =
+type SendMediaGroupResult =
   | { readonly sent: true; readonly messages: readonly BotApiMessage[] }
   | Extract<SendResult, { readonly sent: false }>
   | { readonly sent: false; readonly reason: AlbumCompositionFailureReason }
@@ -276,7 +276,7 @@ type OutgoingReply =
  * Where and how an album is sent: every message of it alike, each replying to the same message;
  * none has reply markup, which the Bot API does not read for albums.
  */
-export type SendAlbumOptions = SendDeliveryOptions & {
+type SendAlbumOptions = SendDeliveryOptions & {
   /** Omitted for an album that replies to no message. */
   readonly replyTo?: ReplyTarget;
 };

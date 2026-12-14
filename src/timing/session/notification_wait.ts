@@ -3,7 +3,7 @@ import type { Deadline } from './session_timing.ts';
 /** Ends a subscription; ending it again does nothing. */
 export type Unsubscribe = () => void;
 
-export interface NotificationWaitInput {
+interface NotificationWaitInput {
   /**
    * Subscribes `notify` to the wake source: the notification of the change being waited for, such
    * as a repository's enqueue or append notification, which calls `notify` each time it fires.

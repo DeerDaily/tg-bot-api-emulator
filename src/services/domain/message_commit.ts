@@ -43,7 +43,7 @@ import {
 } from '../../types/virtual_message.ts';
 
 /** A change of a private chat that a caller made, recorded as a service message. */
-export interface PrivateChatServiceMessageRecord {
+interface PrivateChatServiceMessageRecord {
   readonly conversation: PrivateConversationKey;
   /**
    * The participant shown as having made the change: the one who pinned a message, or the account
@@ -61,7 +61,7 @@ export interface PrivateChatServiceMessageRecord {
 }
 
 /** A change of a supergroup that a caller made, recorded as a service message. */
-export interface SupergroupServiceMessageRecord {
+interface SupergroupServiceMessageRecord {
   readonly chatId: number;
   /**
    * The member shown as having made the change: the one who added members, left, removed a

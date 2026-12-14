@@ -25,7 +25,6 @@ const BOT_ID = 10;
 const HELPER_BOT_ID = 11;
 const PRIVATE_GROUP_ID = -1_000_000_000_001;
 const PUBLIC_GROUP_ID = -1_000_000_000_002;
-const CHANNEL_ID = -1_000_000_000_003;
 
 const ACCOUNTS = [
   account(ADA_ID, { first_name: 'Ada', last_name: 'Lovelace', username: 'ada' }),
@@ -188,7 +187,6 @@ Deno.test('a shared chat must meet the criteria TDLib checks for a supergroup', 
   });
   const cases: Array<[ReplyKeyboardChatRequest, number, SharedChatFailureReason]> = [
     [CHAT_REQUEST, -1_000_000_000_099, 'shared_chat_not_found'],
-    [CHAT_REQUEST, CHANNEL_ID, 'shared_chat_not_found'],
     [{ ...CHAT_REQUEST, chatHasUsername: false }, PUBLIC_GROUP_ID, 'shared_chat_username_mismatch'],
     [{ ...CHAT_REQUEST, chatHasUsername: true }, PRIVATE_GROUP_ID, 'shared_chat_username_mismatch'],
     [{ ...CHAT_REQUEST, chatIsCreated: true }, PUBLIC_GROUP_ID, 'shared_chat_not_created'],
@@ -303,12 +301,10 @@ function createLookups(
   const chats: readonly SharedChat[] = [
     supergroup(PRIVATE_GROUP_ID, 'Private Group'),
     supergroup(PUBLIC_GROUP_ID, 'Public Group', 'public_group'),
-    { kind: 'channel', id: CHANNEL_ID, title: 'Channel' },
   ];
   const membershipsByKey = new Map<string, ChatMembership>([
     [`${PRIVATE_GROUP_ID}:${ADA_ID}`, { status: 'owner' }],
     [`${PUBLIC_GROUP_ID}:${ADA_ID}`, { status: 'owner' }],
-    [`${CHANNEL_ID}:${GRACE_ID}`, { status: 'owner' }],
     ...memberships.map(([chatId, userId, membership]): [string, ChatMembership] => [
       `${chatId}:${userId}`,
       membership,

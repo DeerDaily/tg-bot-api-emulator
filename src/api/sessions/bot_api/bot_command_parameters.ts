@@ -39,7 +39,7 @@ export function botCommandScopeParameter() {
   });
 }
 
-export type BotCommandScopeParameterReading =
+type BotCommandScopeParameterReading =
   | { readonly read: true; readonly scope: BotCommandScope }
   | { readonly read: false; readonly description: string };
 

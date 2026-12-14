@@ -32,7 +32,7 @@ import type {
   SpecifiedFormattedText,
 } from '../domain/message_content.ts';
 
-export interface ForwardMessageRequest {
+interface ForwardMessageRequest {
   /** The Bot API `chat_id` of the chat to forward the message to. */
   readonly chatId: number;
   /** The forwarded message: the Bot API `from_chat_id` and `message_id`. */
@@ -54,7 +54,7 @@ export interface ForwardMessageRequest {
  * A failure of a forward or copy that a send cannot have: the repeated message is not found, or it
  * cannot be repeated.
  */
-export type RepetitionFailure<NotRepeatableReason extends string> = {
+type RepetitionFailure<NotRepeatableReason extends string> = {
   readonly sent: false;
   readonly reason: 'message_not_found' | NotRepeatableReason;
 };
@@ -65,9 +65,9 @@ export type RepetitionFailure<NotRepeatableReason extends string> = {
  */
 type ForwardRefusalReason = 'message_not_forwardable' | 'invoice_forwarding_unsupported';
 
-export type ForwardMessageResult = SendResult | RepetitionFailure<ForwardRefusalReason>;
+type ForwardMessageResult = SendResult | RepetitionFailure<ForwardRefusalReason>;
 
-export type CopyMessageRequest = SendRequestOptions & {
+type CopyMessageRequest = SendRequestOptions & {
   /** The copied message: the Bot API `from_chat_id` and `message_id`. */
   readonly copiedMessage: MessageTarget;
   /** As `ForwardMessageRequest` describes it, for the copied video. */
@@ -82,10 +82,10 @@ export type CopyMessageRequest = SendRequestOptions & {
 };
 
 /** A copy that `copyMessage` sent, with the new message, or why it was not sent. */
-export type CopyMessageSendResult = SendResult | RepetitionFailure<'message_not_copyable'>;
+type CopyMessageSendResult = SendResult | RepetitionFailure<'message_not_copyable'>;
 
 /** Messages of one of the bot's chats that `forwardMessages` or `copyMessages` repeats at once. */
-export interface RepeatMessagesRequest {
+interface RepeatMessagesRequest {
   /** The Bot API `chat_id` of the chat the messages go to. */
   readonly chatId: number;
   /** The Bot API `from_chat_id` of the chat of the repeated messages. */
@@ -103,7 +103,7 @@ export interface RepeatMessagesRequest {
   readonly messageEffectId?: string;
 }
 
-export type CopyMessagesRequest = RepeatMessagesRequest & {
+type CopyMessagesRequest = RepeatMessagesRequest & {
   /** The Bot API `remove_caption`, which sends media without their captions. */
   readonly removesCaptions: boolean;
 };
@@ -113,7 +113,7 @@ export type CopyMessagesRequest = RepeatMessagesRequest & {
  * order of the repeated messages. As TDLib does, a request fails only when no message is left to
  * repeat: identifiers of no message are skipped, and so are messages that cannot be repeated.
  */
-export type RepeatMessagesResult =
+type RepeatMessagesResult =
   | { readonly sent: true; readonly messageIds: readonly number[] }
   | Extract<SendResult, { readonly sent: false }>
   | {

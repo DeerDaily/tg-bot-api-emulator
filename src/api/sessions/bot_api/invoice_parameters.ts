@@ -25,7 +25,7 @@ export type LabeledPriceError =
   | { readonly reason: 'label_empty' }
   | { readonly reason: 'amount_not_integer' };
 
-export type PricesParameterReading =
+type PricesParameterReading =
   | { readonly read: true; readonly prices: readonly LabeledPrice[] }
   | { readonly read: false; readonly description: string };
 
@@ -99,7 +99,7 @@ export function readPricesParameter(
   return { read: true, prices };
 }
 
-export type MaxTipAmountReading =
+type MaxTipAmountReading =
   | { readonly read: true; readonly maxTipAmount: number }
   | { readonly read: false; readonly description: string };
 
@@ -119,7 +119,7 @@ export function readMaxTipAmountParameter(text: string | undefined): MaxTipAmoun
     : { read: false, description: BOT_API_ERRORS.maxTipAmountNotNumber.description() };
 }
 
-export type SuggestedTipAmountsReading =
+type SuggestedTipAmountsReading =
   | { readonly read: true; readonly suggestsTips: boolean }
   | { readonly read: false; readonly description: string };
 

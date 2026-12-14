@@ -20,7 +20,7 @@ import type {
   AccountChatMessageReader,
 } from './account_chat_message.ts';
 
-export interface PressCallbackButtonInput {
+interface PressCallbackButtonInput {
   readonly fromAccountId: number;
   /** The chat of the message carrying the button, as the pressing account addresses it. */
   readonly chat: AccountChatAddress;
@@ -34,15 +34,15 @@ export interface PressCallbackButtonInput {
   readonly expired: boolean;
 }
 
-export type PressCallbackButtonFailureReason =
+type PressCallbackButtonFailureReason =
   | AccountChatMessageLookupFailureReason
   | 'callback_button_not_found';
 
-export type PressCallbackButtonResult =
+type PressCallbackButtonResult =
   | { readonly pressed: true; readonly callbackQuery: CallbackQuery }
   | { readonly pressed: false; readonly reason: PressCallbackButtonFailureReason };
 
-export interface BotCallbackQueryAnswerInput {
+interface BotCallbackQueryAnswerInput {
   readonly fromBotId: number;
   readonly callbackQueryId: CallbackQueryId;
   /** Empty text shows no notification, as omitted text does. */
@@ -53,7 +53,7 @@ export interface BotCallbackQueryAnswerInput {
   readonly url?: string;
 }
 
-export type BotCallbackQueryAnswerResult =
+type BotCallbackQueryAnswerResult =
   | { readonly answered: true; readonly callbackQuery: CallbackQuery }
   | {
     readonly answered: false;
@@ -61,7 +61,7 @@ export type BotCallbackQueryAnswerResult =
   };
 
 /** Identifies a callback query by the account that created it. */
-export interface AccountCallbackQueryKey {
+interface AccountCallbackQueryKey {
   readonly accountId: number;
   readonly callbackQueryId: CallbackQueryId;
 }

@@ -53,7 +53,7 @@ export type ChatIdentification<
  * chat type's failures for that actor. It checks only that the chat exists; whether the actor may
  * act there is for the access predicates. The caller has authenticated the actor.
  */
-export interface ChatIdentityPolicy<
+interface ChatIdentityPolicy<
   Address extends ChatAddress,
   Identified extends { readonly key: ChatKey },
   AccountFailureReason extends string,
@@ -143,7 +143,7 @@ export interface SupergroupAccessPredicates {
 }
 
 /** A supergroup an account reached as a current member, with its standing there. */
-export type SupergroupMemberReach =
+type SupergroupMemberReach =
   | ({ readonly reached: true; readonly membership: ChatMembership } & IdentifiedSupergroup)
   | { readonly reached: false; readonly reason: 'chat_not_found' | 'not_a_member' };
 
@@ -185,7 +185,7 @@ export interface ChatMessageLookup<Key extends ChatKey, Message> {
  * ID allocation: the owners of the message boxes that number each new message of a chat, each
  * giving it the next ID of its box.
  */
-export interface MessageIdAllocationPolicy<Key extends ChatKey> {
+interface MessageIdAllocationPolicy<Key extends ChatKey> {
   getNumberingBoxOwnerIds(chat: Key): readonly number[];
 }
 
@@ -193,7 +193,7 @@ export interface MessageIdAllocationPolicy<Key extends ChatKey> {
  * Observer numbering: the owner of the message box from which an observer sees a chat's message
  * IDs, which depends on the observer's role in the chat, not on who it is.
  */
-export interface ObserverNumberingPolicy<Key extends ChatKey, ObserverRole extends string> {
+interface ObserverNumberingPolicy<Key extends ChatKey, ObserverRole extends string> {
   getObserverBoxOwnerId(chat: Key, observerRole: ObserverRole): number;
 }
 
@@ -201,10 +201,10 @@ export interface ObserverNumberingPolicy<Key extends ChatKey, ObserverRole exten
  * The role of a supergroup's observer: every member, and a member that just left or was removed,
  * which still sees its departure, observes the supergroup alike.
  */
-export type SupergroupObserverRole = 'member';
+type SupergroupObserverRole = 'member';
 
 /** Event recipients of the messages of a private chat. */
-export interface PrivateMessageRecipientPolicy {
+interface PrivateMessageRecipientPolicy {
   /**
    * The bots that receive an update about a private message being sent or edited, before
    * subscriptions filter them.
@@ -213,7 +213,7 @@ export interface PrivateMessageRecipientPolicy {
 }
 
 /** Event recipients of the service messages of a supergroup. */
-export interface SupergroupServiceMessageRecipientPolicy {
+interface SupergroupServiceMessageRecipientPolicy {
   /**
    * The identities, accounts and bots, that receive an update about a service message, given the
    * supergroup's members once its change was made, before update delivery keeps its subscribed

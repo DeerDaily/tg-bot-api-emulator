@@ -19,11 +19,11 @@ interface BotServerErrorServiceDependencies {
   readonly serverErrorResponses: ServerErrorResponseQueues;
 }
 
-export type QueueServerErrorResponsesResult =
+type QueueServerErrorResponsesResult =
   | { readonly queued: true; readonly responses: QueuedServerErrorResponses }
   | { readonly queued: false; readonly reason: 'bot_not_found' };
 
-export type ListServerErrorResponsesResult =
+type ListServerErrorResponsesResult =
   | { readonly found: true; readonly responses: readonly QueuedServerErrorResponses[] }
   | { readonly found: false; readonly reason: 'bot_not_found' };
 

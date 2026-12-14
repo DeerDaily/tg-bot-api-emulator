@@ -4,7 +4,7 @@
  * `9007199254740993` as `9007199254740992`, so comparing JavaScript numbers would match values the
  * texts tell apart.
  */
-export class JsonDecimal {
+class JsonDecimal {
   /**
    * The value in one spelling for each number: `0`, or a sign, the significant digits without
    * leading or trailing zeros, and a decimal exponent, such as `-15e-1` for `-1.50`.
@@ -61,7 +61,7 @@ export type JsonStructure = readonly JsonValue[] | { readonly [member: string]: 
  */
 export const MAX_JSON_NESTING_DEPTH = 100;
 
-export type JsonTextReading =
+type JsonTextReading =
   | { readonly read: true; readonly value: JsonValue }
   | {
     readonly read: false;

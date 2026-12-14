@@ -1,8 +1,19 @@
 import { assertEquals, assertThrows } from '@std/assert';
-import type { MessageBoxRepository } from '../src/repositories/message_box/message_box.ts';
-import type { SharedChatRepository } from '../src/repositories/shared_chat/shared_chat.ts';
-import type { MessageSendingService } from '../src/services/domain/message_sending.ts';
-import type { PrivateChatPolicy } from '../src/services/domain/private_chat_policy.ts';
+import { AccountRepository } from '../src/repositories/account/account.ts';
+import { BlockedUserRepository } from '../src/repositories/blocked_user/blocked_user.ts';
+import { BotRepository } from '../src/repositories/bot/bot.ts';
+import { MessageRepository } from '../src/repositories/message/message.ts';
+import { MessageBoxRepository } from '../src/repositories/message_box/message_box.ts';
+import { PrivateConversationRepository } from '../src/repositories/private_conversation/private_conversation.ts';
+import { SharedChatRepository } from '../src/repositories/shared_chat/shared_chat.ts';
+import { TelegramIdentityRepository } from '../src/repositories/telegram_identity/telegram_identity.ts';
+import { MessageCommitter } from '../src/services/domain/message_commit.ts';
+import { PrivateChatPolicy } from '../src/services/domain/private_chat_policy.ts';
+import { PrivateMessagingService } from '../src/services/domain/private_messaging.ts';
+import { SupergroupChatPolicy } from '../src/services/domain/supergroup_chat_policy.ts';
+import { SupergroupMessagingService } from '../src/services/domain/supergroup_messaging.ts';
+import { VirtualUserService } from '../src/services/domain/virtual_user.ts';
+import { SessionChangeJournal } from '../src/transactions/staging/change_staging.ts';
 import { ALL_CHAT_PERMISSIONS } from '../src/types/chat_permissions.ts';
 import {
   botToBotPrivateChatMessagePolicy,
@@ -20,15 +31,14 @@ import {
 import {
   type BotToBotPrivateMessage,
   type ChatMessage,
-  isMessageOfChatType,
   type PrivateMessage,
   type SupergroupMessage,
 } from '../src/types/virtual_message.ts';
-import { createChatMessagingServices } from './support/chat_messaging_services.ts';
 import { createVirtualAccount, createVirtualBot } from './support/virtual_users.ts';
 
 Deno.test('private chats number messages in one box per participant, across its private chats', () => {
-  const { messageBoxes, ada, grace, bot, otherBot, messageSending } = createChatPolicyFixture();
+  const { messageBoxes, ada, grace, bot, otherBot, sendAccountText, sendBotText } =
+    createChatPolicyFixture();
   const adaChat = privateChatKey(ada, bot);
   const adaOtherChat = privateChatKey(ada, otherBot);
   const graceChat = privateChatKey(grace, bot);
@@ -39,12 +49,12 @@ Deno.test('private chats number messages in one box per participant, across its 
     );
 
   // Ada and Grace started their chats in the fixture; these messages interleave the three chats.
-  const adaToBot = sendAccountText(messageSending, ada, bot, 'Ada to the bot');
-  const graceToBot = sendAccountText(messageSending, grace, bot, 'Grace to the bot');
-  const adaToOtherBot = sendAccountText(messageSending, ada, otherBot, 'Ada to the other bot');
-  const botToAda = sendBotText(messageSending, bot, ada, 'The bot to Ada');
-  const otherBotToAda = sendBotText(messageSending, otherBot, ada, 'The other bot to Ada');
-  const botToGrace = sendBotText(messageSending, bot, grace, 'The bot to Grace');
+  const adaToBot = sendAccountText(ada, bot, 'Ada to the bot');
+  const graceToBot = sendAccountText(grace, bot, 'Grace to the bot');
+  const adaToOtherBot = sendAccountText(ada, otherBot, 'Ada to the other bot');
+  const botToAda = sendBotText(bot, ada, 'The bot to Ada');
+  const otherBotToAda = sendBotText(otherBot, ada, 'The other bot to Ada');
+  const botToGrace = sendBotText(bot, grace, 'The bot to Grace');
 
   assertEquals(privateChatMessagePolicy.getNumberingBoxOwnerIds(adaChat), [ada, bot]);
   assertEquals(
@@ -79,12 +89,12 @@ Deno.test('private chats number messages in one box per participant, across its 
 });
 
 Deno.test('a private chat finds its messages by bot box ID, but not by the IDs of other chats', () => {
-  const { messageDeletion, privateChats, messageBoxes, ada, grace, bot, messageSending } =
+  const { messages, privateChats, messageBoxes, ada, grace, bot, sendAccountText } =
     createChatPolicyFixture();
   const adaChat = privateChatKey(ada, bot);
   const graceChat = privateChatKey(grace, bot);
-  const adaMessage = sendAccountText(messageSending, ada, bot, 'Ada to the bot');
-  const graceMessage = sendAccountText(messageSending, grace, bot, 'Grace to the bot');
+  const adaMessage = sendAccountText(ada, bot, 'Ada to the bot');
+  const graceMessage = sendAccountText(grace, bot, 'Grace to the bot');
   const botBoxId = (message: ChatMessage) => requireMessageId(messageBoxes, bot, message);
 
   assertEquals(
@@ -97,24 +107,19 @@ Deno.test('a private chat finds its messages by bot box ID, but not by the IDs o
     [adaMessage.id, graceMessage.id, undefined, undefined],
   );
 
-  const deletion = messageDeletion.deleteAccountPrivateChatMessage({
-    fromAccountId: ada,
-    chat: { type: 'private', peerId: bot },
-    messageId: botBoxId(adaMessage),
-  });
-  const laterMessage = sendAccountText(messageSending, ada, bot, 'Ada again');
+  messages.deleteMessage(adaMessage.id);
+  const laterMessage = sendAccountText(ada, bot, 'Ada again');
   assertEquals(
     [
-      deletion.deleted,
       privateChats.findMessageByChatMessageId(adaChat, botBoxId(adaMessage)),
       botBoxId(laterMessage) > botBoxId(graceMessage),
     ],
-    [true, undefined, true],
+    [undefined, true],
   );
 });
 
 Deno.test('a private chat address identifies an existing peer without deciding access', () => {
-  const { privateChats, blockedUsers, ada, grace, hopper, bot, messageSending } =
+  const { privateChats, blockedUsers, ada, grace, hopper, bot, sendBotText } =
     createChatPolicyFixture();
   const identifyForBot = (accountId: number) =>
     privateChats.identifyChatForBot(bot, { type: 'private', peerId: accountId });
@@ -136,17 +141,13 @@ Deno.test('a private chat address identifies an existing peer without deciding a
   }
   const hopperChat = hopperIdentification.key;
   const accessBeforeContact = describeAccess(privateChats, hopperChat);
-  const prompt = messageSending.sendChatMessage({
-    fromBotId: bot,
-    chat: { type: 'private', peerId: hopper },
-    content: { kind: 'text', text: 'Press the button to join' },
-  });
+  sendBotText(bot, hopper, 'Press the button to join');
   blockedUsers.block(ada, bot);
   assertEquals(
     [
       hopperChat,
       accessBeforeContact,
-      prompt.sent,
+      true,
       describeAccess(privateChats, hopperChat),
       describeAccess(privateChats, privateChatKey(ada, bot)),
       describeAccess(privateChats, privateChatKey(grace, bot)),
@@ -163,9 +164,9 @@ Deno.test('a private chat address identifies an existing peer without deciding a
 });
 
 Deno.test('private chat updates reach the bot except for its own content messages', () => {
-  const { ada, bot, messageSending, messageCommitter } = createChatPolicyFixture();
-  const accountMessage = sendAccountText(messageSending, ada, bot, 'Hello');
-  const botMessage = sendBotText(messageSending, bot, ada, 'Hi');
+  const { ada, bot, sendAccountText, sendBotText, messageCommitter } = createChatPolicyFixture();
+  const accountMessage = sendAccountText(ada, bot, 'Hello');
+  const botMessage = sendBotText(bot, ada, 'Hi');
   const recordPin = (sender: PrivateConversationRole) =>
     messageCommitter.recordPrivateChatServiceMessage({
       conversation: { accountId: ada, botId: bot },
@@ -226,17 +227,18 @@ Deno.test("a bot-to-bot private chat numbers messages in both bots' boxes and up
 });
 
 Deno.test('a supergroup numbers its messages in one box of its own, which every member observes', () => {
-  const { sharedChats, messageBoxes, ada, bot, messageSending } = createChatPolicyFixture();
+  const { sharedChats, messageBoxes, ada, bot, sendAccountText, sendSupergroupText } =
+    createChatPolicyFixture();
   const team = registerSupergroup(sharedChats, ada, TEAM);
   const club = registerSupergroup(sharedChats, ada, CLUB);
   sharedChats.addChatMember(TEAM.id, bot);
   const teamChat: SupergroupChatKey = { type: 'supergroup', chatId: team.id };
   const clubChat: SupergroupChatKey = { type: 'supergroup', chatId: club.id };
 
-  const teamFirst = sendSupergroupText(messageSending, ada, team, 'First in the team');
-  const privateMessage = sendAccountText(messageSending, ada, bot, 'Between the groups');
-  const clubFirst = sendSupergroupText(messageSending, ada, club, 'First in the club');
-  const teamSecond = sendSupergroupText(messageSending, ada, team, 'Second in the team');
+  const teamFirst = sendSupergroupText(ada, team, 'First in the team');
+  const privateMessage = sendAccountText(ada, bot, 'Between the groups');
+  const clubFirst = sendSupergroupText(ada, club, 'First in the club');
+  const teamSecond = sendSupergroupText(ada, team, 'Second in the team');
   const observedId = (chat: SupergroupChatKey, message: ChatMessage) =>
     messageBoxes.getMessageId(
       supergroupMessagePolicy.getObserverBoxOwnerId(chat, 'member'),
@@ -257,12 +259,12 @@ Deno.test('a supergroup numbers its messages in one box of its own, which every 
 });
 
 Deno.test('a supergroup finds its messages by its own IDs and rejects IDs it never numbered', () => {
-  const { supergroups, sharedChats, ada, messageSending } = createChatPolicyFixture();
+  const { supergroups, sharedChats, ada, sendSupergroupText } = createChatPolicyFixture();
   const team = registerSupergroup(sharedChats, ada, TEAM);
   const club = registerSupergroup(sharedChats, ada, CLUB);
-  const teamFirst = sendSupergroupText(messageSending, ada, team, 'First in the team');
-  const teamSecond = sendSupergroupText(messageSending, ada, team, 'Second in the team');
-  const clubFirst = sendSupergroupText(messageSending, ada, club, 'First in the club');
+  const teamFirst = sendSupergroupText(ada, team, 'First in the team');
+  const teamSecond = sendSupergroupText(ada, team, 'Second in the team');
+  const clubFirst = sendSupergroupText(ada, club, 'First in the club');
   const find = (supergroup: Supergroup, messageId: number) =>
     supergroups.findMessageByChatMessageId(
       { type: 'supergroup', chatId: supergroup.id },
@@ -278,12 +280,6 @@ Deno.test('a supergroup finds its messages by its own IDs and rejects IDs it nev
 Deno.test('a supergroup address identifies an existing supergroup; membership decides access', () => {
   const { supergroups, sharedChats, ada, grace, bot, otherBot } = createChatPolicyFixture();
   registerSupergroup(sharedChats, ada, TEAM);
-  const basicGroupId = -1;
-  sharedChats.registerBasicGroup(
-    { kind: 'basic_group', id: basicGroupId, title: 'Friends' },
-    ada,
-    [],
-  );
   const identify = (chatId: number) =>
     supergroups.identifyChatForBot(bot, { type: 'supergroup', chatId });
   const identification = identify(TEAM.id);
@@ -304,7 +300,7 @@ Deno.test('a supergroup address identifies an existing supergroup; membership de
       identification.key,
       describeIdentification(identify(-1_000_000_009_999)),
       describeIdentification(
-        supergroups.identifyChatForAccount(ada, { type: 'supergroup', chatId: basicGroupId }),
+        supergroups.identifyChatForAccount(ada, { type: 'supergroup', chatId: -1 }),
       ),
       describeMembership(supergroups.resolveAccountMembership(ada, supergroup)),
       describeMembership(supergroups.resolveAccountMembership(grace, supergroup)),
@@ -387,14 +383,56 @@ const CLUB = {
 function createChatPolicyFixture() {
   /** The accounts whose pending join request lets the bot contact them. */
   const joinRequesterIds = new Set<number>();
-  const services = createChatMessagingServices({
-    currentUnixTimeSeconds: () => NOW,
+  const journal = new SessionChangeJournal({ reportNotificationFailure: () => {} });
+  const identities = new TelegramIdentityRepository(journal);
+  const accounts = new AccountRepository();
+  const bots = new BotRepository();
+  const virtualUsers = new VirtualUserService({ identities, accounts, bots });
+  const privateConversations = new PrivateConversationRepository(journal);
+  const blockedUsers = new BlockedUserRepository(journal);
+  const sharedChats = new SharedChatRepository(journal);
+  const messages = new MessageRepository(journal);
+  const messageBoxes = new MessageBoxRepository(journal);
+  const privateMessaging = new PrivateMessagingService({
+    accounts,
+    bots,
+    privateConversations,
+    blockedUsers,
+    messages,
+    messageBoxes,
+  });
+  const supergroupMessaging = new SupergroupMessagingService({
+    accounts,
+    bots,
+    sharedChats,
+    messages,
+    messageBoxes,
+  });
+  const privateChats = new PrivateChatPolicy({
+    accounts,
+    bots,
+    privateConversations,
+    blockedUsers,
+    privateMessages: privateMessaging,
     joinRequesterContacts: {
       mayContactJoinRequester: (_botId, accountId) => joinRequesterIds.has(accountId),
-      claimJoinRequesterContact: () => {},
     },
   });
-  const { virtualUsers, privateConversations } = services;
+  const supergroups = new SupergroupChatPolicy({
+    sharedChats,
+    supergroupMessages: supergroupMessaging,
+  });
+  const messageCommitter = new MessageCommitter({
+    accounts,
+    bots,
+    messages,
+    messageBoxes,
+    privateReplyInterfaces: privateConversations,
+    supergroupMembers: sharedChats,
+    transactions: { withinTransaction: (run) => run(), emit: () => {} },
+    messageDrafts: { clearBotDraft: () => {} },
+    currentUnixTimeSeconds: () => NOW,
+  });
   const ada = createVirtualAccount(virtualUsers, { first_name: 'Ada' }).profile.id;
   const grace = createVirtualAccount(virtualUsers, { first_name: 'Grace' }).profile.id;
   const hopper = createVirtualAccount(virtualUsers, { first_name: 'Hopper' }).profile.id;
@@ -408,7 +446,49 @@ function createChatPolicyFixture() {
     privateConversations.startPrivateConversation({ accountId, botId });
   }
 
-  return { ...services, ada, grace, hopper, bot, otherBot };
+  return {
+    messages,
+    messageBoxes,
+    sharedChats,
+    blockedUsers,
+    privateChats,
+    supergroups,
+    messageCommitter,
+    ada,
+    grace,
+    hopper,
+    bot,
+    otherBot,
+    sendAccountText: (accountId: number, botId: number, text: string): PrivateMessage => {
+      privateConversations.startPrivateConversation({ accountId, botId });
+      return messageCommitter.commitPrivateMessage({
+        chat: { type: 'private', conversation: { accountId, botId } },
+        sender: 'account',
+        sentAtUnixSeconds: NOW,
+        content: { kind: 'text', text, entities: [] },
+      });
+    },
+    sendBotText: (botId: number, accountId: number, text: string): PrivateMessage => {
+      privateConversations.openPrivateConversation({ accountId, botId });
+      return messageCommitter.commitPrivateMessage({
+        chat: { type: 'private', conversation: { accountId, botId } },
+        sender: 'bot',
+        sentAtUnixSeconds: NOW,
+        content: { kind: 'text', text, entities: [] },
+      });
+    },
+    sendSupergroupText: (
+      accountId: number,
+      supergroup: Supergroup,
+      text: string,
+    ): SupergroupMessage =>
+      messageCommitter.commitSupergroupMessage({
+        chat: { type: 'supergroup', chatId: supergroup.id },
+        sender: { kind: 'account', accountId },
+        sentAtUnixSeconds: NOW,
+        content: { kind: 'text', text, entities: [] },
+      }, undefined),
+  };
 }
 
 function privateChatKey(accountId: number, botId: number): PrivateChatKey {
@@ -425,60 +505,6 @@ function registerSupergroup(
     throw new Error(`Expected supergroup ${supergroup.id} to be registered`);
   }
   return supergroup;
-}
-
-function sendAccountText(
-  messageSending: MessageSendingService,
-  accountId: number,
-  botId: number,
-  text: string,
-): PrivateMessage {
-  const result = messageSending.sendAccountPrivateChatMessage({
-    fromAccountId: accountId,
-    chat: { type: 'private', peerId: botId },
-    content: { kind: 'text', text },
-  });
-  if (!result.sent) {
-    throw new Error(`Expected the account's message to be sent, received ${result.reason}`);
-  }
-  return result.message;
-}
-
-function sendBotText(
-  messageSending: MessageSendingService,
-  botId: number,
-  accountId: number,
-  text: string,
-): PrivateMessage {
-  const result = messageSending.sendChatMessage({
-    fromBotId: botId,
-    chat: { type: 'private', peerId: accountId },
-    content: { kind: 'text', text },
-  });
-  if (!result.sent) {
-    throw new Error(`Expected the bot's message to be sent, received ${result.reason}`);
-  }
-  if (!isMessageOfChatType(result.message, 'private')) {
-    throw new Error("Expected the bot's message to be a private message");
-  }
-  return result.message;
-}
-
-function sendSupergroupText(
-  messageSending: MessageSendingService,
-  accountId: number,
-  supergroup: Supergroup,
-  text: string,
-) {
-  const result = messageSending.sendAccountSupergroupMessage({
-    fromAccountId: accountId,
-    chat: { type: 'supergroup', chatId: supergroup.id },
-    content: { kind: 'text', text },
-  });
-  if (!result.sent) {
-    throw new Error(`Expected the supergroup message to be sent, received ${result.reason}`);
-  }
-  return result.message;
 }
 
 function requireMessageId(

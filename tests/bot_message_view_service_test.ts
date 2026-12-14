@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertThrows } from '@std/assert';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
@@ -362,14 +363,14 @@ Deno.test('BotMessageViewService rejects a message missing from the bot message 
 });
 
 function createViewFixture() {
-  const identities = new TelegramIdentityRepository();
+  const identities = new TelegramIdentityRepository(createTestChangeJournal());
   const accounts = new AccountRepository();
   const bots = new BotRepository();
   const virtualUsers = new VirtualUserService({ identities, accounts, bots });
-  const messages = new MessageRepository();
-  const files = new FileRepository();
-  const messageBoxes = new MessageBoxRepository();
-  const sharedChats = new SharedChatRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
+  const files = new FileRepository(createTestChangeJournal());
+  const messageBoxes = new MessageBoxRepository(createTestChangeJournal());
+  const sharedChats = new SharedChatRepository(createTestChangeJournal());
   const botMessageViews = new BotMessageViewService({
     accounts,
     bots,
@@ -377,7 +378,7 @@ function createViewFixture() {
     messageBoxes,
     messages,
     files,
-    polls: new PollRepository(),
+    polls: new PollRepository(createTestChangeJournal()),
   });
   return { virtualUsers, messages, files, messageBoxes, botMessageViews };
 }

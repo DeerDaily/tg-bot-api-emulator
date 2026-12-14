@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { AccountRepository } from '../src/repositories/account/account.ts';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
@@ -412,18 +413,18 @@ function assertCommands(
 }
 
 function createBotCommandFixture() {
-  const identities = new TelegramIdentityRepository();
+  const identities = new TelegramIdentityRepository(createTestChangeJournal());
   const accounts = new AccountRepository();
   const bots = new BotRepository();
   const virtualUsers = new VirtualUserService({ identities, accounts, bots });
-  const privateConversations = new PrivateConversationRepository();
-  const sharedChats = new SharedChatRepository();
+  const privateConversations = new PrivateConversationRepository(createTestChangeJournal());
+  const sharedChats = new SharedChatRepository(createTestChangeJournal());
   const botCommands = new BotCommandService({
     accounts,
     bots,
     privateConversations,
     supergroupMembers: sharedChats,
-    botCommands: new BotCommandRepository(),
+    botCommands: new BotCommandRepository(createTestChangeJournal()),
   });
   const bot = createVirtualBot(virtualUsers, { first_name: 'Test Bot', username: 'test_bot' });
   return {

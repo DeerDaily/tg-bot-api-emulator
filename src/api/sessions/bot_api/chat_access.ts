@@ -7,7 +7,7 @@ import { answerWith, type BotApiStepResult, proceedWith } from './method_steps.t
 import { CHAT_USERNAME_PREFIX, type ChatIdentifier } from './request_parameters.ts';
 
 /** A call's parameters once a step has found the chat they name by `chat_id`. */
-export type WithSpecifiedChatId<Parameters extends { readonly chat_id?: number }> =
+type WithSpecifiedChatId<Parameters extends { readonly chat_id?: number }> =
   & Omit<Parameters, 'chat_id'>
   & { readonly chat_id: number };
 
@@ -28,7 +28,7 @@ export function requireSpecifiedChatId<Parameters extends { readonly chat_id?: n
  * Why a bot cannot address a chat: a supergroup it cannot reach as a member, in a private chat an
  * account that does not exist or never started the bot, or another bot it does not know.
  */
-export type BotChatAccessFailureReason =
+type BotChatAccessFailureReason =
   | SupergroupBotAccessFailureReason
   | 'account_not_found'
   | 'conversation_not_started'

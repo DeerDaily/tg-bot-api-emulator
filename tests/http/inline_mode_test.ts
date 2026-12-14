@@ -983,3 +983,187 @@ Deno.test('a grammY bot answers inline queries and edits the message it sent to 
     await polling;
   }
 });
+
+Deno.test('inline results validate session text_mention users, re-download updated URL bytes, and leave no message on refusal', async () => {
+  await using fixture = await createSupergroupFixture();
+  const { api, sessionPath, owner, member, supergroup, supergroupPath } = fixture;
+  const inlineBot = await createBot(api, sessionPath, 'mention_inline_bot', {
+    supports_inline_queries: true,
+    receives_chosen_inline_results: true,
+  });
+  const otherBot = await createBot(api, sessionPath, 'mentioned_bot');
+  const readUpdates = createUpdateReader(api);
+  const photoUrl = 'https://cdn.example.com/dynamic-inline.jpg';
+  const jpegBytes = (width: number, height: number) =>
+    new Uint8Array([
+      0xff,
+      0xd8,
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      height >> 8,
+      height & 0xff,
+      width >> 8,
+      width & 0xff,
+      0x03,
+      0x01,
+      0x11,
+      0x00,
+      0x02,
+      0x11,
+      0x01,
+      0x03,
+      0x11,
+      0x01,
+      0xff,
+      0xd9,
+    ]);
+  const registerPhoto = async (width: number, height: number) => {
+    const response = await api.request(
+      `${sessionPath}/web-resources`,
+      jsonRequest('POST', {
+        url: photoUrl,
+        content_type: 'image/jpeg',
+        content_base64: jpegBytes(width, height).toBase64(),
+      }),
+    );
+    if (response.status !== 200 && response.status !== 201) {
+      throw new Error(`Expected photo resource update to succeed, received ${response.status}`);
+    }
+  };
+  await registerPhoto(4, 3);
+
+  const sendQuery = async (accountId: number, query: string) => {
+    const response = await api.request(
+      `${sessionPath}/accounts/${accountId}/inline-queries`,
+      jsonRequest('POST', {
+        bot_id: inlineBot.bot.id,
+        chat: { type: 'supergroup', chatId: supergroup.id },
+        query,
+      }),
+    );
+    const { inline_query } = await response.json() as { inline_query: { id: string } };
+    return inline_query.id;
+  };
+
+  // Unknown text_mention user ID is rejected; session accounts and other bots are accepted.
+  const queryId = await sendQuery(owner.id, 'check');
+  const unknownMentionAnswer = await callBotApi(api, `${inlineBot.botApiPath}/answerInlineQuery`, {
+    inline_query_id: queryId,
+    results: [{
+      type: 'article',
+      id: 'bad',
+      title: 'Unknown',
+      input_message_content: {
+        message_text: 'Hi ghost',
+        entities: [{ type: 'text_mention', offset: 3, length: 5, user: { id: 999_999 } }],
+      },
+    }],
+  });
+  const validAnswer = await callBotApi(api, `${inlineBot.botApiPath}/answerInlineQuery`, {
+    inline_query_id: queryId,
+    results: [
+      {
+        type: 'article',
+        id: 'mentions',
+        title: 'Mentions',
+        input_message_content: {
+          message_text: 'Ada and Bot',
+          entities: [
+            { type: 'text_mention', offset: 0, length: 3, user: { id: member.id } },
+            { type: 'text_mention', offset: 8, length: 3, user: { id: otherBot.bot.id } },
+          ],
+        },
+      },
+      {
+        type: 'photo',
+        id: 'pic',
+        photo_url: photoUrl,
+        thumbnail_url: photoUrl,
+      },
+    ],
+  });
+
+  // Choosing the photo result twice re-downloads the URL each time, reflecting updated bytes.
+  const choose = (id: string, resultId: string) =>
+    api.request(
+      `${sessionPath}/accounts/${owner.id}/inline-queries/${id}/chosen-results`,
+      jsonRequest('POST', { result_id: resultId }),
+    );
+  const firstPic = await (await choose(queryId, 'pic')).json() as {
+    message: Record<string, unknown>;
+  };
+  await registerPhoto(12, 9);
+  const secondPic = await (await choose(queryId, 'pic')).json() as {
+    message: Record<string, unknown>;
+  };
+  const mentionSent = await (await choose(queryId, 'mentions')).json() as {
+    message: { entities?: Array<{ user?: { id: number } }> };
+  };
+
+  // A choice refused because the account lacks permission leaves no message or chosen_inline_result.
+  await readUpdates(inlineBot.botApiPath);
+  const memberQueryId = await sendQuery(member.id, 'blocked-check');
+  await callBotApi(api, `${inlineBot.botApiPath}/answerInlineQuery`, {
+    inline_query_id: memberQueryId,
+    results: [{
+      type: 'article',
+      id: 'blocked',
+      title: 'Blocked',
+      input_message_content: { message_text: 'Should not arrive' },
+    }],
+  });
+  await api.request(
+    `${supergroupPath(owner.id)}/restrictions/${member.id}`,
+    jsonRequest('PUT', { permissions: { can_send_other_messages: false } }),
+  );
+  const refusedChoice = await api.request(
+    `${sessionPath}/accounts/${member.id}/inline-queries/${memberQueryId}/chosen-results`,
+    jsonRequest('POST', { result_id: 'blocked' }),
+  );
+  const historyAfter = await (await api.request(`${supergroupPath(owner.id)}/messages`))
+    .json() as { messages: Array<{ text?: string }> };
+  const updatesAfterRefusal = await readUpdates(inlineBot.botApiPath);
+
+  const firstPhoto = (firstPic.message.photo as
+    | Array<{
+      width: number;
+      height: number;
+      file_unique_id: string;
+    }>
+    | undefined)?.at(-1);
+  const secondPhoto = (secondPic.message.photo as
+    | Array<{
+      width: number;
+      height: number;
+      file_unique_id: string;
+    }>
+    | undefined)?.at(-1);
+  assertEquals(
+    [
+      unknownMentionAnswer.status,
+      validAnswer.status,
+      mentionSent.message.entities?.map((entity) => entity.user?.id),
+      [firstPhoto?.width, firstPhoto?.height],
+      [secondPhoto?.width, secondPhoto?.height],
+      firstPhoto?.file_unique_id !== secondPhoto?.file_unique_id,
+      refusedChoice.status,
+      historyAfter.messages.some((message) => message.text === 'Should not arrive'),
+      updatesAfterRefusal.filter((update) => 'chosen_inline_result' in update).length,
+    ],
+    [
+      400,
+      200,
+      [member.id, otherBot.bot.id],
+      [4, 3],
+      [12, 9],
+      true,
+      403,
+      false,
+      0,
+    ],
+    'Expected text_mention validation, fresh URL re-downloads, and no side effects on refused choice',
+  );
+});

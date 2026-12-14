@@ -43,7 +43,7 @@ export interface PollLimitFailure {
  * Why Telegram refuses a poll: TDLib refused the text or entities of its question or of an option,
  * with its own description, or the poll exceeds a limit.
  */
-export type PollNormalizationFailure =
+type PollNormalizationFailure =
   | {
     readonly reason: 'text_invalid';
     /** TDLib's description of the text it refuses. */
@@ -51,7 +51,7 @@ export type PollNormalizationFailure =
   }
   | PollLimitFailure;
 
-export type PollNormalization =
+type PollNormalization =
   | { readonly normalized: true; readonly poll: NewPoll }
   | { readonly normalized: false; readonly failure: PollNormalizationFailure };
 

@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { MAX_TELEGRAM_USER_ID, MIN_TELEGRAM_USER_ID } from '../src/protocol/telegram_identity.ts';
 import { assertEquals } from '@std/assert';
 
@@ -15,7 +16,7 @@ Deno.test('Telegram user IDs use the official MTProto user range', () => {
 });
 
 Deno.test('TelegramIdentityRepository reserves usernames globally without consuming rejected IDs', () => {
-  const identities = new TelegramIdentityRepository();
+  const identities = new TelegramIdentityRepository(createTestChangeJournal());
 
   const botIdentity = reserveIdentity(identities, { kind: 'bot', username: 'TestBot' });
 
@@ -27,45 +28,19 @@ Deno.test('TelegramIdentityRepository reserves usernames globally without consum
   }
 
   const nextIdentity = reserveIdentity(identities, { kind: 'account' });
-  const channelIdentity = reserveIdentity(identities, { kind: 'channel' });
+  const firstSupergroup = reserveIdentity(identities, { kind: 'supergroup' });
+  const secondSupergroup = reserveIdentity(identities, { kind: 'supergroup' });
   if (
     botIdentity.kind !== 'bot' || botIdentity.id !== 1 || nextIdentity.id !== 2 ||
-    channelIdentity.id !== -1_000_000_000_001
+    firstSupergroup.id !== -1_000_000_000_001 || secondSupergroup.id !== -1_000_000_000_002
   ) {
-    throw new Error('Expected rejected usernames not to consume user or shared-chat IDs');
-  }
-});
-
-Deno.test('TelegramIdentityRepository resolves identities by ID and normalized username', () => {
-  const identities = new TelegramIdentityRepository();
-  const botIdentity = reserveIdentity(identities, { kind: 'bot', username: 'TestBot' });
-
-  if (identities.getById(botIdentity.id) !== botIdentity) {
-    throw new Error('Expected identity lookup by ID to return the reservation');
+    throw new Error('Expected rejected usernames not to consume user or supergroup IDs');
   }
   if (
     identities.getByUsername('TESTBOT') !== botIdentity ||
     identities.getByUsername('unknown') !== undefined
   ) {
     throw new Error('Expected username lookup to be case-insensitive');
-  }
-});
-
-Deno.test('TelegramIdentityRepository allocates shared-chat IDs from Telegram ranges', () => {
-  const identities = new TelegramIdentityRepository();
-
-  const firstGroup = reserveIdentity(identities, { kind: 'basic_group' });
-  const secondGroup = reserveIdentity(identities, { kind: 'basic_group' });
-  const supergroup = reserveIdentity(identities, { kind: 'supergroup' });
-  const channel = reserveIdentity(identities, { kind: 'channel' });
-  if (firstGroup.id !== -1 || secondGroup.id !== -2) {
-    throw new Error('Expected basic groups to consume their own descending ID sequence');
-  }
-  if (
-    supergroup.id !== -1_000_000_000_001 ||
-    channel.id !== -1_000_000_000_002
-  ) {
-    throw new Error('Expected supergroups and channels to consume one shared ID sequence');
   }
 });
 
@@ -88,10 +63,8 @@ Deno.test('a reservation that its transaction aborts frees its ID and its userna
   });
   const identities = new TelegramIdentityRepository(journal);
   const reserveAll = () =>
-    (['account', 'basic_group', 'supergroup'] as const).map((kind) =>
-      identities.reserveIdentity(
-        kind === 'basic_group' ? { kind } : { kind, username: `${kind}_name` },
-      )
+    (['account', 'supergroup'] as const).map((kind) =>
+      identities.reserveIdentity({ kind, username: `${kind}_name` })
     );
 
   journal.begin();
@@ -101,5 +74,9 @@ Deno.test('a reservation that its transaction aborts frees its ID and its userna
 
   assertEquals(reservations, abortedReservations);
   assertEquals(reservations.every((reservation) => reservation.reserved), true);
-  assertEquals(identities.getByUsername('ACCOUNT_NAME'), identities.getById(MIN_TELEGRAM_USER_ID));
+  assertEquals(identities.getByUsername('ACCOUNT_NAME'), {
+    kind: 'account',
+    id: MIN_TELEGRAM_USER_ID,
+    username: 'account_name',
+  });
 });

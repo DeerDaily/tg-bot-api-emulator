@@ -7,28 +7,28 @@ export const MAX_CALLBACK_DATA_BYTES = 64;
 export const MAX_COPIED_TEXT_LENGTH = 256;
 
 /** A button that sends its callback data to the message's bot when a user presses it. */
-export interface CallbackInlineKeyboardButton extends ButtonAppearance {
+interface CallbackInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'callback';
   readonly text: string;
   readonly callbackData: string;
 }
 
 /** A button that opens a URL on the user's device, without involving the bot. */
-export interface UrlInlineKeyboardButton extends ButtonAppearance {
+interface UrlInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'url';
   readonly text: string;
   readonly url: string;
 }
 
 /** A button that copies text to the user's clipboard, without involving the bot. */
-export interface CopyTextInlineKeyboardButton extends ButtonAppearance {
+interface CopyTextInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'copy_text';
   readonly text: string;
   readonly copiedText: string;
 }
 
 /** The kinds of chats a user may choose to start an inline query in, as TDLib's `targetChatTypes`. */
-export interface InlineQueryChatTypes {
+interface InlineQueryChatTypes {
   readonly allowsUserChats: boolean;
   readonly allowsBotChats: boolean;
   readonly allowsGroupChats: boolean;
@@ -60,7 +60,7 @@ export type InlineQuerySwitchTarget =
  * user can send the message's bot an inline query. Pressing it involves only the user's client;
  * tests send the inline query itself.
  */
-export interface SwitchInlineQueryInlineKeyboardButton extends ButtonAppearance {
+interface SwitchInlineQueryInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'switch_inline_query';
   readonly text: string;
   /** The query put after the bot's username; empty for the username alone. */
@@ -73,7 +73,7 @@ export interface SwitchInlineQueryInlineKeyboardButton extends ButtonAppearance 
  * place of the Telegram Login Widget. Telegram's servers and the user's client authorize the user;
  * the bot is not involved.
  */
-export interface LoginUrlInlineKeyboardButton extends ButtonAppearance {
+interface LoginUrlInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'login_url';
   readonly text: string;
   readonly url: string;
@@ -90,7 +90,7 @@ export interface LoginUrlInlineKeyboardButton extends ButtonAppearance {
 }
 
 /** A button that opens a Web App of the message's bot in the user's client. */
-export interface WebAppInlineKeyboardButton extends ButtonAppearance {
+interface WebAppInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'web_app';
   readonly text: string;
   /** The HTTPS page the Web App opens. */
@@ -98,7 +98,7 @@ export interface WebAppInlineKeyboardButton extends ButtonAppearance {
 }
 
 /** A button that does nothing when pressed. */
-export interface DisabledInlineKeyboardButton extends ButtonAppearance {
+interface DisabledInlineKeyboardButton extends ButtonAppearance {
   readonly kind: 'disabled';
   readonly text: string;
 }

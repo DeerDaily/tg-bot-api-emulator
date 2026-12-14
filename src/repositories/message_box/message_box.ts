@@ -1,4 +1,4 @@
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 import type { CanonicalMessageId } from '../../types/virtual_message.ts';
 
@@ -22,7 +22,7 @@ export class MessageBoxRepository {
   readonly #nextMessageIdsByOwnerId: TransactionalMap<number, number>;
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#messageBoxesByOwnerId = new TransactionalMap(staging);
     this.#nextMessageIdsByOwnerId = new TransactionalMap(staging);

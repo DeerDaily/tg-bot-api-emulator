@@ -23,7 +23,7 @@ export interface ForwardAccountMessageInput {
   readonly toChat: AccountChatAddress;
 }
 
-export type ForwardAccountMessageFailureReason =
+type ForwardAccountMessageFailureReason =
   | AccountChatMessageLookupFailureReason
   | 'message_not_forwardable'
   /** The message is an invoice, which Telegram forwards but the emulator does not. */
@@ -32,7 +32,7 @@ export type ForwardAccountMessageFailureReason =
   /** The account may not send the forwarded message's kind of content to the supergroup. */
   | 'send_permission_missing';
 
-export type ForwardAccountMessageResult =
+type ForwardAccountMessageResult =
   | { readonly forwarded: true; readonly message: ChatMessage }
   | { readonly forwarded: false; readonly reason: ForwardAccountMessageFailureReason };
 

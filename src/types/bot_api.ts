@@ -23,13 +23,6 @@ export interface BotApiPrivateChat {
   readonly username?: string;
 }
 
-/** A basic group, which the Bot API calls a group. */
-export interface BotApiBasicGroupChat {
-  readonly id: number;
-  readonly title: string;
-  readonly type: 'group';
-}
-
 export interface BotApiSupergroupChat {
   readonly id: number;
   readonly title: string;
@@ -37,9 +30,6 @@ export interface BotApiSupergroupChat {
   readonly username?: string;
   readonly type: 'supergroup';
 }
-
-/** A chat of several members that a bot can join. */
-export type BotApiGroupChat = BotApiBasicGroupChat | BotApiSupergroupChat;
 
 /** Which kinds of gifts a user or chat accepts, as `getChat` shows them. */
 export interface BotApiAcceptedGiftTypes {
@@ -164,29 +154,27 @@ export interface BotApiKeyboardButtonFace {
   readonly style?: ButtonStyle;
 }
 
-export interface BotApiCallbackInlineKeyboardButton extends BotApiKeyboardButtonFace {
+interface BotApiCallbackInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly callback_data: string;
 }
 
-export interface BotApiUrlInlineKeyboardButton extends BotApiKeyboardButtonFace {
+interface BotApiUrlInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly url: string;
 }
 
-export interface BotApiCopyTextInlineKeyboardButton extends BotApiKeyboardButtonFace {
+interface BotApiCopyTextInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly copy_text: { readonly text: string };
 }
 
-export interface BotApiSwitchInlineQueryInlineKeyboardButton extends BotApiKeyboardButtonFace {
+interface BotApiSwitchInlineQueryInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly switch_inline_query: string;
 }
 
-export interface BotApiSwitchInlineQueryCurrentChatInlineKeyboardButton
-  extends BotApiKeyboardButtonFace {
+interface BotApiSwitchInlineQueryCurrentChatInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly switch_inline_query_current_chat: string;
 }
 
-export interface BotApiSwitchInlineQueryChosenChatInlineKeyboardButton
-  extends BotApiKeyboardButtonFace {
+interface BotApiSwitchInlineQueryChosenChatInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly switch_inline_query_chosen_chat: {
     readonly query: string;
     readonly allow_user_chats: boolean;
@@ -196,11 +184,11 @@ export interface BotApiSwitchInlineQueryChosenChatInlineKeyboardButton
   };
 }
 
-export interface BotApiWebAppInlineKeyboardButton extends BotApiKeyboardButtonFace {
+interface BotApiWebAppInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly web_app: { readonly url: string };
 }
 
-export interface BotApiDisabledInlineKeyboardButton extends BotApiKeyboardButtonFace {
+interface BotApiDisabledInlineKeyboardButton extends BotApiKeyboardButtonFace {
   readonly disabled: Record<string, never>;
 }
 
@@ -219,7 +207,7 @@ export interface BotApiInlineKeyboardMarkup {
 }
 
 /** A file as the Bot API shows it, in the field order Telegram uses. */
-export interface BotApiFile {
+interface BotApiFile {
   /** The observing user's own identifier of the file, which it can send and download. */
   readonly file_id: string;
   /** The same for every user; it can neither send nor download the file. */
@@ -366,7 +354,7 @@ export type BotApiMessageContent =
   | { readonly location: BotApiLocation };
 
 /** The field of a bot's invoice, which only private messages show. */
-export interface BotApiInvoiceContent {
+interface BotApiInvoiceContent {
   readonly invoice: BotApiInvoice;
 }
 
@@ -392,7 +380,7 @@ export type BotApiMembershipServiceContent =
   };
 
 /** The field of a service message about a title change, which takes the place of content. */
-export interface BotApiTitleChangeServiceContent {
+interface BotApiTitleChangeServiceContent {
   readonly new_chat_title: string;
 }
 
@@ -410,7 +398,7 @@ export interface BotApiInaccessibleMessage<Chat> {
  * The field of a service message about a pin, which takes the place of content: the pinned
  * message, or, once deleted, inaccessible.
  */
-export interface BotApiPinServiceContent<PinnedMessage, Chat> {
+interface BotApiPinServiceContent<PinnedMessage, Chat> {
   readonly pinned_message: PinnedMessage | BotApiInaccessibleMessage<Chat>;
 }
 
@@ -418,7 +406,7 @@ export interface BotApiPinServiceContent<PinnedMessage, Chat> {
  * The field of a service message about a pin where the service message is itself shown as a
  * replied message, which leaves out a deleted pinned message, as the official server does there.
  */
-export interface BotApiRepliedPinServiceContent<PinnedMessage> {
+interface BotApiRepliedPinServiceContent<PinnedMessage> {
   readonly pinned_message?: PinnedMessage;
 }
 
@@ -426,7 +414,7 @@ export interface BotApiRepliedPinServiceContent<PinnedMessage> {
  * A user an account shared with a bot, as the official server's `JsonSharedUser` shows it: the
  * details the bot's request asked for, each omitted when the user lacks it.
  */
-export interface BotApiSharedUser {
+interface BotApiSharedUser {
   readonly user_id: number;
   readonly first_name?: string;
   readonly last_name?: string;
@@ -467,7 +455,7 @@ export interface BotApiChatSharedServiceContent {
  * The field of a service message about data a Web App sent the bot, which takes the place of
  * content, as the official server's `JsonWebAppData` writes it.
  */
-export interface BotApiWebAppDataServiceContent {
+interface BotApiWebAppDataServiceContent {
   readonly web_app_data: {
     readonly button_text: string;
     readonly data: string;
@@ -504,7 +492,7 @@ export function toBotApiSuccessfulPayment(payment: StarsPayment): BotApiSuccessf
  * The field of a service message about an account's payment of the bot's invoice, which takes the
  * place of content.
  */
-export interface BotApiSuccessfulPaymentServiceContent {
+interface BotApiSuccessfulPaymentServiceContent {
   readonly successful_payment: BotApiSuccessfulPayment;
 }
 
@@ -551,7 +539,7 @@ export type BotApiRepliedSupergroupMessageContent =
   | BotApiRepliedPinServiceContent<BotApiPinnedSupergroupMessage>;
 
 /** Where a forward first appeared: a user, because the emulator's senders are users. */
-export interface BotApiMessageOriginUser {
+interface BotApiMessageOriginUser {
   readonly type: 'user';
   readonly sender_user: BotApiUser;
   /** When the original message was sent. */
@@ -559,7 +547,7 @@ export interface BotApiMessageOriginUser {
 }
 
 /** Where a forward of a user whose privacy settings keep forwards from linking to it appeared. */
-export interface BotApiMessageOriginHiddenUser {
+interface BotApiMessageOriginHiddenUser {
   readonly type: 'hidden_user';
   /** The name the user's forwards show instead. */
   readonly sender_user_name: string;
@@ -802,7 +790,7 @@ export type BotApiCallbackQuery =
   };
 
 /** A phone contact, in the field order of the official Bot API server's `JsonContact`. */
-export interface BotApiContact {
+interface BotApiContact {
   readonly phone_number: string;
   readonly first_name: string;
   /** Omitted when the contact has no last name. */
@@ -1020,11 +1008,11 @@ interface BotApiChatMemberUpdatedInChat<Chat, ChatMember> {
 /** A change of the bot's own membership in a chat. */
 export type BotApiMyChatMemberUpdated =
   | BotApiChatMemberUpdatedInChat<BotApiPrivateChat, BotApiPrivateChatBotMember>
-  | BotApiChatMemberUpdatedInChat<BotApiGroupChat, BotApiGroupChatBotMember>;
+  | BotApiChatMemberUpdatedInChat<BotApiSupergroupChat, BotApiGroupChatBotMember>;
 
-/** A change of another user's standing in a group, which administrator bots may subscribe to. */
+/** A change of another user's standing in a supergroup, which administrator bots may subscribe to. */
 export type BotApiChatMemberUpdated =
-  & BotApiChatMemberUpdatedInChat<BotApiGroupChat, BotApiChatMember>
+  & BotApiChatMemberUpdatedInChat<BotApiSupergroupChat, BotApiChatMember>
   & {
     /** The invite link the member joined through; omitted for every other change. */
     readonly invite_link?: BotApiChatInviteLink;
@@ -1289,7 +1277,7 @@ const UNLISTED_UPDATE_TYPES = [
 const UNLISTED_UPDATE_TYPE_SET: ReadonlySet<BotApiUpdateType> = new Set(UNLISTED_UPDATE_TYPES);
 
 /** An update type that `getWebhookInfo` lists when the bot requested it. */
-export type BotApiListedUpdateType = Exclude<
+type BotApiListedUpdateType = Exclude<
   BotApiUpdateType,
   typeof UNLISTED_UPDATE_TYPES[number]
 >;

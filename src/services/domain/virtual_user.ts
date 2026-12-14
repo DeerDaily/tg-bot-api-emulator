@@ -22,7 +22,7 @@ export type CreateVirtualAccountInput =
   >
   & { readonly has_private_forwards?: boolean; readonly phone_number?: string };
 
-export type AccountCreationResult =
+type AccountCreationResult =
   | {
     readonly created: true;
     readonly account: VirtualAccount;
@@ -56,7 +56,7 @@ export type CreateVirtualBotInput =
     readonly enables_bot_to_bot_communication?: boolean;
   };
 
-export type BotCreationResult =
+type BotCreationResult =
   | {
     readonly created: true;
     readonly bot: VirtualBot;

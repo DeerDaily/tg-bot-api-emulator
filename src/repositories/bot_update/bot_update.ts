@@ -19,7 +19,7 @@ import {
   waitForNotification,
 } from '../../timing/session/notification_wait.ts';
 import type { Deadline } from '../../timing/session/session_timing.ts';
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import { TransactionalMap } from '../../transactions/staging/transactional_collections.ts';
 
 /**
@@ -28,15 +28,6 @@ import { TransactionalMap } from '../../transactions/staging/transactional_colle
  * answers by reading from the queue head instead.
  */
 const MAX_OFFSET_BEYOND_NEXT_UPDATE_ID = 10;
-
-interface ConfirmAndReadPendingUpdatesInput {
-  /**
-   * Updates with a lower ID are confirmed and forgotten; `undefined` confirms none. As on Telegram,
-   * an ID more than 10 beyond the ID the next update will receive also confirms none.
-   */
-  readonly firstUnconfirmedUpdateId?: number;
-  readonly limit: number;
-}
 
 interface WaitForUpdateInput {
   /**
@@ -65,7 +56,7 @@ export class BotUpdateRepository {
   readonly #waitersByBotId = new Map<number, Set<() => void>>();
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
     this.#mailboxesByBotId = new TransactionalMap(staging);
   }
@@ -174,15 +165,6 @@ export class BotUpdateRepository {
     const retainedUpdateCount = Math.min(-offset, mailbox.updates.length);
     const firstRetainedUpdate = mailbox.updates[mailbox.updates.length - retainedUpdateCount];
     return firstRetainedUpdate?.update_id ?? mailbox.nextUpdateId;
-  }
-
-  /** Confirms updates preceding `firstUnconfirmedUpdateId`, then reads pending updates. */
-  confirmAndReadPendingUpdates(
-    botId: number,
-    { firstUnconfirmedUpdateId, limit }: ConfirmAndReadPendingUpdatesInput,
-  ): readonly BotApiUpdate[] {
-    this.confirmUpdatesBefore(botId, firstUnconfirmedUpdateId);
-    return this.#getOrCreateMailbox(botId).updates.slice(0, limit);
   }
 
   /**

@@ -28,7 +28,7 @@ export interface SetWebhookRequest {
   readonly dropPendingUpdates: boolean;
 }
 
-export type SetWebhookResult =
+type SetWebhookResult =
   | {
     readonly accepted: true;
     readonly outcome:
@@ -42,19 +42,19 @@ export type SetWebhookResult =
     readonly reason: 'url_invalid' | 'secret_token_too_long' | 'secret_token_invalid';
   };
 
-export interface DeleteWebhookRequest {
+interface DeleteWebhookRequest {
   readonly dropPendingUpdates: boolean;
 }
 
-export type DeleteWebhookOutcome = 'webhook_deleted' | 'webhook_already_deleted';
+type DeleteWebhookOutcome = 'webhook_deleted' | 'webhook_already_deleted';
 
-export interface GetUpdatesRequest extends UpdatePollRequest {
+interface GetUpdatesRequest extends UpdatePollRequest {
   /** Requested update type names; omitting them keeps the bot's current subscription. */
   readonly allowedUpdates?: readonly string[];
 }
 
 /** The result of `getUpdates`, which fails while the bot has a webhook. */
-export type GetUpdatesResult =
+type GetUpdatesResult =
   | UpdatePollResult
   | { readonly retrieved: false; readonly reason: 'webhook_active' };
 

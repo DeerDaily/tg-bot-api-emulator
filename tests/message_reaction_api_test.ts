@@ -561,6 +561,77 @@ Deno.test('the OpenAPI reaction emoji list is the list the server accepts', () =
   );
 });
 
+Deno.test('a supergroup message allows at most 11 distinct reactions, keeps last-change order, and keeps unsubscribed or non-admin bots silent', async () => {
+  await using api = createTestInProcessEmulator();
+  const fixture = await createReactionFixture(api);
+  const { session, owner, team, adminBot } = fixture;
+  const plainBot = await addBot(fixture, 'plain_reaction_bot', { promote: false });
+  const unsubscribedAdminBot = await addBot(fixture, 'quiet_admin_bot', { promote: true });
+  await readUpdates(fixture, adminBot, ['message_reaction']);
+  await readUpdates(fixture, plainBot, ['message_reaction']);
+  await readUpdates(fixture, unsubscribedAdminBot);
+
+  const { result: message } = await owner.sendMessage({ to: team, text: 'Rate this' });
+  const elevenEmojis = ['👍', '👎', '❤', '🔥', '🥰', '👏', '😁', '🤔', '🤯', '😱', '🤬'] as const;
+  const accounts: VirtualAccountClient[] = [];
+  for (let index = 0; index < 12; index += 1) {
+    const { result: { account } } = await session.createAccount({ first_name: `User${index}` });
+    await owner.addChatMember({ chat: team, userId: account.id });
+    accounts.push(account);
+  }
+  for (let index = 0; index < 11; index += 1) {
+    await accounts[index].setMessageReaction({
+      chat: team,
+      message_id: message.message_id,
+      reaction: [{ type: 'emoji', emoji: elevenEmojis[index] }],
+    });
+  }
+
+  // The 12th distinct emoji is refused; retrying with an existing emoji succeeds, and editing an
+  // existing account's reaction moves that account to the end of last-change order.
+  await expectRefused(
+    accounts[11].setMessageReaction({
+      chat: team,
+      message_id: message.message_id,
+      reaction: [{ type: 'emoji', emoji: '😢' }],
+    }),
+    409,
+    'a 12th distinct reaction emoji on the same message',
+  );
+  await accounts[11].setMessageReaction({
+    chat: team,
+    message_id: message.message_id,
+    reaction: [{ type: 'emoji', emoji: '👍' }],
+  });
+  await accounts[0].setMessageReaction({
+    chat: team,
+    message_id: message.message_id,
+    reaction: [{ type: 'emoji', emoji: '👎' }],
+  });
+  const stored = await owner.getMessageReactions({ chat: team, message_id: message.message_id });
+  const adminUpdates = await readUpdates(fixture, adminBot);
+  const plainUpdates = await readUpdates(fixture, plainBot);
+  const quietUpdates = await readUpdates(fixture, unsubscribedAdminBot);
+
+  assertEquals(
+    [
+      stored.reactions.map(({ user_id }) => user_id),
+      stored.reactions.at(-1)?.reaction.map(({ emoji }) => emoji),
+      adminUpdates.length,
+      plainUpdates.length,
+      quietUpdates.length,
+    ],
+    [
+      [...accounts.slice(1).map(({ id }) => id), accounts[0].id],
+      ['👎'],
+      13,
+      0,
+      0,
+    ],
+    'Expected 11 distinct reactions max, edited reaction moved last, and only subscribed admins notified',
+  );
+});
+
 interface FixtureBot {
   readonly id: number;
   readonly token: string;

@@ -5,7 +5,7 @@ import {
 import { BOT_API_ERRORS } from './errors/error_catalogue.ts';
 import { type JsonObjectFieldError, parseBotApiJsonParameter } from './request_parameters.ts';
 
-export type ChatAdministratorRightsParameterReading =
+type ChatAdministratorRightsParameterReading =
   | { readonly read: true; readonly requestedRights: readonly ChatAdministratorRightName[] }
   | { readonly read: false; readonly description: string };
 

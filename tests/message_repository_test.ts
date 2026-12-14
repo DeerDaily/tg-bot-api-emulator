@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { MessageRepository } from '../src/repositories/message/message.ts';
 import type {
@@ -9,7 +10,7 @@ import type {
 import { type ChatMessage, getContentText } from '../src/types/virtual_message.ts';
 
 Deno.test('MessageRepository stores ordered private conversation history', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const firstConversation = { accountId: 1, botId: 2 };
   const secondConversation = { accountId: 1, botId: 3 };
 
@@ -52,7 +53,7 @@ Deno.test('MessageRepository stores ordered private conversation history', () =>
 });
 
 Deno.test('MessageRepository edits a message in place without changing its identity', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const conversation = { accountId: 1, botId: 2 };
   const inlineKeyboard = [[{ kind: 'callback' as const, text: 'Yes', callbackData: 'yes' }]];
   const firstMessage = messages.addMessage({
@@ -114,7 +115,7 @@ Deno.test('MessageRepository edits a message in place without changing its ident
 });
 
 Deno.test('MessageRepository keeps what an edit cannot change', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const conversation = { accountId: 1, botId: 2 };
   const question = messages.addMessage({
     chat: { type: 'private', conversation },
@@ -168,7 +169,7 @@ Deno.test('MessageRepository keeps what an edit cannot change', () => {
 });
 
 Deno.test('MessageRepository keeps fields that only some messages carry through an edit', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const forwardInfo = {
     originalSender: { kind: 'hidden_user' as const, name: 'Ann' },
     originalSentAtUnixSeconds: 1_600_000_000,
@@ -236,7 +237,7 @@ Deno.test('MessageRepository keeps fields that only some messages carry through 
 });
 
 Deno.test('MessageRepository drops the inline keyboard and edit time that an edit omits', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const inlineKeyboard = [[{ kind: 'callback' as const, text: 'Yes', callbackData: 'yes' }]];
   const message = messages.addMessage({
     chat: { type: 'supergroup', chatId: -1_000_000_000_001 },
@@ -270,7 +271,7 @@ Deno.test('MessageRepository drops the inline keyboard and edit time that an edi
 });
 
 Deno.test('MessageRepository issues distinct album identifiers that messages keep through edits', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const mediaGroupIds = Array.from({ length: 100 }, () => messages.createMediaGroupId());
   if (
     new Set(mediaGroupIds).size !== mediaGroupIds.length ||
@@ -320,7 +321,7 @@ Deno.test('MessageRepository issues distinct album identifiers that messages kee
 });
 
 Deno.test('MessageRepository deletes a message from the store and its conversation history', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const conversation = { accountId: 1, botId: 2 };
   const addMessage = (text: string) =>
     messages.addMessage({
@@ -354,7 +355,7 @@ Deno.test('MessageRepository deletes a message from the store and its conversati
 });
 
 Deno.test('MessageRepository finds messages sent through inline bots until they are deleted', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const privateMessage = messages.addMessage({
     chat: { type: 'private', conversation: { accountId: 1, botId: 2 } },
     sender: 'account',
@@ -466,7 +467,7 @@ function getTexts(messages: readonly ChatMessage[]): readonly string[] {
 }
 
 Deno.test('MessageRepository keeps one log per chat, whatever the chat type', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const stored = [
     addText(messages, FIRST_PRIVATE_CHAT, 'private 1a'),
     addText(messages, FIRST_SUPERGROUP, 'supergroup 1a'),
@@ -519,7 +520,7 @@ Deno.test('MessageRepository keeps one log per chat, whatever the chat type', ()
 });
 
 Deno.test("MessageRepository deletes and edits a message only through its own chat's log", () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const [privatePair, supergroupPair] = [FIRST_PRIVATE_CHAT, FIRST_SUPERGROUP].map(
     (chat) => ({
       deleted: addText(messages, chat, 'deleted'),
@@ -584,7 +585,7 @@ Deno.test("MessageRepository deletes and edits a message only through its own ch
 });
 
 Deno.test('MessageRepository keeps the fields only some chat types carry through other changes', () => {
-  const messages = new MessageRepository();
+  const messages = new MessageRepository(createTestChangeJournal());
   const content = { kind: 'text', text: 'Hello', entities: [] } as const;
   const privateMessage = messages.addMessage({
     chat: FIRST_PRIVATE_CHAT,

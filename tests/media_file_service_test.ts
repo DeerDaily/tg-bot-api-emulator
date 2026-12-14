@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { FileRepository } from '../src/repositories/file/file.ts';
 import { MediaFileService, type UploadSource } from '../src/services/domain/media_file.ts';
@@ -876,7 +877,7 @@ function createMediaFileFixture(
     throw new TypeError('No web resource is registered');
   }),
 ) {
-  const files = new FileRepository();
+  const files = new FileRepository(createTestChangeJournal());
   return { files, mediaFiles: new MediaFileService({ files, uploadProfile, webFiles }) };
 }
 

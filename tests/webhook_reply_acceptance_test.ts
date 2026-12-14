@@ -26,7 +26,10 @@ import type { BotApiUpdate } from '../src/types/bot_api.ts';
 import type { BotActivityEntry, BotActivityFilter } from '../src/types/bot_activity.ts';
 import type { WebhookAttempt } from '../src/types/bot_webhook.ts';
 import { createRealTimeScheduler } from './support/scheduler.ts';
-import { createUnprojectedTransactions } from './support/unprojected_transactions.ts';
+import {
+  createTestChangeJournal,
+  createUnprojectedTransactions,
+} from './support/unprojected_transactions.ts';
 import { createVirtualBot } from './support/virtual_users.ts';
 import {
   createPrivateMessage,
@@ -529,18 +532,19 @@ class HeldReplies {
 function createAcceptanceFixture(
   respond: (request: Request) => Response | Promise<Response>,
 ) {
+  const journal = createTestChangeJournal();
   const bots = new BotRepository();
   const virtualUsers = new VirtualUserService({
-    identities: new TelegramIdentityRepository(),
+    identities: new TelegramIdentityRepository(journal),
     accounts: new AccountRepository(),
     bots,
   });
   const botId =
     createVirtualBot(virtualUsers, { first_name: 'Webhook Bot', username: 'webhook_bot' })
       .profile.id;
-  const botUpdates = new BotUpdateRepository();
+  const botUpdates = new BotUpdateRepository(journal);
   const botActivity = new BotActivityService({
-    log: new BotActivityLogRepository(),
+    log: new BotActivityLogRepository(journal),
     scheduler: createRealTimeScheduler(),
   });
   const webhookAttempts = new WebhookAttemptScheduler({
@@ -553,6 +557,7 @@ function createAcceptanceFixture(
   const receivedRequests: Array<{ readonly url: string; readonly updateId: number }> = [];
   const requestCounter = new ReceivedRequestCounter();
   const { updateConsumers, endSession } = createUpdateConsumers({
+    journal,
     botUpdates,
     updateActivity: {
       recordWebhookUpdateDelivery: (deliveryBotId, update, webhookAttemptId) =>
@@ -629,6 +634,7 @@ function describeAttemptState(attempt: WebhookAttempt): string {
 
 /** What a test supplies to deliver a session's updates to webhooks in place of the network. */
 interface UpdateConsumersOptions {
+  readonly journal: ReturnType<typeof createTestChangeJournal>;
   readonly botUpdates: BotUpdateRepository;
   /** Records what polling and webhook delivery observe, as the session's bot activity does. */
   readonly updateActivity:
@@ -645,6 +651,7 @@ interface UpdateConsumersOptions {
  */
 function createUpdateConsumers(
   {
+    journal,
     botUpdates,
     updateActivity,
     attempts,
@@ -654,12 +661,12 @@ function createUpdateConsumers(
 ): { readonly updateConsumers: BotUpdateConsumerService; readonly endSession: () => void } {
   const sessionEnd = new AbortController();
   const sessionLifetime = new SessionLifetime(sessionEnd.signal);
-  const transactions = createUnprojectedTransactions(sessionLifetime);
-  const webhooks = new BotWebhookRepository();
+  const transactions = createUnprojectedTransactions(sessionLifetime, journal);
+  const webhooks = new BotWebhookRepository(journal);
   const updateConsumers = new BotUpdateConsumerService({
     webhooks,
     pendingUpdates: botUpdates,
-    updateSubscriptions: new BotUpdateSubscriptionRepository(),
+    updateSubscriptions: new BotUpdateSubscriptionRepository(journal),
     polling: new BotUpdatePollingService({
       botUpdates,
       updateActivity,

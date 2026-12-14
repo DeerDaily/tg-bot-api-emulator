@@ -34,22 +34,22 @@ const MAX_REACTIONS_PER_USER = 1;
  * which also bounds a chat's `max_reaction_count`. Once a message shows this many, only reactions
  * it already shows can be chosen, as TDLib's `get_message_available_reactions` allows.
  */
-export const MAX_DISTINCT_REACTIONS_PER_MESSAGE = 11;
+const MAX_DISTINCT_REACTIONS_PER_MESSAGE = 11;
 
 /** A supergroup message, as an account that is a member of the supergroup addresses it. */
-export interface AccountReactionMessageKey {
+interface AccountReactionMessageKey {
   readonly accountId: number;
   readonly chatId: number;
   /** The ID of the message, as the supergroup numbers it for its members. */
   readonly messageId: number;
 }
 
-export interface SetAccountMessageReactionInput extends AccountReactionMessageKey {
+interface SetAccountMessageReactionInput extends AccountReactionMessageKey {
   /** The emoji the account chooses, in order; none removes its reactions. */
   readonly emojis: readonly string[];
 }
 
-export interface SetBotMessageReactionInput {
+interface SetBotMessageReactionInput {
   readonly botId: number;
   readonly chatId: number;
   /** The ID of the message, as the supergroup numbers it for its members. */
@@ -59,7 +59,7 @@ export interface SetBotMessageReactionInput {
 }
 
 /** Why an account cannot find a message to react to or inspect. */
-export type AccountReactionMessageLookupFailureReason =
+type AccountReactionMessageLookupFailureReason =
   | 'account_not_found'
   | 'chat_not_found'
   | 'not_a_member'
@@ -76,7 +76,7 @@ export type AccountReactionMessageLookupFailureReason =
  * - `too_many_distinct_reactions`: the message already shows `MAX_DISTINCT_REACTIONS_PER_MESSAGE`
  *   distinct reactions, and an emoji is not among them.
  */
-export type ReactionChoiceFailureReason =
+type ReactionChoiceFailureReason =
   | 'message_not_reactable'
   | 'reaction_not_permitted'
   | 'reaction_emoji_unsupported'
@@ -84,25 +84,25 @@ export type ReactionChoiceFailureReason =
   | 'too_many_distinct_reactions';
 
 /** A message's reactions, as found through any message of its album. */
-export interface MessageReactions {
+interface MessageReactions {
   /** The message that holds the reactions: for an album, its first message that is not deleted. */
   readonly message: SupergroupMessage;
   /** One entry per reacting user, in the order the users last changed their reactions. */
   readonly reactions: readonly UserReaction[];
 }
 
-export type GetAccountMessageReactionsResult =
+type GetAccountMessageReactionsResult =
   | ({ readonly found: true } & MessageReactions)
   | { readonly found: false; readonly reason: AccountReactionMessageLookupFailureReason };
 
-export type SetAccountMessageReactionResult =
+type SetAccountMessageReactionResult =
   | ({ readonly set: true } & MessageReactions)
   | {
     readonly set: false;
     readonly reason: AccountReactionMessageLookupFailureReason | ReactionChoiceFailureReason;
   };
 
-export type SetBotMessageReactionResult =
+type SetBotMessageReactionResult =
   | { readonly set: true }
   | {
     readonly set: false;

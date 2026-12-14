@@ -1,12 +1,13 @@
 import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 
+import type { BotApiSupergroupMessage } from '../src/types/bot_api.ts';
 import type { VirtualBotProfile } from '../src/types/virtual_bot.ts';
 import {
   createBotApiCommandSession,
   FAILED_RECORDING_MESSAGE,
+  FAILED_VIEW_MESSAGE,
 } from './support/bot_api_command_session.ts';
-import { staticWebpSticker } from './support/media_samples.ts';
-import { createStagedSessionFixture, FAILED_VIEW_MESSAGE } from './support/staged_session.ts';
+import { gifImage, staticWebpSticker } from './support/media_samples.ts';
 
 const REPORT_URL = 'https://files.example/report.pdf';
 const APPENDIX_URL = 'https://files.example/appendix.pdf';
@@ -183,15 +184,20 @@ Deno.test("an account's message sent outside any command is reverted whole when 
 });
 
 Deno.test("an account's poll whose projection fails stores no poll", () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
-  const { adaId, chatId, beta } = fixture;
-  const stateBefore = fixture.readState();
-  fixture.views.failingObserverId = beta;
+  using fixture = createSendingFixture();
+  const { session, adaId, chatId, alpha, beta } = fixture;
+  const stateBefore = fixture.readSupergroup();
+  const viewedByAlpha: BotApiSupergroupMessage[] = [];
+  fixture.failSupergroupViewsFor(beta.id, {
+    onView: (viewerId, view) => {
+      if (viewerId === alpha.id) viewedByAlpha.push(view);
+    },
+  });
 
   // Alpha's view of the poll, which shows its ID, succeeds before Beta's fails.
   assertThrows(
     () =>
-      fixture.messageSending.sendAccountSupergroupMessage({
+      session.messageSending.sendAccountSupergroupMessage({
         fromAccountId: adaId,
         chat: { type: 'supergroup', chatId },
         content: {
@@ -209,33 +215,43 @@ Deno.test("an account's poll whose projection fails stores no poll", () => {
     Error,
     FAILED_VIEW_MESSAGE,
   );
-  const [alphaView] = fixture.views.messageViewsSeen;
+  const [alphaView] = viewedByAlpha;
   const stagedPollId = alphaView !== undefined && 'poll' in alphaView
     ? alphaView.poll.id
     : undefined;
 
   assertEquals(
     {
-      state: fixture.readState(),
-      stagedPollStored: stagedPollId === undefined
+      state: fixture.readSupergroup(),
+      stagedPollViewed: stagedPollId !== undefined,
+      stagedPollLookup: stagedPollId === undefined
         ? 'not viewed'
-        : fixture.polls.getPoll(stagedPollId) !== undefined,
+        : session.polls.expirePoll(stagedPollId),
     },
-    { state: stateBefore, stagedPollStored: false },
+    {
+      state: stateBefore,
+      stagedPollViewed: true,
+      stagedPollLookup: { expired: false, reason: 'poll_not_found' },
+    },
   );
 });
 
 Deno.test("an account's sticker whose projection fails stores no file and grants no file_id", () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
-  const { adaId, chatId, alpha, beta } = fixture;
-  const stateBefore = fixture.readState();
-  fixture.views.failingObserverId = beta;
+  using fixture = createSendingFixture();
+  const { session, adaId, chatId, alpha, beta } = fixture;
+  const stateBefore = fixture.readSupergroup();
+  const viewedByAlpha: BotApiSupergroupMessage[] = [];
+  fixture.failSupergroupViewsFor(beta.id, {
+    onView: (viewerId, view) => {
+      if (viewerId === alpha.id) viewedByAlpha.push(view);
+    },
+  });
   const sticker = staticWebpSticker(64, 64);
 
   // Alpha's view of the sticker, which grants Alpha its file_id, succeeds before Beta's fails.
   assertThrows(
     () =>
-      fixture.messageSending.sendAccountSupergroupMessage({
+      session.messageSending.sendAccountSupergroupMessage({
         fromAccountId: adaId,
         chat: { type: 'supergroup', chatId },
         content: {
@@ -246,35 +262,54 @@ Deno.test("an account's sticker whose projection fails stores no file and grants
     Error,
     FAILED_VIEW_MESSAGE,
   );
-  const [alphaView] = fixture.views.messageViewsSeen;
+  const [alphaView] = viewedByAlpha;
   const stagedSticker = alphaView !== undefined && 'sticker' in alphaView
     ? alphaView.sticker
     : undefined;
 
   assertEquals(
     {
-      state: fixture.readState(),
+      state: fixture.readSupergroup(),
       stagedStickerViewed: stagedSticker !== undefined,
       fileStored: stagedSticker !== undefined &&
-        fixture.files.getFileByUniqueId(stagedSticker.file_unique_id) !== undefined,
+        session.mediaFiles.findFileByUniqueId(stagedSticker.file_unique_id) !== undefined,
       fileIdGranted: stagedSticker !== undefined &&
-        fixture.files.findObserverFile(alpha, stagedSticker.file_id) !== undefined,
+        session.mediaFiles.findObserverFile(alpha.id, stagedSticker.file_id) !== undefined,
     },
     { state: stateBefore, stagedStickerViewed: true, fileStored: false, fileIdGranted: false },
   );
 });
 
 Deno.test("an account's album whose second message fails to project commits none of its messages", () => {
-  const fixture = createStagedSessionFixture({ privacyMode: false });
-  const stateBefore = fixture.readState();
-  fixture.views.failingObserverId = fixture.beta;
-  fixture.views.failingMessageViewNumber = 2;
+  using fixture = createSendingFixture();
+  const { session, adaId, chatId, beta } = fixture;
+  const stateBefore = fixture.readSupergroup();
+  fixture.failSupergroupViewsFor(beta.id, { failingViewNumber: 2 });
 
   // Outside any command, every update of the first message is staged before Beta's view of the
   // second fails.
-  assertThrows(() => fixture.sendAccountAlbum(['First', 'Second']), Error, FAILED_VIEW_MESSAGE);
+  assertThrows(
+    () =>
+      session.messageSending.sendAccountSupergroupAlbum({
+        fromAccountId: adaId,
+        chat: { type: 'supergroup', chatId },
+        contents: ['First', 'Second'].map((caption) => ({
+          kind: 'media',
+          upload: {
+            type: 'photo',
+            content: gifImage(4, 3),
+            width: 4,
+            height: 3,
+            imageFormat: 'gif',
+          },
+          caption,
+        })),
+      }),
+    Error,
+    FAILED_VIEW_MESSAGE,
+  );
 
-  assertEquals(fixture.readState(), stateBefore);
+  assertEquals(fixture.readSupergroup(), stateBefore);
 });
 
 Deno.test('a chosen inline result whose news to its bot fails to project is not sent', async () => {
@@ -592,28 +627,6 @@ function createSendingFixture() {
         offset: String(lastUpdate.update_id + 1),
       });
       return lastUpdate.update_id;
-    },
-    /**
-     * Makes the session's views of supergroup messages fail for one observer, as a projector that
-     * breaks an invariant would, at the observer's `failingViewNumber`th view, counted from 1,
-     * until the returned function is called.
-     */
-    failSupergroupViewsFor: (
-      observerId: number,
-      { failingViewNumber = 1 }: { readonly failingViewNumber?: number } = {},
-    ): () => void => {
-      const views = session.botMessageViews;
-      const viewSupergroupMessage = views.viewSupergroupMessage.bind(views);
-      let observerViewCount = 0;
-      views.viewSupergroupMessage = (message, viewerId) => {
-        if (viewerId === observerId && ++observerViewCount === failingViewNumber) {
-          throw new Error(FAILED_VIEW_MESSAGE);
-        }
-        return viewSupergroupMessage(message, viewerId);
-      };
-      return () => {
-        views.viewSupergroupMessage = viewSupergroupMessage;
-      };
     },
     /** The supergroup as its readers see it, through reads that record nothing. */
     readSupergroup: () => {

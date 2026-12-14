@@ -3,7 +3,7 @@ import {
   waitForNotification,
 } from '../../timing/session/notification_wait.ts';
 import type { Deadline } from '../../timing/session/session_timing.ts';
-import { type ChangeStaging, UNSTAGED_CHANGES } from '../../transactions/staging/change_staging.ts';
+import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import type { BotActivityEntry, UnpositionedBotActivityEntry } from '../../types/bot_activity.ts';
 
 interface FindEntriesInput {
@@ -34,7 +34,7 @@ export class BotActivityLogRepository {
   readonly #appendWaiters = new Set<() => void>();
 
   /** `staging` decides how the repository's writes take part in its session's transactions. */
-  constructor(staging: ChangeStaging = UNSTAGED_CHANGES) {
+  constructor(staging: ChangeStaging) {
     this.#staging = staging;
   }
 

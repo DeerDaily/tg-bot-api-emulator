@@ -28,7 +28,7 @@ export interface RichMessageFileTypes {
 }
 
 /** The files of a rich message that a message holds. */
-export interface StoredRichMessageFileTypes {
+interface StoredRichMessageFileTypes {
   readonly photo: StoredFileId;
   readonly document: StoredFileId;
   readonly video: StoredFileId;
@@ -63,25 +63,25 @@ export type DetectedRichTextEntityType =
   | 'bank_card_number';
 
 /** Unformatted text; empty text shows nothing. */
-export interface PlainRichText {
+interface PlainRichText {
   readonly kind: 'plain';
   readonly text: string;
 }
 
 /** Rich texts shown one after another. */
-export interface RichTextConcatenation {
+interface RichTextConcatenation {
   readonly kind: 'concatenation';
   readonly texts: readonly RichText[];
 }
 
-export interface StyledRichText {
+interface StyledRichText {
   readonly kind: 'styled';
   readonly style: RichTextStyle;
   readonly text: RichText;
 }
 
 /** A date and time that clients show in each reader's time zone. */
-export interface DateTimeRichText {
+interface DateTimeRichText {
   readonly kind: 'date_time';
   readonly text: RichText;
   /** The shown moment in Unix seconds, which Telegram requires to be positive. */
@@ -91,7 +91,7 @@ export interface DateTimeRichText {
 }
 
 /** A mention of a user by ID. */
-export interface TextMentionRichText {
+interface TextMentionRichText {
   readonly kind: 'text_mention';
   readonly text: RichText;
   readonly userId: number;
@@ -101,7 +101,7 @@ export interface TextMentionRichText {
  * Text that opens a URL. The Bot API shows a URL of `#` and the name of an anchor or a reference of
  * the message as a link to it.
  */
-export interface LinkRichText {
+interface LinkRichText {
   readonly kind: 'link';
   readonly text: RichText;
   readonly url: string;
@@ -112,26 +112,26 @@ export interface LinkRichText {
  * link of the URL that `getRichMessageAnchorLinkUrl` gives. Whether it links to an anchor or a
  * reference, or to neither, depends on the message.
  */
-export interface AnchorLinkRichText {
+interface AnchorLinkRichText {
   readonly kind: 'anchor_link';
   readonly text: RichText;
   /** The name of the anchor or reference; empty for the top of the message. */
   readonly targetName: string;
 }
 
-export interface EmailAddressRichText {
+interface EmailAddressRichText {
   readonly kind: 'email_address';
   readonly text: RichText;
   readonly emailAddress: string;
 }
 
-export interface PhoneNumberRichText {
+interface PhoneNumberRichText {
   readonly kind: 'phone_number';
   readonly text: RichText;
   readonly phoneNumber: string;
 }
 
-export interface CustomEmojiRichText {
+interface CustomEmojiRichText {
   readonly kind: 'custom_emoji';
   /** Telegram's decimal text form of the custom emoji's 64-bit identifier. */
   readonly customEmojiId: string;
@@ -139,33 +139,33 @@ export interface CustomEmojiRichText {
   readonly alternativeText: string;
 }
 
-export interface MathematicalExpressionRichText {
+interface MathematicalExpressionRichText {
   readonly kind: 'mathematical_expression';
   /** The expression in LaTeX. */
   readonly expression: string;
 }
 
 /** An invisible target of anchor links. */
-export interface AnchorRichText {
+interface AnchorRichText {
   readonly kind: 'anchor';
   readonly name: string;
 }
 
 /** Text that is the target of reference links, such as a footnote. Its text is never empty. */
-export interface ReferenceRichText {
+interface ReferenceRichText {
   readonly kind: 'reference';
   readonly name: string;
   readonly text: RichText;
 }
 
 /** Text in which Telegram detected an entity. */
-export interface DetectedEntityRichText {
+interface DetectedEntityRichText {
   readonly kind: 'detected_entity';
   readonly entityType: DetectedRichTextEntityType;
   readonly text: RichText;
 }
 
-export interface ButtonRichText {
+interface ButtonRichText {
   readonly kind: 'button';
   readonly button: RichMessageButton;
 }
@@ -264,7 +264,7 @@ export interface RichTableCell {
   readonly verticalAlignment: VerticalAlignment;
 }
 
-export interface RichParagraphBlock {
+interface RichParagraphBlock {
   readonly kind: 'paragraph';
   readonly text: RichText;
 }
@@ -280,48 +280,48 @@ export function isRichHeadingSize(size: number): size is RichHeadingSize {
   return RICH_HEADING_SIZE_SET.has(size);
 }
 
-export interface RichHeadingBlock {
+interface RichHeadingBlock {
   readonly kind: 'heading';
   readonly text: RichText;
   readonly size: RichHeadingSize;
 }
 
-export interface RichPreformattedBlock {
+interface RichPreformattedBlock {
   readonly kind: 'preformatted';
   readonly text: RichText;
   /** The programming language of the text; omitted for none. */
   readonly language?: string;
 }
 
-export interface RichFooterBlock {
+interface RichFooterBlock {
   readonly kind: 'footer';
   readonly text: RichText;
 }
 
-export interface RichDividerBlock {
+interface RichDividerBlock {
   readonly kind: 'divider';
 }
 
-export interface RichMathematicalExpressionBlock {
+interface RichMathematicalExpressionBlock {
   readonly kind: 'mathematical_expression';
   /** The expression in LaTeX. */
   readonly expression: string;
 }
 
 /** An invisible target of anchor links. */
-export interface RichAnchorBlock {
+interface RichAnchorBlock {
   readonly kind: 'anchor';
   readonly name: string;
 }
 
 /** A list whose items are all ordered, or all unordered. */
-export interface RichListBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
+interface RichListBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
   readonly kind: 'list';
   /** At least one item. */
   readonly items: readonly RichListItem<Files>[];
 }
 
-export interface RichBlockQuotationBlock<
+interface RichBlockQuotationBlock<
   Files extends RichMessageFileTypes = StoredRichMessageFileTypes,
 > {
   readonly kind: 'blockquote';
@@ -330,7 +330,7 @@ export interface RichBlockQuotationBlock<
   readonly credit?: RichText;
 }
 
-export interface RichExpandableBlockQuotationBlock {
+interface RichExpandableBlockQuotationBlock {
   readonly kind: 'expandable_blockquote';
   readonly text: RichText;
   /** Omitted for no credit. */
@@ -338,7 +338,7 @@ export interface RichExpandableBlockQuotationBlock {
 }
 
 /** A quotation with centered text. */
-export interface RichPullQuotationBlock {
+interface RichPullQuotationBlock {
   readonly kind: 'pullquote';
   readonly text: RichText;
   /** Omitted for no credit. */
@@ -346,7 +346,7 @@ export interface RichPullQuotationBlock {
 }
 
 /** Blocks shown together as a collage or one after another as a slideshow. */
-export interface RichMediaGroupBlock<
+interface RichMediaGroupBlock<
   Files extends RichMessageFileTypes = StoredRichMessageFileTypes,
 > {
   readonly kind: 'collage' | 'slideshow';
@@ -355,7 +355,7 @@ export interface RichMediaGroupBlock<
   readonly caption?: RichBlockCaption;
 }
 
-export interface RichTableBlock {
+interface RichTableBlock {
   readonly kind: 'table';
   readonly rows: readonly (readonly RichTableCell[])[];
   /** Omitted for no caption. */
@@ -367,7 +367,7 @@ export interface RichTableBlock {
 }
 
 /** Blocks that clients show below an always visible summary once the user expands them. */
-export interface RichDetailsBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
+interface RichDetailsBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
   readonly kind: 'details';
   readonly summary: RichText;
   readonly blocks: readonly RichBlock<Files>[];
@@ -376,7 +376,7 @@ export interface RichDetailsBlock<Files extends RichMessageFileTypes = StoredRic
 }
 
 /** A map centered on a location. */
-export interface RichMapBlock {
+interface RichMapBlock {
   readonly kind: 'map';
   readonly location: GeoLocation;
   /** From 0 to 24. */
@@ -389,7 +389,7 @@ export interface RichMapBlock {
 }
 
 /** A row of buttons. */
-export interface RichButtonRowBlock {
+interface RichButtonRowBlock {
   readonly kind: 'buttons';
   /** At least one button. */
   readonly buttons: readonly RichMessageButton[];
@@ -397,7 +397,7 @@ export interface RichButtonRowBlock {
   readonly alignment?: HorizontalAlignment;
 }
 
-export interface RichPhotoBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
+interface RichPhotoBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
   readonly kind: 'photo';
   readonly photo: Files['photo'];
   /** Whether clients cover the photo until the user reveals it. */
@@ -406,7 +406,7 @@ export interface RichPhotoBlock<Files extends RichMessageFileTypes = StoredRichM
   readonly caption?: RichBlockCaption;
 }
 
-export interface RichDocumentBlock<
+interface RichDocumentBlock<
   Files extends RichMessageFileTypes = StoredRichMessageFileTypes,
 > {
   readonly kind: 'document';
@@ -420,7 +420,7 @@ export interface RichDocumentBlock<
  * start timestamp of the sender's media is dropped, and clients neither play it automatically nor
  * loop it.
  */
-export interface RichVideoBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
+interface RichVideoBlock<Files extends RichMessageFileTypes = StoredRichMessageFileTypes> {
   readonly kind: 'video';
   readonly video: Files['video'];
   /** Whether clients cover the video until the user reveals it. */
@@ -429,7 +429,7 @@ export interface RichVideoBlock<Files extends RichMessageFileTypes = StoredRichM
   readonly caption?: RichBlockCaption;
 }
 
-export interface RichVoiceNoteBlock<
+interface RichVoiceNoteBlock<
   Files extends RichMessageFileTypes = StoredRichMessageFileTypes,
 > {
   readonly kind: 'voice_note';
@@ -498,7 +498,7 @@ export function listRichMessageFiles<Files extends RichMessageFileTypes>(
 }
 
 /** Converts the files of a rich message's media blocks, keeping everything else. */
-export interface RichMessageFileConversion<
+interface RichMessageFileConversion<
   From extends RichMessageFileTypes,
   To extends RichMessageFileTypes,
 > {
@@ -576,7 +576,7 @@ export function mapRichBlocks<Files extends RichMessageFileTypes>(
  * Where a rich text of a rich message is shown: in the text of a preformatted block, as the text
  * of a button in a row of buttons, or anywhere else.
  */
-export type RichTextPlacement = 'preformatted_block' | 'button_row' | 'other';
+type RichTextPlacement = 'preformatted_block' | 'button_row' | 'other';
 
 /**
  * Returns a rich message whose rich texts are replaced by `replaceText`, which each top-level rich
@@ -693,7 +693,7 @@ export function forEachRichText<Files extends RichMessageFileTypes>(
 }
 
 /** What `forEachRichBlockAndText` calls with each block and each rich text of a rich message. */
-export interface RichBlockAndTextVisitor<Files extends RichMessageFileTypes> {
+interface RichBlockAndTextVisitor<Files extends RichMessageFileTypes> {
   visitBlock(block: RichBlock<Files>): void;
   visitText(text: RichText): void;
 }

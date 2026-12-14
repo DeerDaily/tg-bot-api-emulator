@@ -1,3 +1,4 @@
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 import { assertEquals } from '@std/assert';
 import { FileRepository } from '../src/repositories/file/file.ts';
 import {
@@ -216,7 +217,7 @@ Deno.test('BotMediaResolver fails a rich message at its first unusable file, lea
 });
 
 function createResolverFixture() {
-  const files = new FileRepository();
+  const files = new FileRepository(createTestChangeJournal());
   const mediaFiles = new MediaFileService({
     files,
     uploadProfile: 'cloud',

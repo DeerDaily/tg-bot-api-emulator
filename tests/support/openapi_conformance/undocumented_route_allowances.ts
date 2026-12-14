@@ -4,13 +4,13 @@
  * lacks an operation the server has, or the test calls one the server does not have by mistake.
  */
 
-export interface UndocumentedRouteAllowance {
+interface UndocumentedRouteAllowance {
   /** Why tests send these requests. */
   readonly reason: string;
   readonly allows: (request: UndocumentedRouteRequest) => boolean;
 }
 
-export interface UndocumentedRouteRequest {
+interface UndocumentedRouteRequest {
   /** The request URL's path, still percent-encoded. */
   readonly path: string;
   /** The listed path the request matches, when the document lists it without the request's method. */

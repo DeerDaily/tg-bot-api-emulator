@@ -56,14 +56,14 @@ export type BotApiInputFile =
   | { readonly kind: 'web_file'; readonly webFile: WebFile };
 
 /** A document a request sends in a rich message, with the thumbnail uploaded for it. */
-export interface BotApiRichMessageDocument {
+interface BotApiRichMessageDocument {
   readonly document: BotApiInputFile;
   /** As `SendDocumentRequest` describes it. */
   readonly thumbnail?: Uint8Array<ArrayBuffer>;
 }
 
 /** A video a request sends in a rich message, with the attributes the bot specified for it. */
-export interface BotApiRichMessageVideo {
+interface BotApiRichMessageVideo {
   readonly video: BotApiInputFile;
   /** As `SpecifiedVideo` describes them. */
   readonly attributes: VideoAttributes;
@@ -72,7 +72,7 @@ export interface BotApiRichMessageVideo {
 }
 
 /** A voice note a request sends in a rich message, with the duration the bot specified for it. */
-export interface BotApiRichMessageVoiceNote {
+interface BotApiRichMessageVoiceNote {
   readonly voice: BotApiInputFile;
   /** As `SendVoiceRequest` describes it. */
   readonly durationSeconds: number;
@@ -87,7 +87,7 @@ export interface BotApiRichMessageFileTypes {
 }
 
 /** A video and how its message shows it, as `sendVideo` and `InputMediaVideo` specify them. */
-export interface SpecifiedVideo {
+interface SpecifiedVideo {
   readonly video: BotApiInputFile;
   /**
    * The duration and dimensions the bot specified, which a video sent by `file_id` ignores in
@@ -107,7 +107,7 @@ export interface SpecifiedVideo {
 }
 
 /** A voice note and its caption, as `sendVoice` specifies them. */
-export interface SpecifiedVoice {
+interface SpecifiedVoice {
   readonly voice: BotApiInputFile;
   /**
    * The duration, in seconds, that the bot specified, which a voice note sent by `file_id` ignores
@@ -119,7 +119,7 @@ export interface SpecifiedVoice {
 }
 
 /** An audio file and its caption, as `sendAudio` and `InputMediaAudio` specify them. */
-export interface SpecifiedAudio {
+interface SpecifiedAudio {
   readonly audio: BotApiInputFile;
   /**
    * The duration, performer and title the bot specified, which an audio file sent by `file_id`
@@ -140,7 +140,7 @@ export interface SpecifiedAudio {
  * document, a video, or an audio file, uploaded with the request, reused by the `file_id` the bot
  * knows it by, or downloaded from a URL.
  */
-export type MediaReplacementRequest =
+type MediaReplacementRequest =
   | {
     readonly kind: 'photo';
     readonly photo: BotApiInputFile;
@@ -205,12 +205,12 @@ type RequestUpload = Extract<BotApiInputFile, { readonly kind: 'upload' }>;
  * The file of an inline query's media result: one the bot knows by `file_id`, or one it names by
  * URL, which Telegram downloads when an account sends the result.
  */
-export type InlineResultFileRequest =
+type InlineResultFileRequest =
   | { readonly kind: 'file_id'; readonly fileId: string }
   | { readonly kind: 'url'; readonly url: string };
 
 /** The file of an inline query result, resolved to list, or why its `file_id` cannot be used. */
-export type InlineResultFileResolution<Stored extends StoredFile> =
+type InlineResultFileResolution<Stored extends StoredFile> =
   | { readonly resolved: true; readonly file: SpecifiedInlineResultFile<Stored> }
   | { readonly resolved: false; readonly failure: FileIdFailure };
 
@@ -218,22 +218,22 @@ export type InlineResultFileResolution<Stored extends StoredFile> =
  * Why a `file_id` cannot send a file of the expected type: it identifies no file the bot knows, or
  * a file of another type.
  */
-export type FileIdFailure = { readonly reason: 'file_id_invalid' } | FileTypeMismatchFailure;
+type FileIdFailure = { readonly reason: 'file_id_invalid' } | FileTypeMismatchFailure;
 
 /** Why a file a request sends cannot be used: an upload Telegram refuses, or an unusable `file_id`. */
-export type FileResolutionFailure =
+type FileResolutionFailure =
   | { readonly reason: 'file_empty' | 'image_invalid' | 'photo_dimensions_invalid' }
   | PhotoTooBigFailure
   | BotUploadTooBigFailure
   | FileIdFailure;
 
 /** A file a send method resolved to send, or why it cannot be sent. */
-export type FileResolution<File> =
+type FileResolution<File> =
   | { readonly resolved: true; readonly file: File }
   | { readonly resolved: false; readonly failure: FileResolutionFailure };
 
 /** The files of a rich message's media blocks, resolved to send, or why one cannot be sent. */
-export type RichMessageFilesResolution =
+type RichMessageFilesResolution =
   | { readonly resolved: true; readonly richMessage: OutgoingRichMessage }
   | { readonly resolved: false; readonly failure: FileResolutionFailure };
 
