@@ -9,7 +9,10 @@
  */
 import { z } from 'zod';
 
-import { TELEGRAM_TYPE_ANNOTATION } from '../../../src/api/contracts/wire_fields.ts';
+import {
+  TELEGRAM_TYPE_ANNOTATION,
+  TELEGRAM_TYPE_VARIANT_ANNOTATION,
+} from '../../../src/api/contracts/wire_fields.ts';
 import type { JsonSchema } from '../openapi_conformance/openapi_document.ts';
 
 /**
@@ -75,7 +78,13 @@ function nameTelegramObjects(schema: JsonSchema): JsonSchema {
     if (value === null || typeof value !== 'object' || !(TELEGRAM_TYPE_ANNOTATION in value)) {
       return value;
     }
-    return { [TELEGRAM_TYPE_ANNOTATION]: value[TELEGRAM_TYPE_ANNOTATION] };
+    const annotated = value as Record<string, unknown>;
+    return annotated[TELEGRAM_TYPE_VARIANT_ANNOTATION] === undefined
+      ? { [TELEGRAM_TYPE_ANNOTATION]: annotated[TELEGRAM_TYPE_ANNOTATION] }
+      : {
+        [TELEGRAM_TYPE_ANNOTATION]: annotated[TELEGRAM_TYPE_ANNOTATION],
+        [TELEGRAM_TYPE_VARIANT_ANNOTATION]: annotated[TELEGRAM_TYPE_VARIANT_ANNOTATION],
+      };
   });
 }
 

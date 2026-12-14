@@ -1,24 +1,33 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import {
-  createAccount as createSessionAccount,
-  createBot as createSessionBot,
-} from './support/http_fixtures.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
-import { createTestSession, type EmulationApi, requestJson } from './support/emulation_api.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
+import { callBotApiWithFiles } from './support/bot_api_requests.ts';
+import { gifImage } from './support/media_samples.ts';
+import { type EmulationApi, requestJson } from './support/emulation_api.ts';
 
-type TestRichBlock = Readonly<Record<string, unknown>> & {
+interface TestRichBlock {
   readonly type: string;
   readonly blocks?: readonly TestRichBlock[];
   readonly items?: ReadonlyArray<{ readonly blocks: readonly TestRichBlock[] }>;
   readonly video?: TestMediaFile;
   readonly voice_note?: TestMediaFile;
-};
+  readonly document?: unknown;
+  readonly caption?: unknown;
+  readonly has_spoiler?: boolean;
+}
 
-type TestMediaFile = Readonly<Record<string, unknown>> & {
+interface TestMediaFile {
   readonly file_id: string;
   readonly file_unique_id: string;
-};
+  readonly duration?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly file_name?: string;
+  readonly mime_type?: string;
+  readonly file_size?: number;
+  readonly thumbnail?: TestMediaFile;
+  readonly thumb?: TestMediaFile;
+}
 
 interface TestMessage {
   readonly message_id: number;
@@ -57,78 +66,30 @@ const LONG_MEMO_BYTES = 1024 * 1024 + 1;
  * two voice notes.
  */
 async function createRichMediaFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const createAccount = (firstName: string) => createSessionAccount(api, sessionPath, firstName);
-  const ada = await createAccount('Ada');
-  const grace = await createAccount('Grace');
-  const createBot = async (username: string) => {
-    const { bot, botApiPath } = await createSessionBot(api, sessionPath, username, {
+  const base = await createChatApiFixture({
+    bot: {
       first_name: 'Clip Bot',
+      username: 'clip_bot',
       supports_inline_queries: true,
       receives_chosen_inline_results: true,
-    });
-    return { ...bot, botApiPath };
-  };
-  const bot = await createBot('clip_bot');
-  const otherBot = await createBot('other_clip_bot');
-  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
-  const privateChat = { type: 'private', botId: bot.id } as const;
-  const otherPrivateChat = { type: 'private', botId: otherBot.id } as const;
+    },
+    otherBot: {
+      first_name: 'Clip Bot',
+      username: 'other_clip_bot',
+      supports_inline_queries: true,
+      receives_chosen_inline_results: true,
+      startPrivateChat: true,
+    },
+    supergroupTitle: 'Launch',
+    webResources: [
+      { url: CLIP_URL, content_type: 'video/mp4', content: CLIP_BYTES },
+      { url: MEMO_URL, content_type: 'audio/ogg', content: MEMO_BYTES },
+      { url: LONG_MEMO_URL, content_type: 'audio/ogg', content: new Uint8Array(LONG_MEMO_BYTES) },
+    ],
+  });
+  const { api, ada, accountPath, privateChat, readUpdates } = base;
   const sendAccountMessage = (accountId: number, body: Record<string, unknown>) =>
     requestJson<{ message: TestMessage }>(api, 'POST', `${accountPath(accountId)}/messages`, body);
-  await sendAccountMessage(ada.id, { to: privateChat, text: '/start' });
-  await sendAccountMessage(ada.id, { to: otherPrivateChat, text: '/start' });
-
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath(ada.id)}/supergroups`,
-    { title: 'Launch' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  const supergroupPath = (accountId: number) =>
-    `${accountPath(accountId)}/conversations/supergroup/${supergroup.id}`;
-  for (const memberId of [grace.id, bot.id]) {
-    await api.request(`${supergroupPath(ada.id)}/members/${memberId}`, { method: 'PUT' });
-  }
-
-  for (
-    const [url, contentType, content] of [
-      [CLIP_URL, 'video/mp4', CLIP_BYTES],
-      [MEMO_URL, 'audio/ogg', MEMO_BYTES],
-      [LONG_MEMO_URL, 'audio/ogg', new Uint8Array(LONG_MEMO_BYTES)],
-    ] as const
-  ) {
-    await requestJson(api, 'POST', `${sessionPath}/web-resources`, {
-      url,
-      content_type: contentType,
-      content_base64: content.toBase64(),
-    });
-  }
-
-  const callBot = <Result = unknown>(
-    botApiPath: string,
-    method: string,
-    parameters: Record<string, unknown>,
-  ) => requestJson<TestBotApiAnswer<Result>>(api, 'POST', `${botApiPath}/${method}`, parameters);
-  const getHistory = async (
-    accountId: number,
-    chat: typeof privateChat | typeof otherPrivateChat | typeof supergroupChat,
-  ) =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      chat.type === 'private'
-        ? `${accountPath(accountId)}/conversations/private/${chat.botId}/messages`
-        : `${supergroupPath(accountId)}/messages`,
-    )).body.messages;
-  const readBotUpdates = createUpdateReader(api);
-  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(bot.botApiPath));
-  const readOtherBotUpdates = async () =>
-    withoutUpdateIds(await readBotUpdates(otherBot.botApiPath));
-  await readUpdates();
-  await readOtherBotUpdates();
 
   /** Uploads a video and a voice note from Ada to a bot and returns the IDs the bot knows. */
   const uploadAccountMedia = async (readBotUpdates: typeof readUpdates, chat = privateChat) => {
@@ -149,26 +110,18 @@ async function createRichMediaFixture() {
     };
   };
 
-  const emulatorDisposal = disposalOnFailure.move();
   return {
-    api,
-    sessionPath,
-    ada,
-    grace,
-    bot,
-    otherBot,
-    accountPath,
-    privateChat,
-    otherPrivateChat,
-    supergroupChat,
-    supergroupPath,
+    ...base,
+    grace: base.grace!,
+    otherBot: base.otherBot!,
+    otherPrivateChat: base.otherPrivateChat!,
     sendAccountMessage,
-    callBot,
-    getHistory,
-    readUpdates,
-    readOtherBotUpdates,
+    callBot: <Result = unknown>(
+      botApiPath: string,
+      method: string,
+      parameters: Record<string, unknown>,
+    ) => requestJson<TestBotApiAnswer<Result>>(api, 'POST', `${botApiPath}/${method}`, parameters),
     uploadAccountMedia,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
   };
 }
 
@@ -179,25 +132,8 @@ async function callBotWithFiles<Result = unknown>(
   parameters: Record<string, string>,
   files: Record<string, File>,
 ): Promise<{ status: number; body: TestBotApiAnswer<Result> }> {
-  const body = new FormData();
-  for (const [name, value] of Object.entries(parameters)) {
-    body.append(name, value);
-  }
-  for (const [name, file] of Object.entries(files)) {
-    body.append(name, file);
-  }
-  const response = await api.request(methodPath, { method: 'POST', body });
-  return { status: response.status, body: await response.json() };
-}
-
-/** The header of a GIF image, which is all the emulator reads of a thumbnail. */
-function gifImage(width: number, height: number): Uint8Array<ArrayBuffer> {
-  const image = new Uint8Array(13);
-  image.set(new TextEncoder().encode('GIF89a'));
-  const view = new DataView(image.buffer);
-  view.setUint16(6, width, true);
-  view.setUint16(8, height, true);
-  return image;
+  const { status, body } = await callBotApiWithFiles(api, methodPath, parameters, files);
+  return { status, body: body as TestBotApiAnswer<Result> };
 }
 
 function mediaOf(file: TestMediaFile | undefined): TestMediaFile {
@@ -209,7 +145,7 @@ function mediaOf(file: TestMediaFile | undefined): TestMediaFile {
 
 /** The files of a rich message's video and voice note blocks, nested ones included, in order. */
 function listBlockFiles(
-  message: TestMessage | undefined,
+  message: { readonly rich_message?: { readonly blocks: readonly TestRichBlock[] } } | undefined,
 ): Array<{ readonly type: string; readonly file: TestMediaFile }> {
   const files: Array<{ readonly type: string; readonly file: TestMediaFile }> = [];
   const visit = (blocks: readonly TestRichBlock[]) => {
@@ -561,7 +497,9 @@ Deno.test('a rich message whose video or voice note fails is sent or edited not 
       afterFailedEdits?.edit_date,
       edit.body.ok,
       listBlockFiles(edited).map(({ type, file }) => [type, file.duration]),
-      edited?.rich_message?.blocks[0]?.has_spoiler,
+      edited?.rich_message?.blocks[0]?.type === 'video'
+        ? edited.rich_message.blocks[0].has_spoiler
+        : undefined,
       failedEditOfRichMessage.body.description,
       (await getHistory(ada.id, privateChat)).at(-1),
       await readUpdates(),
@@ -616,8 +554,9 @@ Deno.test('video and voice note blocks keep observer-specific files through chat
       }],
     },
   });
-  const filesOf = (message: TestMessage | undefined) =>
-    listBlockFiles(message).map(({ file }) => file);
+  const filesOf = (
+    message: { readonly rich_message?: { readonly blocks: readonly TestRichBlock[] } } | undefined,
+  ) => listBlockFiles(message).map(({ file }) => file);
   const botFiles = filesOf(sent.body.result);
   const adaMessage = (await getHistory(ada.id, supergroupChat)).at(-1);
   const adaFiles = filesOf(adaMessage);

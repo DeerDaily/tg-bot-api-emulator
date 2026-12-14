@@ -340,6 +340,45 @@ async function createSupergroupTransactionFixture(
   };
 }
 
+Deno.test('a command paused after prepare commits nothing if the session ends before commit', async () => {
+  using fixture = await createSupergroupTransactionFixture({ privacyMode: false });
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'sendMessage', {
+    chat_id: String(fixture.chatId),
+    text: 'Prepared before end',
+  });
+  const stateBefore = fixture.readState();
+
+  fixture.session.end();
+  const outcome = await paused.commit();
+
+  assertEquals(outcome, { answered: false, reason: 'session_ended' });
+  assertEquals(fixture.readState(), stateBefore);
+});
+
+Deno.test('a delayed webhook reply body commits on a live session and commits nothing on an ended one', async () => {
+  using live = await createSupergroupTransactionFixture({ privacyMode: false });
+  const liveBefore = live.readState();
+  const liveReply = live.holdWebhookReply(live.alpha, {
+    method: 'sendMessage',
+    chat_id: String(live.chatId),
+    text: 'Live webhook reply',
+  });
+  await liveReply.release();
+  assertEquals(live.readState().messageCount, liveBefore.messageCount + 1);
+  assertEquals(live.readState().activityHead, liveBefore.activityHead + 1);
+
+  using ended = await createSupergroupTransactionFixture({ privacyMode: false });
+  const endedBefore = ended.readState();
+  const endedReply = ended.holdWebhookReply(ended.alpha, {
+    method: 'sendMessage',
+    chat_id: String(ended.chatId),
+    text: 'Ended webhook reply',
+  });
+  ended.session.end();
+  await endedReply.release();
+  assertEquals(ended.readState(), endedBefore);
+});
+
 function captureError(run: () => unknown): string {
   try {
     run();

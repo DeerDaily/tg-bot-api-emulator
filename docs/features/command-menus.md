@@ -112,13 +112,10 @@ Changing supported BotFather-style settings after bot creation is also a
 [Command service](../../src/services/domain/bot_command.ts),
 [scope/command parsing](../../src/api/sessions/bot_api/bot_command_parameters.ts),
 [command repository](../../src/repositories/bot_command/bot_command.ts),
-[command tests](../../tests/bot_command_service_test.ts),
 [description service](../../src/services/domain/bot_description.ts),
-[description tests](../../tests/bot_description_service_test.ts),
 [default administrator rights service](../../src/services/domain/bot_default_administrator_rights.ts),
-[their tests](../../tests/bot_default_administrator_rights_service_test.ts),
 [menu button service](../../src/services/domain/bot_menu_button.ts) and
-[menu button tests](../../tests/bot_menu_button_service_test.ts).
+[command menu HTTP tests](../../tests/http/command_menus_test.ts).
 
 [bot-command]: https://github.com/tdlib/td/blob/bc9c263e2bfee06aaab41e82db51a103376030bc/td/telegram/BotCommand.cpp
 [scope-order]: https://core.telegram.org/bots/api#determining-list-of-commands

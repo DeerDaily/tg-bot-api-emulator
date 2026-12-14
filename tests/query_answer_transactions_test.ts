@@ -150,18 +150,17 @@ Deno.test('an answer whose record fails leaves its query unanswered', async () =
 Deno.test('an answer prepared before its query was answered is not recorded again', async () => {
   const fixture = await createQueryFixture();
   const callbackQuery = fixture.pressButton();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'answerCallbackQuery',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'answerCallbackQuery', {
     callback_query_id: callbackQuery.id,
     text: 'Late',
   });
 
-  // Alpha answers the query over HTTP while its webhook reply is still being read.
+  // Alpha answers the query over HTTP after prepare returned a command.
   await fixture.callMethodExpectingResult(fixture.alpha, 'answerCallbackQuery', {
     callback_query_id: callbackQuery.id,
     text: 'First',
   });
-  await reply.release();
+  await paused.commit();
 
   assertEquals(
     fixture.session.callbackQueries.getAccountCallbackQuery({
@@ -181,19 +180,18 @@ Deno.test('an answer prepared before its query was answered is not recorded agai
 Deno.test('a pre-checkout answer prepared before its query was answered is not recorded again', async () => {
   const fixture = await createQueryFixture();
   const attempt = fixture.submitCheckout();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'answerPreCheckoutQuery',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'answerPreCheckoutQuery', {
     pre_checkout_query_id: attempt.id,
     ok: 'false',
     error_message: 'Late',
   });
 
-  // Alpha approves the checkout over HTTP while its webhook reply is still being read.
+  // Alpha approves the checkout over HTTP after prepare returned a command.
   await fixture.callMethodExpectingResult(fixture.alpha, 'answerPreCheckoutQuery', {
     pre_checkout_query_id: attempt.id,
     ok: 'true',
   });
-  await reply.release();
+  await paused.commit();
 
   assertEquals(fixture.readCheckoutAttempt(attempt.id)?.state, { status: 'approved' });
   assertEquals(await fixture.lastRecordedAnswer(), {
@@ -202,45 +200,6 @@ Deno.test('a pre-checkout answer prepared before its query was answered is not r
     description:
       'Bad Request: query is too old and response timeout expired or query ID is invalid',
   });
-});
-
-Deno.test('a pre-checkout answer prepared before its session ended records nothing', async () => {
-  const fixture = await createQueryFixture();
-  const attempt = fixture.submitCheckout();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'answerPreCheckoutQuery',
-    pre_checkout_query_id: attempt.id,
-    ok: 'true',
-  });
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  await reply.release();
-
-  assertEquals(fixture.readState(), stateBefore);
-  assertEquals(fixture.readCheckoutAttempt(attempt.id)?.state, { status: 'pending' });
-});
-
-Deno.test('an answer prepared before its session ended records nothing', async () => {
-  const fixture = await createQueryFixture();
-  const callbackQuery = fixture.pressButton();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'answerCallbackQuery',
-    callback_query_id: callbackQuery.id,
-  });
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  await reply.release();
-
-  assertEquals(fixture.readState(), stateBefore);
-  assertEquals(
-    fixture.session.callbackQueries.getAccountCallbackQuery({
-      accountId: fixture.adaId,
-      callbackQueryId: callbackQuery.id,
-    })?.state,
-    { status: 'awaiting_answer' },
-  );
 });
 
 /**

@@ -2,7 +2,6 @@
  * The HTTP harness through which tests talk to an emulator running in the test's own process:
  * building the emulator, creating sessions on it, and exchanging JSON with its routes.
  */
-import type { z } from 'zod';
 import { createEmulationApi } from '../../src/api/mod.ts';
 import type { WallClock } from '../../src/timing/session/session_timing.ts';
 import type { UploadProfile } from '../../src/types/upload_profile.ts';
@@ -155,33 +154,6 @@ export async function requestJson<Body>(
 /** The `RequestInit` of a `method` request carrying `body` as its JSON body. */
 export function jsonRequest(method: 'PATCH' | 'POST' | 'PUT', body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
-
-/**
- * Sends a request to `api`, verifies that the response has `expectedStatus`, and parses its JSON
- * body with `schema`, failing loudly on any status or schema mismatch.
- */
-export async function requestContractJson<Schema extends z.ZodType>(
-  api: EmulationApi,
-  method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT',
-  path: string,
-  expectedStatus: number,
-  schema: Schema,
-  body?: unknown,
-): Promise<z.output<Schema>> {
-  const response = await api.request(path, {
-    method,
-    ...(body === undefined
-      ? {}
-      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  });
-  const text = await response.text();
-  if (response.status !== expectedStatus) {
-    throw new Error(
-      `Expected ${method} ${path} to answer ${expectedStatus}, received ${response.status}: ${text}`,
-    );
-  }
-  return schema.parse(JSON.parse(text));
 }
 
 export interface RefusalDescription {

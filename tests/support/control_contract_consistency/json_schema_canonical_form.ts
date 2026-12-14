@@ -10,7 +10,10 @@
  */
 import { z } from 'zod';
 
-import { TELEGRAM_TYPE_ANNOTATION } from '../../../src/api/contracts/wire_fields.ts';
+import {
+  TELEGRAM_TYPE_ANNOTATION,
+  TELEGRAM_TYPE_VARIANT_ANNOTATION,
+} from '../../../src/api/contracts/wire_fields.ts';
 import type { JsonSchemaValidator } from '../openapi_conformance/json_schema_validator.ts';
 import type { JsonSchema } from '../openapi_conformance/openapi_document.ts';
 
@@ -88,9 +91,17 @@ export class JsonSchemaCanonicalizer {
 
   canonicalize(schema: JsonSchema): CanonicalJsonSchema {
     if (typeof schema === 'boolean') return schema;
-    // A Telegram object is the document's to describe; both sides need only name its type.
+    // A Telegram object is the document's to describe; both sides need only name its type and,
+    // when multiple variants share one Telegram type (e.g. PrivateMessage vs SupergroupMessage),
+    // its variant.
     const telegramTypeName = schema[TELEGRAM_TYPE_ANNOTATION];
-    if (telegramTypeName !== undefined) return { [TELEGRAM_TYPE_ANNOTATION]: telegramTypeName };
+    if (telegramTypeName !== undefined) {
+      const variant = schema[TELEGRAM_TYPE_VARIANT_ANNOTATION];
+      return variant === undefined ? { [TELEGRAM_TYPE_ANNOTATION]: telegramTypeName } : {
+        [TELEGRAM_TYPE_ANNOTATION]: telegramTypeName,
+        [TELEGRAM_TYPE_VARIANT_ANNOTATION]: variant,
+      };
+    }
     const node: SchemaObject = {};
     for (const [keyword, value] of Object.entries(schema)) {
       if (ANNOTATION_KEYWORDS.has(keyword) || keyword.startsWith('x-')) continue;

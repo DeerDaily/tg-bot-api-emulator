@@ -1,11 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import {
-  createAccount as createSessionAccount,
-  createBot as createSessionBot,
-} from './support/http_fixtures.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
-import { createTestSession, type EmulationApi, requestJson } from './support/emulation_api.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
+import { type EmulationApi, requestJson } from './support/emulation_api.ts';
 
 interface TestPhotoSize {
   readonly file_id: string;
@@ -82,58 +78,33 @@ const THUMBNAIL_URL = 'https://cdn.example.com/cat-thumbnail.jpg';
  * PDF document.
  */
 async function createInlineMediaFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const createAccount = (firstName: string) => createSessionAccount(api, sessionPath, firstName);
-  const ada = await createAccount('Ada');
-  const grace = await createAccount('Grace');
-  const createBot = async (username: string) => {
-    const { bot, botApiPath } = await createSessionBot(api, sessionPath, username, {
+  const base = await createChatApiFixture({
+    bot: {
       first_name: 'Media Bot',
+      username: 'media_bot',
       supports_inline_queries: true,
       receives_chosen_inline_results: true,
-    });
-    return { ...bot, botApiPath };
-  };
-  const bot = await createBot('media_bot');
-  const otherBot = await createBot('other_media_bot');
-  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
-  const privateChat = { type: 'private', botId: bot.id } as const;
-  await requestJson(api, 'POST', `${accountPath(ada.id)}/messages`, {
-    to: privateChat,
-    text: '/start',
+    },
+    otherBot: {
+      first_name: 'Media Bot',
+      username: 'other_media_bot',
+      supports_inline_queries: true,
+      receives_chosen_inline_results: true,
+    },
+    addBotToSupergroup: false,
+    webResources: [
+      { url: CAT_PHOTO_URL, content_type: 'image/jpeg', content: jpegImage(640, 480) },
+      {
+        url: CATS_PDF_URL,
+        content_type: 'application/pdf',
+        content: new TextEncoder().encode('%PDF-1.7'),
+      },
+      // The emulator inspects no video or voice content.
+      { url: CAT_VIDEO_URL, content_type: 'video/mp4', content: new Uint8Array([0, 0, 0, 24]) },
+      { url: CAT_VOICE_URL, content_type: 'audio/ogg', content: new TextEncoder().encode('OggS') },
+    ],
   });
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath(ada.id)}/supergroups`,
-    { title: 'Team' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  const supergroupPath = (accountId: number) =>
-    `${accountPath(accountId)}/conversations/supergroup/${supergroup.id}`;
-  await api.request(`${supergroupPath(ada.id)}/members/${grace.id}`, { method: 'PUT' });
-
-  const registerWebResource = async (url: string, contentType: string, content: Uint8Array) => {
-    const response = await api.request(`${sessionPath}/web-resources`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        url,
-        content_type: contentType,
-        content_base64: content.toBase64(),
-      }),
-    });
-    if (response.status !== 201) {
-      throw new Error(`Expected ${url} to be registered, received ${response.status}`);
-    }
-  };
-  await registerWebResource(CAT_PHOTO_URL, 'image/jpeg', jpegImage(640, 480));
-  await registerWebResource(CATS_PDF_URL, 'application/pdf', new TextEncoder().encode('%PDF-1.7'));
-  // The emulator inspects no video or voice content.
-  await registerWebResource(CAT_VIDEO_URL, 'video/mp4', new Uint8Array([0, 0, 0, 24]));
-  await registerWebResource(CAT_VOICE_URL, 'audio/ogg', new TextEncoder().encode('OggS'));
-
+  const { api, accountPath, bot, privateChat, supergroupChat, readUpdates } = base;
   const callBot = (
     botApiPath: string,
     method: string,
@@ -145,25 +116,6 @@ async function createInlineMediaFixture() {
       `${botApiPath}/${method}`,
       parameters,
     );
-  const sendQuery = async (
-    accountId: number,
-    chat: typeof privateChat | typeof supergroupChat = privateChat,
-    query = 'cats',
-  ) =>
-    (await requestJson<{ inline_query: TestInlineQuery }>(
-      api,
-      'POST',
-      `${accountPath(accountId)}/inline-queries`,
-      { bot_id: bot.id, chat, query },
-    )).body.inline_query;
-  const getInlineQuery = async (accountId: number, inlineQueryId: string) =>
-    (await requestJson<{ inline_query: TestInlineQuery }>(
-      api,
-      'GET',
-      `${accountPath(accountId)}/inline-queries/${inlineQueryId}`,
-    )).body.inline_query;
-  const answer = (inlineQueryId: string, results: readonly Record<string, unknown>[]) =>
-    callBot(bot.botApiPath, 'answerInlineQuery', { inline_query_id: inlineQueryId, results });
   const choose = (accountId: number, inlineQueryId: string, resultId: string) =>
     requestJson<{ message: TestMessage } | undefined>(
       api,
@@ -171,17 +123,6 @@ async function createInlineMediaFixture() {
       `${accountPath(accountId)}/inline-queries/${inlineQueryId}/chosen-results`,
       { result_id: resultId },
     );
-  const getHistory = async (accountId: number, chat: typeof privateChat | typeof supergroupChat) =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      chat.type === 'private'
-        ? `${accountPath(accountId)}/conversations/private/${chat.botId}/messages`
-        : `${supergroupPath(accountId)}/messages`,
-    )).body.messages;
-  const readBotUpdates = createUpdateReader(api);
-  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(bot.botApiPath));
-  await readUpdates();
   /** Chooses a result with an inline keyboard and returns the inline message ID the bot receives. */
   const chooseResultForInlineMessageId = async (
     accountId: number,
@@ -198,28 +139,32 @@ async function createInlineMediaFixture() {
     }
     return inlineMessageId;
   };
-
-  const emulatorDisposal = disposalOnFailure.move();
   return {
-    api,
-    ada,
-    grace,
-    bot,
-    otherBot,
-    privateChat,
-    supergroupChat,
-    accountPath,
-    supergroupPath,
-    registerWebResource,
+    ...base,
+    grace: base.grace!,
+    otherBot: base.otherBot!,
     callBot,
-    sendQuery,
-    getInlineQuery,
-    answer,
+    sendQuery: async (
+      accountId: number,
+      chat: typeof privateChat | typeof supergroupChat = privateChat,
+      query = 'cats',
+    ) =>
+      (await requestJson<{ inline_query: TestInlineQuery }>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/inline-queries`,
+        { bot_id: bot.id, chat, query },
+      )).body.inline_query,
+    getInlineQuery: async (accountId: number, inlineQueryId: string) =>
+      (await requestJson<{ inline_query: TestInlineQuery }>(
+        api,
+        'GET',
+        `${accountPath(accountId)}/inline-queries/${inlineQueryId}`,
+      )).body.inline_query,
+    answer: (inlineQueryId: string, results: readonly Record<string, unknown>[]) =>
+      callBot(bot.botApiPath, 'answerInlineQuery', { inline_query_id: inlineQueryId, results }),
     choose,
     chooseResultForInlineMessageId,
-    getHistory,
-    readUpdates,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
   };
 }
 
@@ -631,9 +576,11 @@ Deno.test('a bot edits an inline message into a rich message with files named by
   assertEquals(
     [
       [unservedEdit, servedEdit].map(({ body }) => body.ok ? body.result : body.description),
-      photoBlock?.photo?.map(({ width, height }) => [width, height]),
-      documentBlock?.document?.file_name,
-      documentBlock?.document?.mime_type,
+      photoBlock?.type === 'photo'
+        ? photoBlock.photo.map(({ width, height }) => [width, height])
+        : undefined,
+      documentBlock?.type === 'document' ? documentBlock.document.file_name : undefined,
+      documentBlock?.type === 'document' ? documentBlock.document.mime_type : undefined,
       editedMessage?.via_bot?.id,
     ],
     [

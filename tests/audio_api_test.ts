@@ -1,18 +1,11 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import {
-  createAccount as createSessionAccount,
-  createBot as createSessionBot,
-} from './support/http_fixtures.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
+import { callBotApiWithFiles } from './support/bot_api_requests.ts';
+import { gifImage } from './support/media_samples.ts';
 import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
 import { InputFile } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/types.ts';
-import {
-  createTestSession,
-  type EmulationApi,
-  requestJson,
-  TEST_PUBLIC_ORIGIN,
-} from './support/emulation_api.ts';
+import { type EmulationApi, requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
 
 interface TestPhotoSize {
   readonly file_id: string;
@@ -70,96 +63,54 @@ const OGG_URL = 'https://cdn.example.com/songs/drive.ogg';
  * with Grace and the bot, and the emulated web serves an MP3 file and an OGG file.
  */
 async function createAudioFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const createAccount = (firstName: string) => createSessionAccount(api, sessionPath, firstName);
-  const ada = await createAccount('Ada');
-  const grace = await createAccount('Grace');
-  const createBot = async (username: string) => {
-    const { bot, token, botApiPath } = await createSessionBot(api, sessionPath, username, {
+  const driveBytes = new TextEncoder().encode('drive');
+  const base = await createChatApiFixture({
+    bot: {
       first_name: 'Music Bot',
+      username: 'music_bot',
       supports_inline_queries: true,
       receives_chosen_inline_results: true,
-    });
-    return { ...bot, token, botApiPath };
-  };
-  const bot = await createBot('music_bot');
-  const otherBot = await createBot('other_music_bot');
-  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
-  const privateChat = { type: 'private', botId: bot.id } as const;
-  const sendAccountMessage = (accountId: number, body: Record<string, unknown>) =>
-    requestJson<{ message: TestMessage }>(api, 'POST', `${accountPath(accountId)}/messages`, body);
-  const sendAccountAlbum = (
-    accountId: number,
-    to: Record<string, unknown>,
-    media: readonly Record<string, unknown>[],
-  ) =>
-    requestJson<{ messages: TestMessage[] }>(
-      api,
-      'POST',
-      `${accountPath(accountId)}/media-groups`,
-      { to, media },
-    );
-  await sendAccountMessage(ada.id, { to: privateChat, text: '/start' });
-
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath(ada.id)}/supergroups`,
-    { title: 'Band' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  const supergroupPath = (accountId: number) =>
-    `${accountPath(accountId)}/conversations/supergroup/${supergroup.id}`;
-  for (const memberId of [grace.id, bot.id]) {
-    await api.request(`${supergroupPath(ada.id)}/members/${memberId}`, { method: 'PUT' });
-  }
-
-  for (
-    const [url, contentType] of [[DRIVE_URL, 'audio/mpeg'], [OGG_URL, 'audio/ogg']] as const
-  ) {
-    await requestJson(api, 'POST', `${sessionPath}/web-resources`, {
-      url,
-      content_type: contentType,
-      content_base64: new TextEncoder().encode('drive').toBase64(),
-    });
-  }
-
-  const callBot = <Result = unknown>(
-    botApiPath: string,
-    method: string,
-    parameters: Record<string, unknown>,
-  ) => requestJson<TestBotApiAnswer<Result>>(api, 'POST', `${botApiPath}/${method}`, parameters);
-  const getHistory = async (accountId: number, chat: typeof privateChat | typeof supergroupChat) =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      chat.type === 'private'
-        ? `${accountPath(accountId)}/conversations/private/${chat.botId}/messages`
-        : `${supergroupPath(accountId)}/messages`,
-    )).body.messages;
-  const readBotUpdates = createUpdateReader(api);
-  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(bot.botApiPath));
-  await readUpdates();
-
-  const emulatorDisposal = disposalOnFailure.move();
+    },
+    otherBot: {
+      first_name: 'Music Bot',
+      username: 'other_music_bot',
+      supports_inline_queries: true,
+      receives_chosen_inline_results: true,
+    },
+    supergroupTitle: 'Band',
+    webResources: [
+      { url: DRIVE_URL, content_type: 'audio/mpeg', content: driveBytes },
+      { url: OGG_URL, content_type: 'audio/ogg', content: driveBytes },
+    ],
+  });
+  const { api, accountPath } = base;
   return {
-    api,
-    sessionPath,
-    ada,
-    grace,
-    bot,
-    otherBot,
-    accountPath,
-    privateChat,
-    supergroupChat,
-    supergroupPath,
-    sendAccountMessage,
-    sendAccountAlbum,
-    callBot,
-    getHistory,
-    readUpdates,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+    ...base,
+    grace: base.grace!,
+    otherBot: base.otherBot!,
+    sendAccountMessage: (accountId: number, body: Record<string, unknown>) =>
+      requestJson<{ message: TestMessage }>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/messages`,
+        body,
+      ),
+    sendAccountAlbum: (
+      accountId: number,
+      to: Record<string, unknown>,
+      media: readonly Record<string, unknown>[],
+    ) =>
+      requestJson<{ messages: TestMessage[] }>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/media-groups`,
+        { to, media },
+      ),
+    callBot: <Result = unknown>(
+      botApiPath: string,
+      method: string,
+      parameters: Record<string, unknown>,
+    ) => requestJson<TestBotApiAnswer<Result>>(api, 'POST', `${botApiPath}/${method}`, parameters),
   };
 }
 
@@ -170,25 +121,8 @@ async function callBotWithFiles<Result = unknown>(
   parameters: Record<string, string>,
   files: Record<string, File>,
 ): Promise<{ body: TestBotApiAnswer<Result> }> {
-  const body = new FormData();
-  for (const [name, value] of Object.entries(parameters)) {
-    body.append(name, value);
-  }
-  for (const [name, file] of Object.entries(files)) {
-    body.append(name, file);
-  }
-  const response = await api.request(methodPath, { method: 'POST', body });
-  return { body: await response.json() };
-}
-
-/** The header of a GIF image, which is all the emulator reads of a thumbnail. */
-function gifImage(width: number, height: number): Uint8Array<ArrayBuffer> {
-  const image = new Uint8Array(13);
-  image.set(new TextEncoder().encode('GIF89a'));
-  const view = new DataView(image.buffer);
-  view.setUint16(6, width, true);
-  view.setUint16(8, height, true);
-  return image;
+  const { body } = await callBotApiWithFiles(api, methodPath, parameters, files);
+  return { body: body as TestBotApiAnswer<Result> };
 }
 
 /** The audio of a message, which must have one. */

@@ -1,12 +1,7 @@
 import { assertEquals } from '@std/assert';
 import type { BotApiUpdateType } from '../src/types/bot_api.ts';
 import {
-  grantSupergroupAdministratorRights,
-  type SupergroupAdministratorRight,
-} from '../src/types/chat_membership.ts';
-import type { VirtualBotProfile } from '../src/types/virtual_bot.ts';
-import {
-  createBotApiCommandSession,
+  createSupergroupCommandFixture,
   FAILED_VIEW_MESSAGE,
 } from './support/bot_api_command_session.ts';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
@@ -105,20 +100,21 @@ Deno.test('approveChatJoinRequest records nothing when its projection fails', as
 
 Deno.test('a decision prepared before the bot lost its right is not committed', async () => {
   using fixture = await createSessionFixture();
-  const reply = fixture.holdWebhookReply(
+  const paused = await fixture.prepareAndPauseCommand(
     fixture.alpha,
-    fixture.approvalParameters('approveChatJoinRequest'),
+    'approveChatJoinRequest',
+    fixture.approvalParameters(),
   );
 
-  // Ada takes Alpha's right to invite users while its reply is still being read.
+  // Ada takes Alpha's right to invite users after prepare returned a command.
   fixture.promote(fixture.alpha, ['can_delete_messages']);
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEqualsInFieldOrder(
     { state: fixture.readState(), answer: await fixture.lastRecordedAnswer() },
     {
-      state: { ...stateBeforeRelease, activityHead: stateBeforeRelease.activityHead + 1 },
+      state: { ...stateBeforeCommit, activityHead: stateBeforeCommit.activityHead + 1 },
       answer: {
         ok: false,
         error_code: 400,
@@ -131,46 +127,29 @@ Deno.test('a decision prepared before the bot lost its right is not committed', 
 
 Deno.test('a decision prepared before the request was decided is not committed again', async () => {
   using fixture = await createSessionFixture();
-  const reply = fixture.holdWebhookReply(
+  const paused = await fixture.prepareAndPauseCommand(
     fixture.alpha,
-    fixture.approvalParameters('approveChatJoinRequest'),
+    'approveChatJoinRequest',
+    fixture.approvalParameters(),
   );
 
-  // Ada approves the request herself while Alpha's reply is still being read.
+  // Ada approves the request herself after prepare returned a command.
   fixture.session.chatAdmission.decideJoinRequestAsAccount({
     deciderAccountId: fixture.adaId,
     chatId: fixture.chatId,
     userId: fixture.graceId,
     decision: 'approve',
   });
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEqualsInFieldOrder(
     { state: fixture.readState(), answer: await fixture.lastRecordedAnswer() },
     {
-      state: { ...stateBeforeRelease, activityHead: stateBeforeRelease.activityHead + 1 },
+      state: { ...stateBeforeCommit, activityHead: stateBeforeCommit.activityHead + 1 },
       answer: { ok: false, error_code: 400, description: 'Bad Request: USER_ALREADY_PARTICIPANT' },
     },
     'Expected one join only, and the late decision to be refused',
-  );
-});
-
-Deno.test('a decision prepared before its session ended changes and records nothing', async () => {
-  using fixture = await createSessionFixture();
-  const reply = fixture.holdWebhookReply(
-    fixture.alpha,
-    fixture.approvalParameters('approveChatJoinRequest'),
-  );
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  await reply.release();
-
-  assertEquals(
-    fixture.readState(),
-    stateBefore,
-    'Expected the reply to commit nothing into the ended session',
   );
 });
 
@@ -181,40 +160,16 @@ Deno.test('a decision prepared before its session ended changes and records noth
  */
 async function createSessionFixture() {
   using disposalOnFailure = new DisposableStack();
-  const harness = disposalOnFailure.use(createBotApiCommandSession('chat-admission-transactions'));
-  const { session } = harness;
-  const adaId = harness.createAccount('Ada');
+  const harness = disposalOnFailure.use(
+    createSupergroupCommandFixture('chat-admission-transactions', {
+      alphaRights: ['can_invite_users'],
+      betaRights: ['can_invite_users'],
+    }),
+  );
+  const { session, adaId, alpha, beta, chatId } = harness;
   const graceId = harness.createAccount('Grace');
-  const alpha = harness.createBot('alpha_bot');
-  const beta = harness.createBot('beta_bot');
-  const supergroup = session.sharedChatAdministration.createSupergroup({
-    title: 'Team',
-    creatorAccountId: adaId,
-  });
-  if (!supergroup.created) {
-    throw new Error(`Expected the supergroup to be created: ${supergroup.reason}`);
-  }
-  const chatId = supergroup.supergroup.id;
-
-  const promote = (bot: VirtualBotProfile, rights: readonly SupergroupAdministratorRight[]) => {
-    const promotion = session.sharedChatAdministration.promoteChatMember({
-      actorAccountId: adaId,
-      chatId,
-      memberId: bot.id,
-      rights: grantSupergroupAdministratorRights(rights),
-    });
-    if (!promotion.promoted) {
-      throw new Error(`Expected ${bot.username} to be promoted: ${promotion.reason}`);
-    }
-  };
 
   for (const bot of [alpha, beta]) {
-    session.sharedChatAdministration.addChatMember({
-      actorAccountId: adaId,
-      chatId,
-      memberId: bot.id,
-    });
-    promote(bot, ['can_invite_users']);
     await harness.callMethodExpectingResult(bot, 'getUpdates', {
       allowed_updates: JSON.stringify([...SUBSCRIBED_UPDATE_TYPES]),
     });
@@ -248,14 +203,8 @@ async function createSessionFixture() {
   const sessionDisposal = disposalOnFailure.move();
   return {
     ...harness,
-    adaId,
     graceId,
-    alpha,
-    beta,
-    chatId,
-    promote,
-    approvalParameters: (method?: string) => ({
-      ...(method === undefined ? {} : { method }),
+    approvalParameters: () => ({
       chat_id: String(chatId),
       user_id: String(graceId),
     }),

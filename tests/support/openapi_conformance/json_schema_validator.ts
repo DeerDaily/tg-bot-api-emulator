@@ -18,6 +18,7 @@ const OPENAPI_DISCRIMINATOR_KEYWORD = 'discriminator';
  * `Update`, whose emulator subset a schema describes.
  */
 const TELEGRAM_TYPE_EXTENSION_KEYWORD = 'x-telegram-type';
+const TELEGRAM_TYPE_VARIANT_EXTENSION_KEYWORD = 'x-telegram-type-variant';
 
 /** The document's schemas: a validator for them, and the schema files their `$ref`s name. */
 export interface DocumentSchemas {
@@ -51,6 +52,7 @@ export class JsonSchemaValidator {
     this.#ajv.addFormat('iri', (value: string) => URL.canParse(value));
     this.#ajv.addKeyword(OPENAPI_DISCRIMINATOR_KEYWORD);
     this.#ajv.addKeyword(TELEGRAM_TYPE_EXTENSION_KEYWORD);
+    this.#ajv.addKeyword(TELEGRAM_TYPE_VARIANT_EXTENSION_KEYWORD);
     for (const [schemaFileUrl, schema] of schemaFiles) this.#ajv.addSchema(schema, schemaFileUrl);
   }
 

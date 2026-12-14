@@ -1,14 +1,11 @@
 import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 
-import { grantSupergroupAdministratorRights } from '../src/types/chat_membership.ts';
 import type { VirtualBotProfile } from '../src/types/virtual_bot.ts';
-import type { ChatMessage, SupergroupMessage } from '../src/types/virtual_message.ts';
 import {
-  createBotApiCommandSession,
+  createSupergroupCommandFixture,
   FAILED_RECORDING_MESSAGE,
+  FAILED_VIEW_MESSAGE,
 } from './support/bot_api_command_session.ts';
-
-const FAILED_VIEW_MESSAGE = 'The view failed';
 
 Deno.test('an account edit whose projection fails after one bot commits nothing', async () => {
   using fixture = createEditingFixture();
@@ -24,7 +21,7 @@ Deno.test('an account edit whose projection fails after one bot commits nothing'
     });
 
   // Alpha's `edited_message` update is staged before Beta's view fails.
-  const restoreViews = fixture.failMessageViewsFor(fixture.beta.id);
+  const restoreViews = fixture.failSupergroupViewsFor(fixture.beta.id);
   assertThrows(editAdaMessage, Error, FAILED_VIEW_MESSAGE);
   restoreViews();
   const stateAfterFailure = fixture.readState();
@@ -38,7 +35,7 @@ Deno.test("a bot's edit whose answer fails to be viewed commits nothing", async 
   using fixture = createEditingFixture();
   const stateBefore = fixture.readState();
   // The edit is staged before the bot's view of the edited message, which answers the call, fails.
-  const restoreViews = fixture.failMessageViewsFor(fixture.alpha.id);
+  const restoreViews = fixture.failSupergroupViewsFor(fixture.alpha.id);
 
   await assertRejects(
     () =>
@@ -108,26 +105,25 @@ Deno.test('a private deletion whose record fails keeps the reply keyboard shown'
 Deno.test('an edit prepared before its message was deleted is not committed', async () => {
   using fixture = createEditingFixture();
   const { session } = fixture;
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'editMessageText',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'editMessageText', {
     chat_id: String(fixture.chatId),
     message_id: String(fixture.alphaMessageId),
     text: 'Edited',
   });
 
-  // Ada deletes Alpha's message while the reply is still being read.
+  // Ada deletes Alpha's message after prepare returned a command.
   const deletion = session.messageDeletion.deleteAccountSupergroupMessage({
     fromAccountId: fixture.adaId,
     chat: { type: 'supergroup', chatId: fixture.chatId },
     messageId: fixture.alphaMessageId,
   });
   assertEquals(deletion, { deleted: true });
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEquals(fixture.readState(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
@@ -138,20 +134,19 @@ Deno.test('an edit prepared before its message was deleted is not committed', as
 
 Deno.test('a deletion prepared before the bot lost its right is not committed', async () => {
   using fixture = createEditingFixture();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'deleteMessage',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'deleteMessage', {
     chat_id: String(fixture.chatId),
     message_id: String(fixture.adaMessageId),
   });
 
-  // Ada takes Alpha's right to delete messages while the reply is still being read.
+  // Ada takes Alpha's right to delete messages after prepare returned a command.
   fixture.promoteAlpha(['can_pin_messages']);
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEquals(fixture.readState(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
@@ -160,86 +155,17 @@ Deno.test('a deletion prepared before the bot lost its right is not committed', 
   });
 });
 
-Deno.test('an edit or deletion prepared before its session ended changes nothing', async () => {
-  using fixture = createEditingFixture();
-  const edit = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'editMessageText',
-    chat_id: String(fixture.chatId),
-    message_id: String(fixture.alphaMessageId),
-    text: 'Edited',
-  });
-  const deletion = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'deleteMessages',
-    chat_id: String(fixture.chatId),
-    message_ids: JSON.stringify([fixture.adaMessageId, fixture.alphaMessageId]),
-  });
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  await edit.release();
-  await deletion.release();
-
-  assertEquals(fixture.readState(), stateBefore);
-});
-
 /**
  * A supergroup of Ada's with Alpha and Beta, bots that read every message, where Alpha may delete
  * messages, and where Ada and Alpha have each written one message; Ada also started her private
  * chat with Alpha.
  */
 function createEditingFixture() {
-  const harness = createBotApiCommandSession('message-editing-and-deletion-transactions');
-  const { session } = harness;
-  const adaId = harness.createAccount('Ada');
-  const alpha = harness.createBot('alpha_bot');
-  const beta = harness.createBot('beta_bot');
-  const creation = session.sharedChatAdministration.createSupergroup({
-    title: 'Team',
-    creatorAccountId: adaId,
+  const harness = createSupergroupCommandFixture('message-editing-and-deletion-transactions', {
+    alphaRights: ['can_delete_messages'],
+    sendInitialMessages: true,
   });
-  if (!creation.created) {
-    throw new Error(`Expected the supergroup to be created: ${creation.reason}`);
-  }
-  const chatId = creation.supergroup.id;
-  for (const bot of [alpha, beta]) {
-    session.sharedChatAdministration.addChatMember({
-      actorAccountId: adaId,
-      chatId,
-      memberId: bot.id,
-    });
-  }
-  const promoteAlpha = (rights: Parameters<typeof grantSupergroupAdministratorRights>[0]) => {
-    const promotion = session.sharedChatAdministration.promoteChatMember({
-      actorAccountId: adaId,
-      chatId,
-      memberId: alpha.id,
-      rights: grantSupergroupAdministratorRights(rights),
-    });
-    if (!promotion.promoted) {
-      throw new Error(`Expected Alpha to be promoted: ${promotion.reason}`);
-    }
-  };
-  promoteAlpha(['can_delete_messages']);
-  const sendAdaText = (text: string): SupergroupMessage => {
-    const sending = session.messageSending.sendAccountSupergroupMessage({
-      fromAccountId: adaId,
-      chat: { type: 'supergroup', chatId },
-      content: { kind: 'text', text },
-    });
-    if (!sending.sent) {
-      throw new Error(`Expected Ada's message to be sent: ${JSON.stringify(sending)}`);
-    }
-    return sending.message;
-  };
-  const adaMessage = sendAdaText('Hello');
-  const alphaSending = session.messageSending.sendChatMessage({
-    fromBotId: alpha.id,
-    chat: { type: 'supergroup', chatId },
-    content: { kind: 'text', text: 'Hi' },
-  });
-  if (!alphaSending.sent) {
-    throw new Error(`Expected Alpha's message to be sent: ${JSON.stringify(alphaSending)}`);
-  }
+  const { session, adaId, alpha, beta, chatId } = harness;
   const privateStart = session.messageSending.sendAccountPrivateChatMessage({
     fromAccountId: adaId,
     chat: { type: 'private', peerId: alpha.id },
@@ -248,18 +174,9 @@ function createEditingFixture() {
   if (!privateStart.sent) {
     throw new Error(`Expected Ada to start her chat: ${JSON.stringify(privateStart)}`);
   }
-  const chatMessageIdOf = (message: ChatMessage) =>
-    session.botMessageViews.viewMessageForBot(message, alpha.id).message_id;
 
   return {
     ...harness,
-    adaId,
-    alpha,
-    beta,
-    chatId,
-    adaMessageId: chatMessageIdOf(adaMessage),
-    alphaMessageId: chatMessageIdOf(alphaSending.message),
-    promoteAlpha,
     /** Confirms every update waiting for the bot, and returns the ID of the last one. */
     confirmUpdates: async (bot: VirtualBotProfile): Promise<number> => {
       const updates = await harness.callMethodExpectingResult(bot, 'getUpdates', {});
@@ -276,23 +193,6 @@ function createEditingFixture() {
         offset: String(lastUpdate.update_id + 1),
       });
       return lastUpdate.update_id;
-    },
-    /**
-     * Makes the session's views of supergroup messages fail for one observer, as a projector that
-     * breaks an invariant would, until the returned function is called.
-     */
-    failMessageViewsFor: (observerId: number): () => void => {
-      const views = session.botMessageViews;
-      const viewSupergroupMessage = views.viewSupergroupMessage.bind(views);
-      views.viewSupergroupMessage = (message, viewerId) => {
-        if (viewerId === observerId) {
-          throw new Error(FAILED_VIEW_MESSAGE);
-        }
-        return viewSupergroupMessage(message, viewerId);
-      };
-      return () => {
-        views.viewSupergroupMessage = viewSupergroupMessage;
-      };
     },
     /** The supergroup as its readers see it, through reads that record nothing. */
     readState: () => {

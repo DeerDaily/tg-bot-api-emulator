@@ -1149,31 +1149,55 @@ Deno.test('the owner sets custom titles, which bots see but cannot change', asyn
   );
 
   // New rights keep the title, while demotion and an empty title drop it.
-  await api.request(
+  const repromoteResponse = await api.request(
     `${administratorsPath}/${readerBot.bot.id}`,
     jsonRequest('PUT', { can_pin_messages: true, can_invite_users: true }),
   );
+  assertEquals(repromoteResponse.status, 204, 'Expected repromotion to succeed');
   const repromoted = await getChatMember(readerBot.bot.id);
-  await api.request(`${administratorsPath}/${readerBot.bot.id}`, { method: 'DELETE' });
-  await api.request(
+  const demoteResponse = await api.request(`${administratorsPath}/${readerBot.bot.id}`, {
+    method: 'DELETE',
+  });
+  assertEquals(demoteResponse.status, 204, 'Expected demotion to succeed');
+  const restoreAdminResponse = await api.request(
     `${administratorsPath}/${readerBot.bot.id}`,
     jsonRequest('PUT', { can_pin_messages: true }),
   );
+  assertEquals(restoreAdminResponse.status, 204, 'Expected restoration of admin rights to succeed');
   const untitledStatus = await setCustomTitle(owner.id, '');
-  const administrators = await callBotApi(api, `${bot.botApiPath}/getChatAdministrators`, {
+  const administratorsResponse = await callBotApi(api, `${bot.botApiPath}/getChatAdministrators`, {
     chat_id: supergroup.id,
     return_bots: true,
-  }).then(({ body }) => botApiResult(body) as unknown as Array<{ custom_title?: string }>);
-  if (
-    repromoted?.custom_title !== 'Pin keeper' || untitledStatus !== 204 ||
-    administrators.some((administrator) => administrator.custom_title !== undefined)
-  ) {
+  });
+  assertEquals(administratorsResponse.status, 200);
+  const administrators = botApiResult(administratorsResponse.body);
+  if (!Array.isArray(administrators)) {
     throw new Error(
-      `Expected new rights to keep a title and demotion to drop it, received ${
-        JSON.stringify([repromoted, administrators])
+      `Expected getChatAdministrators array result, received ${
+        JSON.stringify(administratorsResponse.body)
       }`,
     );
   }
+  assertEquals(
+    {
+      repromotedTitle: repromoted?.custom_title,
+      untitledStatus,
+      administrators: administrators.map((administrator) => ({
+        id: (administrator as { user: { id: number } }).user.id,
+        custom_title: (administrator as { custom_title?: string }).custom_title,
+      })),
+    },
+    {
+      repromotedTitle: 'Pin keeper',
+      untitledStatus: 204,
+      administrators: [
+        { id: owner.id, custom_title: undefined },
+        { id: bot.bot.id, custom_title: undefined },
+        { id: readerBot.bot.id, custom_title: undefined },
+      ],
+    },
+    'Expected new rights to keep a title, demotion and empty title to drop both, and both admins returned',
+  );
 
   const failedStatuses = [
     await setCustomTitle(readerBot.bot.id, 'x'.repeat(17)),
@@ -1901,6 +1925,287 @@ Deno.test('a grammY bot bans a spammer for an administrator and deletes the spam
     [bot.bot.id, 'Only administrators can ban.'],
     [bot.bot.id, `left_chat_member ${member.id}`],
   ], 'Expected the spam and command to be deleted');
+});
+
+Deno.test('supergroup privacy-mode addressing, last-sender tracking, and caption file IDs deliver exact updates', async () => {
+  await using fixture = await createSupergroupFixture(FIXED_CLOCK_EMULATOR);
+  const { api, sessionPath, owner, supergroup, supergroupPath, sendSupergroupText } = fixture;
+  const botA = await createBot(api, sessionPath, 'a_bot');
+  const botB = await createBot(api, sessionPath, 'b_bot');
+  const botC = await createBot(api, sessionPath, 'c_bot', { supports_inline_queries: true });
+  const adminBot = await createBot(api, sessionPath, 'admin_bot');
+  for (const created of [botA, botB, botC, adminBot]) {
+    assertEquals(
+      (await api.request(`${supergroupPath(owner.id)}/members/${created.bot.id}`, {
+        method: 'PUT',
+      })).status,
+      204,
+    );
+  }
+  assertEquals(
+    (await api.request(
+      `${supergroupPath(owner.id)}/administrators/${adminBot.bot.id}`,
+      jsonRequest('PUT', { can_manage_chat: true }),
+    )).status,
+    204,
+  );
+  const bots = { a: botA, b: botB, c: botC, admin: adminBot };
+  const readUpdates = createUpdateReader(api);
+  // Drain join/promotion updates first.
+  for (const created of Object.values(bots)) {
+    await readUpdates(created.botApiPath);
+  }
+  const expectExactTexts = async (
+    expectedByBot: Readonly<Partial<Record<keyof typeof bots, readonly string[]>>>,
+  ) => {
+    const actual: Partial<Record<keyof typeof bots, readonly (string | undefined)[]>> = {};
+    for (const [name, created] of Object.entries(bots) as [keyof typeof bots, typeof botA][]) {
+      const updates = await readUpdates(created.botApiPath);
+      if (updates.length > 0) {
+        actual[name] = updates.map((u) => (u.message as { text?: string } | undefined)?.text);
+      }
+    }
+    assertEquals(actual, expectedByBot);
+  };
+  const sendViaC = async (text: string) => {
+    const queryRes = await api.request(
+      `${sessionPath}/accounts/${owner.id}/inline-queries`,
+      jsonRequest('POST', {
+        bot_id: botC.bot.id,
+        chat: { type: 'supergroup', chatId: supergroup.id },
+        query: text,
+      }),
+    );
+    assertEquals(queryRes.status, 201);
+    const { inline_query: { id: queryId } } = await queryRes.json() as {
+      inline_query: { id: string };
+    };
+    const answerRes = await callBotApi(api, `${botC.botApiPath}/answerInlineQuery`, {
+      inline_query_id: queryId,
+      results: [{
+        type: 'article',
+        id: '1',
+        title: 'Card',
+        input_message_content: { message_text: text },
+      }],
+    });
+    assertEquals(answerRes.status, 200);
+    // Drain C's inline_query update so message expectations stay exact.
+    assertEquals((await readUpdates(botC.botApiPath)).map((u) => Object.keys(u)[1]), [
+      'inline_query',
+    ]);
+    const chooseRes = await api.request(
+      `${sessionPath}/accounts/${owner.id}/inline-queries/${queryId}/chosen-results`,
+      jsonRequest('POST', { result_id: '1' }),
+    );
+    assertEquals(chooseRes.status, 201);
+    return ((await chooseRes.json()) as { message: { message_id: number } }).message;
+  };
+  const sendBotText = async (created: typeof botA, text: string) => {
+    const res = await callBotApi(api, `${created.botApiPath}/sendMessage`, {
+      chat_id: supergroup.id,
+      text,
+    });
+    assertEquals(res.status, 200);
+    return botApiResult(res.body)!.message_id as number;
+  };
+
+  // Before any bot speaks, every privacy-mode bot receives a general command.
+  await sendSupergroupText(owner.id, '/start first');
+  await expectExactTexts({
+    a: ['/start first'],
+    b: ['/start first'],
+    c: ['/start first'],
+    admin: ['/start first'],
+  });
+
+  // A speaks -> A becomes the last message-sending bot; account chatter does not clear it.
+  const questionOfA = await sendBotText(botA, 'Question of A');
+  await sendSupergroupText(owner.id, 'Chatter');
+  await sendSupergroupText(owner.id, '/start after A');
+  await expectExactTexts({ a: ['/start after A'], admin: ['Chatter', '/start after A'] });
+
+  // B speaks, then A edits its earlier message -> B remains the last message-sending bot.
+  await sendBotText(botB, 'B speaks');
+  assertEquals(
+    (await callBotApi(api, `${botA.botApiPath}/editMessageText`, {
+      chat_id: supergroup.id,
+      message_id: questionOfA,
+      text: 'Question of A (edited)',
+    })).status,
+    200,
+  );
+  await sendSupergroupText(owner.id, '/start after B');
+  await expectExactTexts({ b: ['/start after B'], admin: ['/start after B'] });
+
+  // Inline message via C does not make C the last bot to write; replies beat inline/commands/mentions.
+  const inlineMessageOfC = await sendViaC('Sent through C');
+  await expectExactTexts({ c: ['Sent through C'], admin: ['Sent through C'] });
+  await sendSupergroupText(owner.id, '/start after inline');
+  await expectExactTexts({ b: ['/start after inline'], admin: ['/start after inline'] });
+
+  await sendSupergroupText(owner.id, '/help@b_bot to A', questionOfA);
+  await expectExactTexts({ a: ['/help@b_bot to A'], admin: ['/help@b_bot to A'] });
+  const replyToA = await sendSupergroupText(owner.id, 'To A, not @b_bot', questionOfA);
+  await expectExactTexts({ a: ['To A, not @b_bot'], admin: ['To A, not @b_bot'] });
+  // A reply to a message meant for A is meant for A too; reply to inline C beats /help@b_bot.
+  await sendSupergroupText(owner.id, 'Still to A', replyToA.message_id);
+  await expectExactTexts({ a: ['Still to A'], admin: ['Still to A'] });
+  await sendSupergroupText(owner.id, '/help@b_bot to C', inlineMessageOfC.message_id);
+  await expectExactTexts({ c: ['/help@b_bot to C'], admin: ['/help@b_bot to C'] });
+
+  // Without reply: inline bot beats command, command beats mention, unknown command hits only admin.
+  await sendSupergroupText(owner.id, '/help@b_bot, not @a_bot');
+  await expectExactTexts({ b: ['/help@b_bot, not @a_bot'], admin: ['/help@b_bot, not @a_bot'] });
+  await sendViaC('/help@b_bot through C');
+  await expectExactTexts({ c: ['/help@b_bot through C'], admin: ['/help@b_bot through C'] });
+  await sendSupergroupText(owner.id, '/help@missing_bot, not @a_bot');
+  await expectExactTexts({ admin: ['/help@missing_bot, not @a_bot'] });
+
+  // Multi-mention, case-insensitive ASCII mention, and Unicode/URL mention boundaries.
+  await sendSupergroupText(owner.id, 'Hello @a_bot and @b_bot');
+  await expectExactTexts({
+    a: ['Hello @a_bot and @b_bot'],
+    b: ['Hello @a_bot and @b_bot'],
+    admin: ['Hello @a_bot and @b_bot'],
+  });
+  await sendSupergroupText(owner.id, 'Hello @A_BOT.');
+  await expectExactTexts({ a: ['Hello @A_BOT.'], admin: ['Hello @A_BOT.'] });
+  for (
+    const boundaryText of [
+      'Hello @a_boté',
+      'Hello @a_bot中',
+      'Hello @a_bot٣',
+      'Hello @a_ſbot',
+      'See example.com/@a_bot',
+    ]
+  ) {
+    await sendSupergroupText(owner.id, boundaryText);
+    await expectExactTexts({ admin: [boundaryText] });
+  }
+
+  // An unsubscribed bot still shields replies meant for it from other privacy-mode bots.
+  await readUpdates(botA.botApiPath, ['callback_query']);
+  await sendSupergroupText(owner.id, '/help@b_bot to unsubscribed A', questionOfA);
+  await expectExactTexts({ admin: ['/help@b_bot to unsubscribed A'] });
+
+  // Once an administrator bot writes last, no privacy-mode bot receives general commands.
+  await sendBotText(adminBot, 'Admin speaks');
+  await sendSupergroupText(owner.id, '/start after admin');
+  await expectExactTexts({ admin: ['/start after admin'] });
+
+  // Supergroup document captions address privacy-mode bots and issue distinct per-bot file IDs.
+  const sendDoc = async (caption: string) => {
+    const res = await api.request(
+      `${sessionPath}/accounts/${owner.id}/messages`,
+      jsonRequest('POST', {
+        to: { type: 'supergroup', chatId: supergroup.id },
+        document: {
+          content_base64: btoa('notes'),
+          file_name: 'notes.txt',
+        },
+        caption,
+      }),
+    );
+    assertEquals(res.status, 201);
+  };
+  await sendDoc('Meeting notes');
+  await sendDoc('/summarize@b_bot please');
+  const bDocs = (await readUpdates(botB.botApiPath)).map((u) =>
+    u.message as { caption?: string; document: { file_id: string; file_unique_id: string } }
+  );
+  const adminDocs = (await readUpdates(adminBot.botApiPath)).map((u) =>
+    u.message as { caption?: string; document: { file_id: string; file_unique_id: string } }
+  );
+  assertEquals(bDocs.map((m) => m.caption), ['/summarize@b_bot please']);
+  assertEquals(adminDocs.map((m) => m.caption), ['Meeting notes', '/summarize@b_bot please']);
+  assertEquals(bDocs[0].document.file_unique_id, adminDocs[1].document.file_unique_id);
+  if (bDocs[0].document.file_id === adminDocs[1].document.file_id) {
+    throw new Error('Expected each bot to observe its own file_id for the same document');
+  }
+});
+
+Deno.test("bot-authored departure service messages reach subscribed bots up to each bot's own removal", async () => {
+  await using fixture = await createSupergroupFixture(FIXED_CLOCK_EMULATOR);
+  const { api, sessionPath, owner, member, supergroup, supergroupPath } = fixture;
+  const moderatorBot = await createBot(api, sessionPath, 'moderator_bot');
+  const loggingBot = await createBot(api, sessionPath, 'logging_bot');
+  const unsubscribedBot = await createBot(api, sessionPath, 'unsubscribed_bot');
+  const removedBot = await createBot(api, sessionPath, 'removed_bot');
+  const leavingBot = await createBot(api, sessionPath, 'leaving_bot');
+  const allBots = [moderatorBot, loggingBot, unsubscribedBot, removedBot, leavingBot];
+  for (const created of allBots) {
+    assertEquals(
+      (await api.request(`${supergroupPath(owner.id)}/members/${created.bot.id}`, {
+        method: 'PUT',
+      })).status,
+      204,
+    );
+  }
+  assertEquals(
+    (await api.request(
+      `${supergroupPath(owner.id)}/administrators/${moderatorBot.bot.id}`,
+      jsonRequest('PUT', { can_restrict_members: true }),
+    )).status,
+    204,
+  );
+  const readUpdates = createUpdateReader(api);
+  for (const created of allBots) {
+    await readUpdates(
+      created.botApiPath,
+      created === unsubscribedBot ? ['my_chat_member'] : undefined,
+    );
+  }
+
+  assertEquals(
+    (await callBotApi(api, `${moderatorBot.botApiPath}/banChatMember`, {
+      chat_id: supergroup.id,
+      user_id: member.id,
+    })).status,
+    200,
+  );
+  assertEquals(
+    (await callBotApi(api, `${moderatorBot.botApiPath}/banChatMember`, {
+      chat_id: supergroup.id,
+      user_id: removedBot.bot.id,
+    })).status,
+    200,
+  );
+  assertEquals(
+    (await callBotApi(api, `${leavingBot.botApiPath}/leaveChat`, { chat_id: supergroup.id }))
+      .status,
+    200,
+  );
+
+  const departuresSeenBy = async (created: typeof moderatorBot) =>
+    (await readUpdates(created.botApiPath))
+      .flatMap((u) => {
+        const message = u.message as
+          | { from?: { id: number }; left_chat_member?: { id: number } }
+          | undefined;
+        return message?.left_chat_member === undefined
+          ? []
+          : [`${message.from?.id} removed ${message.left_chat_member.id}`];
+      });
+  const spammerRemoval = `${moderatorBot.bot.id} removed ${member.id}`;
+  const botRemoval = `${moderatorBot.bot.id} removed ${removedBot.bot.id}`;
+  const leaving = `${leavingBot.bot.id} removed ${leavingBot.bot.id}`;
+  assertEquals(
+    {
+      moderator: await departuresSeenBy(moderatorBot),
+      logging: await departuresSeenBy(loggingBot),
+      unsubscribed: await departuresSeenBy(unsubscribedBot),
+      removed: await departuresSeenBy(removedBot),
+      leaving: await departuresSeenBy(leavingBot),
+    },
+    {
+      moderator: [spammerRemoval, botRemoval, leaving],
+      logging: [spammerRemoval, botRemoval, leaving],
+      unsubscribed: [],
+      removed: [spammerRemoval, botRemoval],
+      leaving: [spammerRemoval, botRemoval, leaving],
+    },
+  );
 });
 
 /**

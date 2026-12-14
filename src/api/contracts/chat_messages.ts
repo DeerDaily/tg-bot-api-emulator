@@ -49,6 +49,7 @@ import {
   sharedLocationSchema,
   supergroupChatIdSchema,
   TELEGRAM_TYPE_ANNOTATION,
+  TELEGRAM_TYPE_VARIANT_ANNOTATION,
   telegramUserIdSchema,
 } from './wire_fields.ts';
 
@@ -903,7 +904,10 @@ export const privateMessageSchema: z.ZodType<PrivateMessage> = z.union([
     ...privateMessageHeader,
     reply_to_message: repliedPrivateMessage(),
   }),
-]).meta({ [TELEGRAM_TYPE_ANNOTATION]: 'Message' });
+]).meta({
+  [TELEGRAM_TYPE_ANNOTATION]: 'Message',
+  [TELEGRAM_TYPE_VARIANT_ANNOTATION]: 'private',
+});
 
 /**
  * A supergroup message, which service messages about changes of the supergroup and pins are among,
@@ -923,4 +927,7 @@ export const supergroupMessageSchema: z.ZodType<SupergroupMessage> = z.union([
     contentMessageSchemas(supergroupMessageHeader),
     supergroupChatSchema,
   ),
-]).meta({ [TELEGRAM_TYPE_ANNOTATION]: 'Message' });
+]).meta({
+  [TELEGRAM_TYPE_ANNOTATION]: 'Message',
+  [TELEGRAM_TYPE_VARIANT_ANNOTATION]: 'supergroup',
+});

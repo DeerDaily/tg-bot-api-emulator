@@ -18,7 +18,7 @@ import type { VirtualBot } from '../../types/virtual_bot.ts';
 import { getBotApiChatAddress, type PrivateConversationKey } from '../../types/virtual_chat.ts';
 
 /** A command as a bot specified it, before Telegram cleans and checks it. */
-export interface SpecifiedBotCommand {
+interface SpecifiedBotCommand {
   readonly command: string;
   readonly description: string;
   readonly isEphemeral: boolean;
@@ -53,7 +53,7 @@ type BotCommandFailureReason =
   | 'too_many_commands'
   | 'command_invalid';
 
-export type SetBotCommandsResult =
+type SetBotCommandsResult =
   | { readonly set: true }
   | {
     readonly set: false;
