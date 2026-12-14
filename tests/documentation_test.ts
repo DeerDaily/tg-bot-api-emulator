@@ -94,10 +94,21 @@ Deno.test('AST member extractor classifies class methods, parameter properties, 
     '  constructor(',
     '    public readonly serverRoot: string,',
     '    readonly implicitPublic: number = 1,',
+    '    readonly inferredPing = () => true,',
+    '    readonly typedPing: () => boolean = () => true,',
+    '    readonly defaultFn = function () { return true; },',
     '    private readonly secretArg: string = "",',
     '    protected readonly internalArg: string = "",',
     '  ) {',
-    '    void [this.serverRoot, this.implicitPublic, this.secretArg, this.internalArg];',
+    '    void [',
+    '      this.serverRoot,',
+    '      this.implicitPublic,',
+    '      this.inferredPing,',
+    '      this.typedPing,',
+    '      this.defaultFn,',
+    '      this.secretArg,',
+    '      this.internalArg,',
+    '    ];',
     '  }',
     '  get status(): string { return "ok"; }',
     '  async createSession(): Promise<void> {}',
@@ -110,7 +121,14 @@ Deno.test('AST member extractor classifies class methods, parameter properties, 
   assertEquals(
     extractExportedMembersFromSource('sample.ts', classSource, 'class', 'SampleClient'),
     {
-      methods: ['createSession', 'createSession_2', 'ping'],
+      methods: [
+        'createSession',
+        'createSession_2',
+        'defaultFn',
+        'inferredPing',
+        'ping',
+        'typedPing',
+      ],
       properties: ['implicitPublic', 'serverRoot', 'status', 'tag'],
     },
   );
@@ -455,24 +473,32 @@ Deno.test('API-index parity checker detects missing, stale, hidden, misowned, du
     true,
   );
 
-  // 11. Inline code span containing `<!--` does not open a comment or hide subsequent tables.
-  const inlineCommentOpenerWithStaleTable = [
-    validIndex,
-    '',
-    'The comment opener is `<!--`.',
-    '',
-    '## Account: extra',
-    '',
-    '| Operation | Purpose | Guide |',
-    '| --- | --- | --- |',
-    '| `ghostMethod` | Stale after inline code | [G](g.md) |',
-  ].join('\n');
-  assertEquals(
-    checkApiIndexParity(inlineCommentOpenerWithStaleTable, inventory).some((msg) =>
-      msg.includes('account.ghostMethod')
-    ),
-    true,
-  );
+  // 11. Inline code spans containing `<!--` (both single-backtick and longer inner backtick runs)
+  // do not open a comment or hide subsequent tables.
+  for (
+    const proseLine of [
+      'The comment opener is `<!--`.',
+      'The opener is ``foo`````<!--``.',
+    ]
+  ) {
+    const inlineCommentOpenerWithStaleTable = [
+      validIndex,
+      '',
+      proseLine,
+      '',
+      '## Account: extra',
+      '',
+      '| Operation | Purpose | Guide |',
+      '| --- | --- | --- |',
+      '| `ghostMethod` | Stale after inline code | [G](g.md) |',
+    ].join('\n');
+    assertEquals(
+      checkApiIndexParity(inlineCommentOpenerWithStaleTable, inventory).some((msg) =>
+        msg.includes('account.ghostMethod')
+      ),
+      true,
+    );
+  }
 });
 
 async function deriveClientApiInventory(): Promise<ClientApiInventory> {
@@ -730,19 +756,20 @@ function stripHtmlCommentsFromLine(
 
   while (index < line.length) {
     if (line[index] === '`') {
-      // Preserve inline code spans verbatim so literal `<!--` inside backticks never opens a comment.
+      // Preserve CommonMark inline code spans verbatim (closing only on an exact-length backtick
+      // run) so literal `<!--` inside backticks never opens an HTML comment.
       let fenceEnd = index;
       while (fenceEnd < line.length && line[fenceEnd] === '`') {
         fenceEnd++;
       }
-      const tickRun = line.slice(index, fenceEnd);
-      const closing = line.indexOf(tickRun, fenceEnd);
+      const runLength = fenceEnd - index;
+      const closing = findMatchingBacktickRun(line, fenceEnd, runLength);
       if (closing !== -1) {
-        visible += line.slice(index, closing + tickRun.length);
-        index = closing + tickRun.length;
+        visible += line.slice(index, closing + runLength);
+        index = closing + runLength;
         continue;
       }
-      visible += tickRun;
+      visible += line.slice(index, fenceEnd);
       index = fenceEnd;
       continue;
     }
@@ -761,6 +788,25 @@ function stripHtmlCommentsFromLine(
   }
 
   return { visibleText: visible, opensMultilineComment: false };
+}
+
+function findMatchingBacktickRun(line: string, searchFrom: number, runLength: number): number {
+  let cursor = searchFrom;
+  while (cursor < line.length) {
+    if (line[cursor] !== '`') {
+      cursor++;
+      continue;
+    }
+    let runEnd = cursor;
+    while (runEnd < line.length && line[runEnd] === '`') {
+      runEnd++;
+    }
+    if (runEnd - cursor === runLength) {
+      return cursor;
+    }
+    cursor = runEnd;
+  }
+  return -1;
 }
 
 function classifyIndexCodeSpan(
@@ -1130,10 +1176,7 @@ function collectClassMembers(
         errors.push(`Unsupported computed public property on ${declarationName} in ${sourcePath}`);
         continue;
       }
-      const isCallableField = member.value?.type === 'ArrowFunctionExpression' ||
-        member.value?.type === 'FunctionExpression' ||
-        member.typeAnnotation?.typeAnnotation.type === 'TSFunctionType';
-      if (isCallableField) {
+      if (isCallableValueOrType(member.value, member.typeAnnotation)) {
         methods.add(member.key.name);
       } else {
         properties.add(member.key.name);
@@ -1165,19 +1208,30 @@ function collectConstructorParameterProperties(
     const target = param.parameter.type === 'AssignmentPattern'
       ? param.parameter.left
       : param.parameter;
+    const defaultValue = param.parameter.type === 'AssignmentPattern'
+      ? param.parameter.right
+      : undefined;
     if (target.type !== 'Identifier') {
       errors.push(
         `Unsupported constructor parameter property on ${declarationName} in ${sourcePath}`,
       );
       continue;
     }
-    const isCallable = target.typeAnnotation?.typeAnnotation.type === 'TSFunctionType';
-    if (isCallable) {
+    if (isCallableValueOrType(defaultValue, target.typeAnnotation)) {
       methods.add(target.name);
     } else {
       properties.add(target.name);
     }
   }
+}
+
+function isCallableValueOrType(
+  value: Deno.lint.Expression | null | undefined,
+  typeAnnotation: Deno.lint.TSTypeAnnotation | undefined,
+): boolean {
+  return value?.type === 'ArrowFunctionExpression' ||
+    value?.type === 'FunctionExpression' ||
+    typeAnnotation?.typeAnnotation.type === 'TSFunctionType';
 }
 
 /**
