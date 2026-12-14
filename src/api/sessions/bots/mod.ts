@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { basePath } from 'hono/route';
 
 import { createBotContract } from '../../contracts/bots.ts';
@@ -9,55 +8,42 @@ import {
 } from '../../contracts/queued_bot_api_answers.ts';
 import type { QueuedRateLimitResponses } from '../../../types/bot_rate_limit.ts';
 import type { VirtualBotProfile } from '../../../types/virtual_bot.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { readQueuedAnswerMethodName } from './queued_answer_method.ts';
-import { createServerErrorResponseRoutes } from './server_error_responses.ts';
-import { createWebhookDeliveryRoutes } from './webhook_delivery.ts';
+import { registerServerErrorResponseRoutes } from './server_error_responses.ts';
+import { registerWebhookDeliveryRoutes } from './webhook_delivery.ts';
 
-/** Where the bot routes are mounted within the server, as a contract path template. */
-const BOT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/bots';
+export function registerBotRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(createBotContract, ({ body }, session, context) => {
+    const result = session.virtualUsers.createBot({
+      first_name: body.first_name,
+      username: body.username,
+      can_read_all_group_messages: body.can_read_all_group_messages,
+      supports_inline_queries: body.supports_inline_queries,
+      receives_chosen_inline_results: body.receives_chosen_inline_results,
+      requests_inline_location: body.requests_inline_location,
+      enables_bot_to_bot_communication: body.enables_bot_to_bot_communication,
+    });
+    if (!result.created) {
+      return result.reason === 'username_taken'
+        ? { status: 409, body: { reason: result.reason } }
+        : { status: 507, body: { reason: result.reason } };
+    }
+    return {
+      status: 201,
+      headers: { Location: `${basePath(context)}/${session.id}/bots/${result.bot.profile.id}` },
+      body: { token: result.bot.token, bot: presentBotProfile(result.bot.profile) },
+    };
+  });
 
-export function createBotRoutes(): Hono<SessionRouteContextTypes> {
-  const botRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    botRoutes,
-    BOT_COLLECTION_MOUNT_PATH,
-    createBotContract,
-    ({ body }, context) => {
-      const result = context.get('emulationSession').virtualUsers.createBot({
-        first_name: body.first_name,
-        username: body.username,
-        can_read_all_group_messages: body.can_read_all_group_messages,
-        supports_inline_queries: body.supports_inline_queries,
-        receives_chosen_inline_results: body.receives_chosen_inline_results,
-        requests_inline_location: body.requests_inline_location,
-        enables_bot_to_bot_communication: body.enables_bot_to_bot_communication,
-      });
-      if (!result.created) {
-        return result.reason === 'username_taken'
-          ? { status: 409, body: { reason: result.reason } }
-          : { status: 507, body: { reason: result.reason } };
-      }
-      return {
-        status: 201,
-        headers: { Location: `${basePath(context)}/${result.bot.profile.id}` },
-        body: { token: result.bot.token, bot: presentBotProfile(result.bot.profile) },
-      };
-    },
-  );
-
-  registerControlOperation(
-    botRoutes,
-    BOT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     queueRateLimitResponsesContract,
-    ({ params: { botId }, body }, context) => {
+    ({ params: { botId }, body }, session) => {
       const method = readQueuedAnswerMethodName(body.method);
       if (!method.valid) {
         return { status: 400, body: { reason: INVALID_REQUEST_REASON, issues: [method.issue] } };
       }
-      const result = context.get('emulationSession').botRateLimits.queueRateLimitResponses(botId, {
+      const result = session.botRateLimits.queueRateLimitResponses(botId, {
         ...(method.methodName === undefined ? {} : { methodName: method.methodName }),
         retryAfterSeconds: body.retry_after,
         remainingCount: body.count,
@@ -68,25 +54,18 @@ export function createBotRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    botRoutes,
-    BOT_COLLECTION_MOUNT_PATH,
-    listRateLimitResponsesContract,
-    ({ params: { botId } }, context) => {
-      const result = context.get('emulationSession').botRateLimits.listRateLimitResponses(botId);
-      return result.found
-        ? {
-          status: 200,
-          body: { rate_limit_responses: result.responses.map(presentRateLimitResponses) },
-        }
-        : { status: 404, body: { reason: result.reason } };
-    },
-  );
+  registrar.registerRead(listRateLimitResponsesContract, ({ params: { botId } }, session) => {
+    const result = session.botRateLimits.listRateLimitResponses(botId);
+    return result.found
+      ? {
+        status: 200,
+        body: { rate_limit_responses: result.responses.map(presentRateLimitResponses) },
+      }
+      : { status: 404, body: { reason: result.reason } };
+  });
 
-  botRoutes.route('/', createServerErrorResponseRoutes(BOT_COLLECTION_MOUNT_PATH));
-  botRoutes.route('/', createWebhookDeliveryRoutes(BOT_COLLECTION_MOUNT_PATH));
-
-  return botRoutes;
+  registerServerErrorResponseRoutes(registrar);
+  registerWebhookDeliveryRoutes(registrar);
 }
 
 /** A bot's profile as the control API shows it, which is how `getMe` returns it. */

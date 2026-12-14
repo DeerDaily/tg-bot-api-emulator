@@ -98,8 +98,10 @@ domain, such as the user ID range.
 - `deno task openapi:lint` — lint the OpenAPI description with Redocly's recommended rules
 - `deno task openapi:coverage` — run the tests and report which documented operations and statuses
   they exercised
-- `deno task architecture:check` — check that imports respect the layer boundaries set in
-  `.fallowrc.json`
+- `deno task architecture:check` — check that imports respect the layer boundaries and have no
+  runtime import cycles, as set in `.fallowrc.json`
+- `deno task dead-code:check` — check for unused files, unused exports/types, and duplicate exports
+  with Fallow
 
 Deno requires npm and JSR dependencies to be at least one day old, except for `npm:grammy` and
 `npm:@grammyjs/types`. These exceptions let the compatibility checks and client examples use newly

@@ -1,3 +1,7 @@
+import type {
+  PublicationEffectTransactions,
+  TransactionalRunner,
+} from '../../transactions/session/session_transactions.ts';
 import {
   BOT_API_UPDATE_TYPES,
   type BotApiUpdateType,
@@ -94,11 +98,7 @@ interface UpdatePolling {
  * The session's transactions: each change of a bot's delivery runs in one, and what it starts or
  * stops beyond the session's state waits for its publication.
  */
-interface UpdateConsumerTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  runAfterPublication(effect: () => void): void;
-}
+type UpdateConsumerTransactions = TransactionalRunner & PublicationEffectTransactions;
 
 /** Delivers a bot's pending updates to one webhook generation at a time. */
 interface WebhookDelivery {

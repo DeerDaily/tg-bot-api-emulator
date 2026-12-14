@@ -1,11 +1,11 @@
 import { getLinkBotStart } from '../../text_entities/telegram_link.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import { toAsciiLowerCase } from '../../types/http_url.ts';
 import type {
   CallbackQuery,
   CallbackQueryAnswer,
   CallbackQueryId,
 } from '../../types/callback_query.ts';
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { AccountChatAddress } from '../../types/virtual_chat.ts';
 import { listRichMessageButtons, type RichMessageButtonAction } from '../../types/rich_message.ts';
@@ -85,11 +85,7 @@ interface CallbackQueryStore {
 }
 
 /** The session's transactions: each command of the service runs in one, and emits its event into it. */
-interface CallbackQueryTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type CallbackQueryTransactions = EventEmittingTransactions;
 
 interface CallbackQueryServiceDependencies {
   readonly accountChatMessages: AccountChatMessageReader;

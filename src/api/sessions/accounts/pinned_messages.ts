@@ -1,5 +1,3 @@
-import { Hono } from 'hono';
-
 import {
   getPrivatePinnedMessagesContract,
   getSupergroupPinnedMessagesContract,
@@ -9,31 +7,22 @@ import {
   unpinSupergroupMessageContract,
 } from '../../contracts/pinned_messages.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { refusePrivateChatRequest, refuseSupergroupRequest } from './chat_access_refusals.ts';
 import {
   viewPrivateChatMessageForBot,
   viewSupergroupChatMessageForAccount,
 } from './chat_message_view.ts';
 
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
-
 /**
  * Routes through which an account reads the pinned messages of its private chat with a bot or of a
  * supergroup, and pins and unpins their messages.
  */
-export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
+export function registerPinnedMessageRoutes(registrar: SessionControlRegistrar): void {
   // The account reads the messages its private chat with the bot pins, newest first.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getPrivatePinnedMessagesContract,
-    ({ params: { accountId, botId } }, context) => {
-      const { messagePinning, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId } }, { messagePinning, botMessageViews }) => {
       const result = messagePinning.getPinnedMessages({
         accountId,
         chat: { type: 'private', peerId: botId },
@@ -53,13 +42,11 @@ export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
   );
 
   // Either participant of a private chat pins and unpins any of its messages.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     pinPrivateMessageContract,
-    ({ params: { accountId, botId, messageId } }, context) => {
+    ({ params: { accountId, botId, messageId } }, session) => {
       // Accounts pin as Telegram's clients do by default.
-      const result = context.get('emulationSession').messagePinning.pinMessageByAccount({
+      const result = session.messagePinning.pinMessageByAccount({
         fromAccountId: accountId,
         chat: { type: 'private', peerId: botId },
         messageId,
@@ -68,12 +55,10 @@ export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
       return result.pinned ? { status: 204 } : refusePrivatePin(result.reason);
     },
   );
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     unpinPrivateMessageContract,
-    ({ params: { accountId, botId, messageId } }, context) => {
-      const result = context.get('emulationSession').messagePinning.unpinMessageByAccount({
+    ({ params: { accountId, botId, messageId } }, session) => {
+      const result = session.messagePinning.unpinMessageByAccount({
         fromAccountId: accountId,
         chat: { type: 'private', peerId: botId },
         messageId,
@@ -83,12 +68,9 @@ export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
   );
 
   // A member reads the messages the supergroup pins, newest first.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupPinnedMessagesContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const { messagePinning, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId } }, { messagePinning, botMessageViews }) => {
       const result = messagePinning.getPinnedMessages({
         accountId,
         chat: { type: 'supergroup', chatId },
@@ -108,13 +90,11 @@ export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
   );
 
   // A member with the `can_pin_messages` permission pins and unpins the supergroup's messages.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     pinSupergroupMessageContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
+    ({ params: { accountId, chatId, messageId } }, session) => {
       // Accounts pin as Telegram's clients do by default, notifying the members of a supergroup.
-      const result = context.get('emulationSession').messagePinning.pinMessageByAccount({
+      const result = session.messagePinning.pinMessageByAccount({
         fromAccountId: accountId,
         chat: { type: 'supergroup', chatId },
         messageId,
@@ -123,12 +103,10 @@ export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
       return result.pinned ? { status: 204 } : refusePin(result.reason);
     },
   );
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     unpinSupergroupMessageContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const result = context.get('emulationSession').messagePinning.unpinMessageByAccount({
+    ({ params: { accountId, chatId, messageId } }, session) => {
+      const result = session.messagePinning.unpinMessageByAccount({
         fromAccountId: accountId,
         chat: { type: 'supergroup', chatId },
         messageId,
@@ -136,8 +114,6 @@ export function createPinnedMessageRoutes(): Hono<SessionRouteContextTypes> {
       return result.unpinned ? { status: 204 } : refuseUnpin(result.reason);
     },
   );
-
-  return accountRoutes;
 }
 
 type MessagePinning = EmulationSession['messagePinning'];

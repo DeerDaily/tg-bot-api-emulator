@@ -6,7 +6,7 @@ import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { registerControlOperation } from '../../src/api/control_operation_route.ts';
+import { createRootControlRegistrar } from '../../src/api/control_operation_route.ts';
 import type { SessionRouteContextTypes } from '../../src/api/sessions/session_route_context_types.ts';
 import { controlRefusalSchema } from '../../src/api/contracts/control_errors.ts';
 import { isContentTypeInRange } from '../../src/http_grammar/media_type.ts';
@@ -57,10 +57,9 @@ const writeNoteContract = defineControlOperation({
 /** A server of notes whose routes record what each decoded request held. */
 function createNoteServer(): { transport: ControlOperationTransport; writes: unknown[] } {
   const routes = new Hono<SessionRouteContextTypes>();
+  const registrar = createRootControlRegistrar(routes, '');
   const writes: unknown[] = [];
-  registerControlOperation(
-    routes,
-    '',
+  registrar.register(
     readNoteContract,
     ({ params, query }) =>
       params.noteId === 'missing' ? { status: 404, body: { reason: 'file_not_found' } } : {
@@ -68,12 +67,12 @@ function createNoteServer(): { transport: ControlOperationTransport; writes: unk
         body: { id: params.noteId, language: query.language, format: query.format ?? 'plain' },
       },
   );
-  registerControlOperation(routes, '', downloadNoteContract, ({ params }) => ({
+  registrar.register(downloadNoteContract, ({ params }) => ({
     status: 200,
     body: new TextEncoder().encode(`Note ${params.noteId}`),
     mediaType: 'text/plain',
   }));
-  registerControlOperation(routes, '', writeNoteContract, ({ params, body }) => {
+  registrar.register(writeNoteContract, ({ params, body }) => {
     writes.push({ noteId: params.noteId, ...body });
     return { status: 204 };
   });
@@ -215,7 +214,7 @@ Deno.test('A wildcard Content-Type is no media type within a range', async () =>
       ),
   };
   const routes = new Hono<SessionRouteContextTypes>();
-  registerControlOperation(routes, '', downloadNoteContract, () => ({
+  createRootControlRegistrar(routes, '').register(downloadNoteContract, () => ({
     status: 200,
     body: new Uint8Array([1]),
     mediaType: 'text/*',
@@ -256,7 +255,7 @@ Deno.test('A bytes contract declares a media range of RFC 9110 form', () => {
 
 Deno.test('A route answering bytes outside its media type range is a server fault', async () => {
   const routes = new Hono<SessionRouteContextTypes>();
-  registerControlOperation(routes, '', downloadNoteContract, () => ({
+  createRootControlRegistrar(routes, '').register(downloadNoteContract, () => ({
     status: 200,
     body: new Uint8Array([1]),
     mediaType: 'image/png',
@@ -373,6 +372,7 @@ const echoBytesContract = defineControlOperation({
 
 Deno.test('Every kind of call sends its path parameters, query and body', async () => {
   const routes = new Hono<SessionRouteContextTypes>();
+  const registrar = createRootControlRegistrar(routes, '');
   const describeRequest = (
     { params, query, body }: {
       params: { echoId: string };
@@ -381,15 +381,15 @@ Deno.test('Every kind of call sends its path parameters, query and body', async 
     },
   ) => `${params.echoId} ${query.tag} ${body.text}`;
   const emptyEchoes: string[] = [];
-  registerControlOperation(routes, '', echoJsonContract, (request) => ({
+  registrar.register(echoJsonContract, (request) => ({
     status: 200,
     body: { echo: describeRequest(request) },
   }));
-  registerControlOperation(routes, '', echoEmptyContract, (request) => {
+  registrar.register(echoEmptyContract, (request) => {
     emptyEchoes.push(describeRequest(request));
     return { status: 204 };
   });
-  registerControlOperation(routes, '', echoBytesContract, (request) => ({
+  registrar.register(echoBytesContract, (request) => ({
     status: 200,
     body: new TextEncoder().encode(describeRequest(request)),
     mediaType: 'text/plain',

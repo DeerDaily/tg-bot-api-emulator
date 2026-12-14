@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { basePath } from 'hono/route';
 
 import {
@@ -8,25 +7,17 @@ import {
 import type { ControlOperationRefusal } from '../../contracts/operation_contract.ts';
 import type { CallbackQuery } from '../../../types/callback_query.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 
 /**
  * Routes through which an account presses inline keyboard callback buttons and reads the callback
  * queries a press creates, with the bot's answer.
  */
-export function createCallbackQueryRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerCallbackQueryRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     pressCallbackButtonContract,
-    ({ params: { accountId }, body }, context) => {
-      const result = context.get('emulationSession').callbackQueries.pressCallbackButton({
+    ({ params: { accountId }, body }, session, context) => {
+      const result = session.callbackQueries.pressCallbackButton({
         fromAccountId: accountId,
         chat: body.chat,
         messageId: body.message_id,
@@ -39,27 +30,25 @@ export function createCallbackQueryRoutes(): Hono<SessionRouteContextTypes> {
       return {
         status: 201,
         headers: {
-          Location: `${basePath(context)}/${accountId}/callback-queries/${result.callbackQuery.id}`,
+          Location: `${
+            basePath(context)
+          }/${session.id}/accounts/${accountId}/callback-queries/${result.callbackQuery.id}`,
         },
         body: { callback_query: presentCallbackQueryForAccount(result.callbackQuery) },
       };
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getCallbackQueryContract,
-    ({ params: { accountId, callbackQueryId } }, context) => {
-      const callbackQuery = context.get('emulationSession').callbackQueries
+    ({ params: { accountId, callbackQueryId } }, session) => {
+      const callbackQuery = session.callbackQueries
         .getAccountCallbackQuery({ accountId, callbackQueryId });
       return callbackQuery === undefined
         ? { status: 404, body: { reason: 'callback_query_not_found' } }
         : { status: 200, body: { callback_query: presentCallbackQueryForAccount(callbackQuery) } };
     },
   );
-
-  return accountRoutes;
 }
 
 /**

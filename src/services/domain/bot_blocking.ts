@@ -1,4 +1,4 @@
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { PrivateConversationKey } from '../../types/virtual_chat.ts';
@@ -20,19 +20,12 @@ interface BlockList {
   unblock(accountId: number, userId: number): boolean;
 }
 
-/** The session's transactions: each change of a block runs in one, and emits its event into it. */
-interface BotBlockingTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
-
 interface BotBlockingServiceDependencies {
   readonly accounts: AccountLookup;
   readonly bots: BotLookup;
   readonly blockedUsers: BlockList;
   /** Runs each change of a block as one transaction, which receives the change's event. */
-  readonly transactions: BotBlockingTransactions;
+  readonly transactions: EventEmittingTransactions;
   readonly currentUnixTimeSeconds: () => number;
 }
 
@@ -50,7 +43,7 @@ export class BotBlockingService {
   readonly #accounts: AccountLookup;
   readonly #bots: BotLookup;
   readonly #blockedUsers: BlockList;
-  readonly #transactions: BotBlockingTransactions;
+  readonly #transactions: EventEmittingTransactions;
   readonly #currentUnixTimeSeconds: () => number;
 
   constructor(

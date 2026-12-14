@@ -2,7 +2,6 @@ import {
   CHAT_PERMISSIONS,
   SUPERGROUP_ADMINISTRATOR_RIGHTS,
 } from '../../../protocol/supergroup_rights.ts';
-import { Hono } from 'hono';
 
 import type {
   ControlOperationResponse,
@@ -24,11 +23,7 @@ import {
 import { grantSupergroupAdministratorRights } from '../../../types/chat_membership.ts';
 import { type ChatPermission } from '../../../types/chat_permissions.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 
 type SupergroupAdministration = EmulationSession['sharedChatAdministration'];
 
@@ -37,16 +32,12 @@ type SupergroupAdministration = EmulationSession['sharedChatAdministration'];
  * custom titles, restrictions of users, its title, description and default permissions, and the
  * protection of its content.
  */
-export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
+export function registerSupergroupAdministrationRoutes(registrar: SessionControlRegistrar): void {
   // A member inspects the owner and administrators, who promoted each, and whom it may edit.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupAdministratorsContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration
+    ({ params: { accountId, chatId } }, session) => {
+      const result = session.sharedChatAdministration
         .getAdministratorsForAccount({ observerAccountId: accountId, chatId });
       if (result.found) {
         return {
@@ -70,12 +61,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
 
   // The owner or an administrator that may promote makes a member an administrator, or changes
   // the rights of an administrator it may edit.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     promoteSupergroupMemberContract,
-    ({ params: { accountId, chatId, userId }, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration.promoteChatMember({
+    ({ params: { accountId, chatId, userId }, body }, session) => {
+      const result = session.sharedChatAdministration.promoteChatMember({
         actorAccountId: accountId,
         chatId,
         memberId: userId,
@@ -95,12 +84,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
 
   // The owner or an administrator that may edit an administrator demotes it to a member;
   // demoting a member changes nothing.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     demoteSupergroupMemberContract,
-    ({ params: { accountId, chatId, userId } }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration.demoteChatMember({
+    ({ params: { accountId, chatId, userId } }, session) => {
+      const result = session.sharedChatAdministration.demoteChatMember({
         actorAccountId: accountId,
         chatId,
         memberId: userId,
@@ -111,12 +98,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
 
   // The owner or an administrator that may restrict members restricts a user, member or not, or
   // changes its restriction.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     restrictSupergroupMemberContract,
-    ({ params: { accountId, chatId, userId }, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration
+    ({ params: { accountId, chatId, userId }, body }, session) => {
+      const result = session.sharedChatAdministration
         .restrictChatMemberAsAccount({
           actorAccountId: accountId,
           chatId,
@@ -130,24 +115,20 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
 
   // The owner or an administrator that may restrict members lifts a user's restriction; lifting
   // none changes nothing.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     liftSupergroupMemberRestrictionContract,
-    ({ params: { accountId, chatId, userId } }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration
+    ({ params: { accountId, chatId, userId } }, session) => {
+      const result = session.sharedChatAdministration
         .liftRestrictionAsAccount({ actorAccountId: accountId, chatId, memberId: userId });
       return result.changed ? { status: 204 } : refuseRestriction(result.reason);
     },
   );
 
   // The owner sets its own custom title or an administrator's; an empty title removes it.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     setSupergroupCustomTitleContract,
-    ({ params: { accountId, chatId, userId }, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration.setCustomTitle({
+    ({ params: { accountId, chatId, userId }, body }, session) => {
+      const result = session.sharedChatAdministration.setCustomTitle({
         actorAccountId: accountId,
         chatId,
         memberId: userId,
@@ -179,12 +160,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
   );
 
   // A member changes the supergroup's title, which a service message records.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     changeSupergroupTitleContract,
-    ({ params: { accountId, chatId }, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration
+    ({ params: { accountId, chatId }, body }, session) => {
+      const result = session.sharedChatAdministration
         .changeSupergroupTitle({
           actor: { kind: 'account', accountId },
           chatId,
@@ -204,12 +183,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
   );
 
   // A member changes the supergroup's description, which no service message records.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     changeSupergroupDescriptionContract,
-    ({ params: { accountId, chatId }, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration
+    ({ params: { accountId, chatId }, body }, session) => {
+      const result = session.sharedChatAdministration
         .changeSupergroupDescription({
           actor: { kind: 'account', accountId },
           chatId,
@@ -231,12 +208,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
   );
 
   // A member with the right to restrict members changes what members may do by default.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     setSupergroupDefaultPermissionsContract,
-    ({ params: { accountId, chatId }, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration
+    ({ params: { accountId, chatId }, body }, session) => {
+      const result = session.sharedChatAdministration
         .changeDefaultPermissions({
           actor: { kind: 'account', accountId },
           chatId,
@@ -253,12 +228,10 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
       [unprotectSupergroupContentContract, false],
     ] as const
   ) {
-    registerControlOperation(
-      accountRoutes,
-      ACCOUNT_COLLECTION_MOUNT_PATH,
+    registrar.registerAction(
       contract,
-      ({ params: { accountId, chatId } }, context) => {
-        const result = context.get('emulationSession').sharedChatAdministration
+      ({ params: { accountId, chatId } }, session) => {
+        const result = session.sharedChatAdministration
           .setContentProtection({ actorAccountId: accountId, chatId, hasProtectedContent });
         if (result.set) {
           return { status: 204 };
@@ -269,8 +242,6 @@ export function createSupergroupAdministrationRoutes(): Hono<SessionRouteContext
       },
     );
   }
-
-  return accountRoutes;
 }
 
 /** The permissions a request grants: those it sets to `true`; no permission implies another. */

@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { basePath } from 'hono/route';
 
 import {
@@ -12,26 +11,18 @@ import type { ControlOperationRefusal } from '../../contracts/operation_contract
 import { toBotApiInvoice } from '../../../types/bot_api.ts';
 import type { CheckoutAttempt } from '../../../types/checkout.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 
 /**
  * Routes through which an account checks out the invoices bots send to its private chats, reads
  * each checkout attempt with the bot's answer and its payment, and completes or abandons it, and
  * through which a test expires a pending attempt.
  */
-export function createCheckoutRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerCheckoutRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     submitCheckoutContract,
-    ({ params: { accountId }, body }, context) => {
-      const result = context.get('emulationSession').checkouts.submitCheckout({
+    ({ params: { accountId }, body }, session, context) => {
+      const result = session.checkouts.submitCheckout({
         payerAccountId: accountId,
         botId: body.chat.botId,
         invoiceChatMessageId: body.message_id,
@@ -42,19 +33,19 @@ export function createCheckoutRoutes(): Hono<SessionRouteContextTypes> {
       return {
         status: 201,
         headers: {
-          Location: `${basePath(context)}/${accountId}/checkout-attempts/${result.attempt.id}`,
+          Location: `${
+            basePath(context)
+          }/${session.id}/accounts/${accountId}/checkout-attempts/${result.attempt.id}`,
         },
         body: { checkout_attempt: presentCheckoutAttemptForPayer(result.attempt) },
       };
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getCheckoutAttemptContract,
-    ({ params: { accountId, checkoutAttemptId } }, context) => {
-      const attempt = context.get('emulationSession').checkouts.getAccountCheckoutAttempt({
+    ({ params: { accountId, checkoutAttemptId } }, session) => {
+      const attempt = session.checkouts.getAccountCheckoutAttempt({
         accountId,
         attemptId: checkoutAttemptId,
       });
@@ -64,12 +55,10 @@ export function createCheckoutRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     completeCheckoutAttemptContract,
-    ({ params: { accountId, checkoutAttemptId } }, context) => {
-      const result = context.get('emulationSession').checkouts.completeCheckoutAttempt({
+    ({ params: { accountId, checkoutAttemptId } }, session) => {
+      const result = session.checkouts.completeCheckoutAttempt({
         accountId,
         attemptId: checkoutAttemptId,
       });
@@ -85,12 +74,10 @@ export function createCheckoutRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     abandonCheckoutAttemptContract,
-    ({ params: { accountId, checkoutAttemptId } }, context) => {
-      const result = context.get('emulationSession').checkouts.abandonCheckoutAttempt({
+    ({ params: { accountId, checkoutAttemptId } }, session) => {
+      const result = session.checkouts.abandonCheckoutAttempt({
         accountId,
         attemptId: checkoutAttemptId,
       });
@@ -106,12 +93,10 @@ export function createCheckoutRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     expireCheckoutAttemptContract,
-    ({ params: { accountId, checkoutAttemptId } }, context) => {
-      const result = context.get('emulationSession').checkouts.expireCheckoutAttempt({
+    ({ params: { accountId, checkoutAttemptId } }, session) => {
+      const result = session.checkouts.expireCheckoutAttempt({
         accountId,
         attemptId: checkoutAttemptId,
       });
@@ -126,8 +111,6 @@ export function createCheckoutRoutes(): Hono<SessionRouteContextTypes> {
         : { status: 409, body: { reason: result.reason } };
     },
   );
-
-  return accountRoutes;
 }
 
 /**

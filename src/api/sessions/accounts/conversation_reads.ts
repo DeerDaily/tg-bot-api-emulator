@@ -1,5 +1,3 @@
-import { Hono } from 'hono';
-
 import type { BotCommand } from '../../../types/bot_command.ts';
 import { getApplicableAdministratorRightFlags } from '../../../types/bot_default_administrator_rights.ts';
 import { toBotApiMenuButton } from '../../../types/bot_menu_button.ts';
@@ -22,27 +20,18 @@ import {
   getSupergroupNotificationsContract,
   getSupergroupReplyInterfaceContract,
 } from '../../contracts/conversation_reads.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { refuseSupergroupRequest } from './chat_access_refusals.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
 
 /**
  * Routes through which an account reads what its client shows of a private chat or supergroup: the
  * messages and their notifications, the bots' commands and menu button, and the reply interface a
  * bot asked for.
  */
-export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerConversationReadRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerRead(
     getSupergroupMessageHistoryContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const { supergroupMessaging, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId } }, { supergroupMessaging, botMessageViews }) => {
       const result = supergroupMessaging.getMessageHistory({ accountId, chatId });
       if (!result.found) {
         return refuseSupergroupRequest(result.reason);
@@ -58,12 +47,10 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupBotCommandsContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const result = context.get('emulationSession').botCommands.getSupergroupCommands({
+    ({ params: { accountId, chatId } }, session) => {
+      const result = session.botCommands.getSupergroupCommands({
         accountId,
         chatId,
       });
@@ -82,12 +69,9 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupNotificationsContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const { supergroupMessaging, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId } }, { supergroupMessaging, botMessageViews }) => {
       const result = supergroupMessaging.getMessageHistory({ accountId, chatId });
       if (!result.found) {
         return refuseSupergroupRequest(result.reason);
@@ -105,12 +89,9 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupReplyInterfaceContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const { replyInterfaces, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId } }, { replyInterfaces, botMessageViews }) => {
       const result = replyInterfaces.getSupergroupReplyInterface({
         accountId,
         chat: { type: 'supergroup', chatId },
@@ -134,12 +115,9 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getPrivateMessageHistoryContract,
-    ({ params: { accountId, botId } }, context) => {
-      const { privateMessaging, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId } }, { privateMessaging, botMessageViews }) => {
       const result = privateMessaging.getPrivateMessageHistory({ accountId, botId });
       if (!result.found) {
         return { status: 404, body: { reason: result.reason } };
@@ -155,12 +133,10 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getPrivateChatBotCommandsContract,
-    ({ params: { accountId, botId } }, context) => {
-      const result = context.get('emulationSession').botCommands.getPrivateChatCommands({
+    ({ params: { accountId, botId } }, session) => {
+      const result = session.botCommands.getPrivateChatCommands({
         accountId,
         botId,
       });
@@ -171,12 +147,10 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getPrivateChatMenuButtonContract,
-    ({ params: { accountId, botId } }, context) => {
-      const result = context.get('emulationSession').botMenuButtons.getPrivateChatMenuButton({
+    ({ params: { accountId, botId } }, session) => {
+      const result = session.botMenuButtons.getPrivateChatMenuButton({
         accountId,
         botId,
       });
@@ -187,12 +161,9 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getPrivateChatNotificationsContract,
-    ({ params: { accountId, botId } }, context) => {
-      const { privateMessaging, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId } }, { privateMessaging, botMessageViews }) => {
       const result = privateMessaging.getPrivateMessageHistory({ accountId, botId });
       if (!result.found) {
         return { status: 404, body: { reason: result.reason } };
@@ -210,12 +181,9 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getPrivateChatReplyInterfaceContract,
-    ({ params: { accountId, botId } }, context) => {
-      const { replyInterfaces, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId } }, { replyInterfaces, botMessageViews }) => {
       const result = replyInterfaces.getPrivateChatReplyInterface({
         accountId,
         chat: { type: 'private', peerId: botId },
@@ -237,8 +205,6 @@ export function createConversationReadRoutes(): Hono<SessionRouteContextTypes> {
       };
     },
   );
-
-  return accountRoutes;
 }
 
 /**

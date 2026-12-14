@@ -1,3 +1,4 @@
+import type { TransactionalRunner } from '../../transactions/session/session_transactions.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 
 interface PublicChatLookup {
@@ -13,16 +14,11 @@ interface KnownBotPeerStore {
   knowsPeer(botId: number, peerBotId: number): boolean;
 }
 
-interface BotPeerDirectoryTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-}
-
 interface BotPeerDirectoryDependencies {
   readonly publicChats: PublicChatLookup;
   readonly bots: BotLookup;
   readonly knownBotPeers: KnownBotPeerStore;
-  readonly transactions: BotPeerDirectoryTransactions;
+  readonly transactions: TransactionalRunner;
 }
 
 /**
@@ -33,7 +29,7 @@ export class BotPeerDirectory {
   readonly #publicChats: PublicChatLookup;
   readonly #bots: BotLookup;
   readonly #knownBotPeers: KnownBotPeerStore;
-  readonly #transactions: BotPeerDirectoryTransactions;
+  readonly #transactions: TransactionalRunner;
 
   constructor({ publicChats, bots, knownBotPeers, transactions }: BotPeerDirectoryDependencies) {
     this.#publicChats = publicChats;

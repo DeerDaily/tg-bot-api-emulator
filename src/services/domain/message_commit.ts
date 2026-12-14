@@ -12,7 +12,7 @@
  *
  * @module
  */
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import {
   botToBotPrivateChatMessagePolicy,
   privateChatMessagePolicy,
@@ -116,11 +116,7 @@ interface SupergroupMemberStore {
 }
 
 /** The session's transactions: each commit runs in one, and emits its message's event into it. */
-interface MessageCommitTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type MessageCommitTransactions = EventEmittingTransactions;
 
 interface MessageDraftClearing {
   clearBotDraft(conversation: PrivateConversationKey): void;

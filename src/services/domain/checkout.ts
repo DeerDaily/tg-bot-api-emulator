@@ -1,4 +1,4 @@
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import {
   type CheckoutAttempt,
   type CheckoutPayment,
@@ -129,11 +129,7 @@ interface CheckoutStore {
 }
 
 /** The session's transactions: each command of the service runs in one, and emits its event into it. */
-interface CheckoutTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type CheckoutTransactions = EventEmittingTransactions;
 
 interface CheckoutServiceDependencies {
   readonly accountChatMessages: AccountChatMessageReader;

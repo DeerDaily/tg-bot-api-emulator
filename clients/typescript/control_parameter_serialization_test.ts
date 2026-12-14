@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import { defineControlOperation } from '../../src/api/contracts/operation_contract.ts';
-import { registerControlOperation } from '../../src/api/control_operation_route.ts';
+import { createRootControlRegistrar } from '../../src/api/control_operation_route.ts';
 import type { SessionRouteContextTypes } from '../../src/api/sessions/session_route_context_types.ts';
 import { callJsonOperation, type ControlOperationTransport } from './control_operation_caller.ts';
 
@@ -35,7 +35,7 @@ function createItemServer() {
   const routes = new Hono<SessionRouteContextTypes>();
   const decodedRequests: unknown[] = [];
   const requestedUrls: URL[] = [];
-  registerControlOperation(routes, '', searchItemsContract, (request) => {
+  createRootControlRegistrar(routes, '').register(searchItemsContract, (request) => {
     decodedRequests.push(request);
     return { status: 200, body: { found: 0 } };
   });
@@ -152,7 +152,10 @@ Deno.test('A parameter whose value no text writes cannot be registered', () => {
 
   let refusal: unknown;
   try {
-    registerControlOperation(new Hono(), '', contract, () => ({ status: 204 }));
+    createRootControlRegistrar(new Hono<SessionRouteContextTypes>(), '').register(
+      contract,
+      () => ({ status: 204 }),
+    );
   } catch (error) {
     refusal = error;
   }

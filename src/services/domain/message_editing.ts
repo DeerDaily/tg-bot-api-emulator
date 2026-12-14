@@ -19,7 +19,7 @@ import {
   type SupergroupAccessPredicates,
   type SupergroupIdentityPolicy,
 } from '../../types/chat_policy.ts';
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import type { InlineKeyboard } from '../../types/inline_keyboard.ts';
 import type { Poll, PollId } from '../../types/poll.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
@@ -453,11 +453,7 @@ interface PollStore extends NewPollStore {
 }
 
 /** The session's transactions: each edit runs in one, and emits its events into it. */
-interface MessageEditingTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type MessageEditingTransactions = EventEmittingTransactions;
 
 interface MessageEditingDependencies {
   readonly accounts: AccountLookup;

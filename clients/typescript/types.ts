@@ -22,11 +22,12 @@ import type {
 import type { pollSchema } from '../../src/api/contracts/polls.ts';
 import type {
   QUEUEABLE_SERVER_ERROR_CODES,
-  WEBHOOK_SCHEDULINGS,
+  UploadProfile,
+  WebhookScheduling,
 } from '../../src/protocol/bot_control.ts';
 import type {
-  CHAT_PERMISSIONS,
-  SUPERGROUP_ADMINISTRATOR_RIGHTS,
+  ChatPermission,
+  SupergroupAdministratorRight,
 } from '../../src/protocol/supergroup_rights.ts';
 import type {
   getSupergroupAdministratorsContract,
@@ -161,6 +162,7 @@ import type { ControlRefusalReason } from './control_refusal_reasons.ts';
 export type {
   Audio,
   CallbackInlineKeyboardButton,
+  ChatPermission,
   ChatSharedContent,
   Contact,
   CopyTextInlineKeyboardButton,
@@ -206,6 +208,7 @@ export type {
   Sticker,
   SuccessfulPayment,
   SuccessfulPaymentContent,
+  SupergroupAdministratorRight,
   SupergroupChat,
   SupergroupMessage,
   SupergroupMessageContent,
@@ -214,26 +217,20 @@ export type {
   SwitchInlineQueryInlineKeyboardButton,
   TextQuote,
   TitleChangeContent,
+  UploadProfile,
   UrlInlineKeyboardButton,
   UsersSharedContent,
   Video,
   Voice,
   WebAppDataContent,
   WebAppInlineKeyboardButton,
+  WebhookScheduling,
 };
 
 /** The server-assigned identity, Bot API location, and settings of an emulation session. */
 export type EmulationSession = ReadonlySnapshot<
   ControlOperationResult<typeof createSessionContract>
 >;
-
-/**
- * The deployment of the official Bot API server whose upload limits a session's bots meet:
- * `cloud` for the server Telegram hosts at `api.telegram.org`, `local` for a self-hosted server
- * started with `--local`. The profile changes only upload limits; every other behavior stays that
- * of the cloud server.
- */
-export type UploadProfile = EmulationSession['uploadProfile'];
 
 /** Settings of a new session, which stay fixed for its lifetime. */
 export type CreateSessionInput = Readonly<
@@ -300,13 +297,6 @@ export type QueueRateLimitResponsesInput =
 export type QueueServerErrorResponsesInput =
   & { readonly bot_id: number }
   & Readonly<ControlOperationRequest<typeof queueServerErrorResponsesContract>['body']>;
-
-/**
- * Who ends a bot's webhook delivery attempts and retry waits: the emulator by its own timing
- * (`automatic`, the default), or only the test, by expiring attempts and releasing retries
- * (`manual`). These are emulator controls; they do not reproduce Telegram's timing.
- */
-export type WebhookScheduling = typeof WEBHOOK_SCHEDULINGS[number];
 
 /** How a bot's webhook updates are delivered. */
 export type WebhookDelivery = ReadonlySnapshot<
@@ -709,12 +699,6 @@ export interface ExpireChatInviteLinkInput {
   readonly inviteLink: string;
 }
 
-/**
- * A supergroup administrator right, by the Bot API's name. Any right includes `can_manage_chat`,
- * as on Telegram.
- */
-export type SupergroupAdministratorRight = typeof SUPERGROUP_ADMINISTRATOR_RIGHTS[number];
-
 export interface PromoteChatMemberInput {
   readonly chat: SupergroupMessageTarget;
   /** The member, account or bot, to promote. */
@@ -737,12 +721,6 @@ export interface DemoteChatMemberInput {
   /** The administrator, account or bot, to demote. */
   readonly userId: number;
 }
-
-/**
- * A permission a supergroup grants its members, by the Bot API's `ChatPermissions` name.
- * `can_send_media_messages`, which the Bot API derives from the media permissions, is none.
- */
-export type ChatPermission = typeof CHAT_PERMISSIONS[number];
 
 export interface RestrictChatMemberInput {
   readonly chat: SupergroupMessageTarget;

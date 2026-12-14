@@ -1,34 +1,23 @@
-import { Hono } from 'hono';
-
 import {
   stopAccountPollContract,
   stopSupergroupAccountPollContract,
 } from '../../contracts/poll_answers.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import {
   viewPrivateChatMessageForBot,
   viewSupergroupChatMessageForAccount,
 } from './chat_message_view.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
 
 /**
  * Routes through which an account stops the poll it sent in a message of its private chat with a
  * bot or of a supergroup, as TDLib's `stopPoll` does for a user. Each answers with the message,
  * whose poll is now closed.
  */
-export function createPollClosureRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerPollClosureRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     stopAccountPollContract,
-    ({ params: { accountId, botId, messageId } }, context) => {
-      const { polls, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId, messageId } }, { polls, botMessageViews }) => {
       const result = polls.stopAccountPoll({
         accountId,
         chat: { type: 'private', botId },
@@ -44,12 +33,9 @@ export function createPollClosureRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     stopSupergroupAccountPollContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const { polls, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId, messageId } }, { polls, botMessageViews }) => {
       const result = polls.stopAccountPoll({
         accountId,
         chat: { type: 'supergroup', chatId },
@@ -66,8 +52,6 @@ export function createPollClosureRoutes(): Hono<SessionRouteContextTypes> {
       };
     },
   );
-
-  return accountRoutes;
 }
 
 /**

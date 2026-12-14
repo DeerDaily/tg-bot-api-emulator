@@ -19,6 +19,7 @@ import {
   type SupergroupAccessPredicates,
   type SupergroupIdentityPolicy,
 } from '../../types/chat_policy.ts';
+import type { TransactionalRunner } from '../../transactions/session/session_transactions.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type {
@@ -239,10 +240,7 @@ type SupergroupDeletionPolicy =
   & ChatMessageLookup<SupergroupChatKey, SupergroupMessage>;
 
 /** The session's transactions, each of which runs one deletion. */
-interface MessageDeletionTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-}
+type MessageDeletionTransactions = TransactionalRunner;
 
 interface MessageDeletionDependencies {
   readonly accounts: AccountLookup;

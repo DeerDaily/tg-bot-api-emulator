@@ -1,3 +1,7 @@
+import type {
+  CommandTransactions,
+  PublicationEffectTransactions,
+} from '../../transactions/session/session_transactions.ts';
 import type { BotApiUpdate } from '../../types/bot_api.ts';
 import {
   type BotWebhook,
@@ -79,20 +83,11 @@ interface WebhookAttemptTracker {
   beginAttempt(input: BeginWebhookAttemptInput): WebhookAttemptHandle;
 }
 
-/** How a command of the session's transactions ended: executed, or refused once the session ended. */
-type CommandExecution<Result> =
-  | { readonly executed: true; readonly result: Result }
-  | { readonly executed: false; readonly reason: 'session_ended' };
-
 /**
  * The session's transactions, which execute each change a delivery makes, unless it has ended, and
  * run its effects on attempts and replies once the change is published.
  */
-interface WebhookDeliveryTransactions {
-  execute<Result>(command: () => Result): CommandExecution<Result>;
-  /** Runs an effect beyond the session's state once the executing command is published. */
-  runAfterPublication(effect: () => void): void;
-}
+type WebhookDeliveryTransactions = CommandTransactions & PublicationEffectTransactions;
 
 interface WebhookDeliveryServiceDependencies {
   readonly pendingUpdates: PendingUpdateQueue;

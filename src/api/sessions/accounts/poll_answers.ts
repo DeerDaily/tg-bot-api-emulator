@@ -1,5 +1,3 @@
-import { Hono } from 'hono';
-
 import {
   answerAccountPollContract,
   answerSupergroupAccountPollContract,
@@ -9,16 +7,12 @@ import {
   retractSupergroupAccountPollAnswerContract,
 } from '../../contracts/poll_answers.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { refusePrivateChatRequest, refuseSupergroupRequest } from './chat_access_refusals.ts';
 import {
   viewPrivateChatMessageForBot,
   viewSupergroupChatMessageForAccount,
 } from './chat_message_view.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
 
 type Polls = EmulationSession['polls'];
 
@@ -26,15 +20,10 @@ type Polls = EmulationSession['polls'];
  * Routes through which an account reads, sets and retracts its answer to the poll of a message in
  * its private chat with a bot or in a supergroup.
  */
-export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerPollAnswerRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerRead(
     getAccountPollAnswerContract,
-    ({ params: { accountId, botId, messageId } }, context) => {
-      const { polls, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId, messageId } }, { polls, botMessageViews }) => {
       const result = polls.getAccountPollAnswer({
         accountId,
         chat: { type: 'private', botId },
@@ -53,12 +42,12 @@ export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     answerAccountPollContract,
-    ({ params: { accountId, botId, messageId }, body: { option_ids } }, context) => {
-      const { polls, botMessageViews } = context.get('emulationSession');
+    (
+      { params: { accountId, botId, messageId }, body: { option_ids } },
+      { polls, botMessageViews },
+    ) => {
       const result = polls.setAccountPollAnswer({
         accountId,
         chat: { type: 'private', botId },
@@ -78,12 +67,9 @@ export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupAccountPollAnswerContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const { polls, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId, messageId } }, { polls, botMessageViews }) => {
       const result = polls.getAccountPollAnswer({
         accountId,
         chat: { type: 'supergroup', chatId },
@@ -102,12 +88,12 @@ export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     answerSupergroupAccountPollContract,
-    ({ params: { accountId, chatId, messageId }, body: { option_ids } }, context) => {
-      const { polls, botMessageViews } = context.get('emulationSession');
+    (
+      { params: { accountId, chatId, messageId }, body: { option_ids } },
+      { polls, botMessageViews },
+    ) => {
       const result = polls.setAccountPollAnswer({
         accountId,
         chat: { type: 'supergroup', chatId },
@@ -128,12 +114,10 @@ export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
   );
 
   // Retracting chooses no options, as TDLib's `setPollAnswer` does with none.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     retractAccountPollAnswerContract,
-    ({ params: { accountId, botId, messageId } }, context) => {
-      const result = context.get('emulationSession').polls.setAccountPollAnswer({
+    ({ params: { accountId, botId, messageId } }, session) => {
+      const result = session.polls.setAccountPollAnswer({
         accountId,
         chat: { type: 'private', botId },
         messageId,
@@ -143,12 +127,10 @@ export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     retractSupergroupAccountPollAnswerContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const result = context.get('emulationSession').polls.setAccountPollAnswer({
+    ({ params: { accountId, chatId, messageId } }, session) => {
+      const result = session.polls.setAccountPollAnswer({
         accountId,
         chat: { type: 'supergroup', chatId },
         messageId,
@@ -160,8 +142,6 @@ export function createPollAnswerRoutes(): Hono<SessionRouteContextTypes> {
       return refusePollAnswer(result.reason);
     },
   );
-
-  return accountRoutes;
 }
 
 /** A poll an account found, with its own answer. */

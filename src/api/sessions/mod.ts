@@ -1,35 +1,29 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { basePath, matchedRoutes } from 'hono/route';
+import { basePath } from 'hono/route';
 
+import type { ControlOperationContract } from '../contracts/operation_contract.ts';
 import { createSessionContract, deleteSessionContract } from '../contracts/sessions.ts';
 import type { EmulationSession, EmulationSessionOptions } from '../../session/emulation_session.ts';
 import { SESSION_NOT_FOUND_REASON, sessionNotFoundResponse } from '../control_error_response.ts';
-import { registerControlOperation } from '../control_operation_route.ts';
-import { createAccountRoutes } from './accounts/mod.ts';
-import { createBotActivityRoutes } from './bot_activity/mod.ts';
+import {
+  ControlRouteRegistry,
+  createRootControlRegistrar,
+  createSessionControlRegistrar,
+} from '../control_operation_route.ts';
+import { registerAccountRoutes } from './accounts/mod.ts';
+import { registerBotActivityRoutes } from './bot_activity/mod.ts';
 import { createBotApiRoutes } from './bot_api/mod.ts';
-import { createBotRoutes } from './bots/mod.ts';
-import { createFileRoutes } from './files/mod.ts';
-import { createInlineQueryCacheRoutes } from './inline_queries/mod.ts';
-import { createPollRoutes } from './polls/mod.ts';
+import { registerBotRoutes } from './bots/mod.ts';
+import { registerFileRoutes } from './files/mod.ts';
+import { registerInlineQueryCacheRoutes } from './inline_queries/mod.ts';
+import { registerPollRoutes } from './polls/mod.ts';
 import type { SessionRouteContextTypes } from './session_route_context_types.ts';
-import { createSupergroupRoutes } from './supergroups/mod.ts';
-import { createWebResourceRoutes } from './web_resources/mod.ts';
+import { registerSupergroupRoutes } from './supergroups/mod.ts';
+import { registerWebResourceRoutes } from './web_resources/mod.ts';
 
 const SESSION_ID_PARAMETER = 'sessionId';
 const SESSION_PATH = `/:${SESSION_ID_PARAMETER}` as const;
-const ACCOUNT_COLLECTION_PATH = `${SESSION_PATH}/accounts` as const;
-const BOT_COLLECTION_PATH = `${SESSION_PATH}/bots` as const;
 const BOT_API_PATH = `${SESSION_PATH}/bot-api` as const;
-const BOT_ACTIVITY_PATH = `${SESSION_PATH}/bot-activity` as const;
-const FILE_COLLECTION_PATH = `${SESSION_PATH}/files` as const;
-const WEB_RESOURCE_COLLECTION_PATH = `${SESSION_PATH}/web-resources` as const;
-const POLL_COLLECTION_PATH = `${SESSION_PATH}/polls` as const;
-const INLINE_QUERY_COLLECTION_PATH = `${SESSION_PATH}/inline-queries` as const;
-const SUPERGROUP_COLLECTION_PATH = `${SESSION_PATH}/supergroups` as const;
-
-/** The method Hono records for middleware, which `use` registers for every method. */
-const MIDDLEWARE_METHOD = 'ALL';
 
 /** Where the session routes are mounted within the server, as a contract path template. */
 const SESSION_COLLECTION_MOUNT_PATH = '/sessions';
@@ -45,34 +39,38 @@ interface SessionRouteDependencies {
   readonly publicOrigin: string;
 }
 
-export function createSessionRoutes(
-  { sessionLifecycle, publicOrigin }: SessionRouteDependencies,
-): Hono<SessionRouteContextTypes> {
-  const sessionRoutes = new Hono<SessionRouteContextTypes>();
+interface ComposedSessionRoutes {
+  readonly routes: Hono<SessionRouteContextTypes>;
+  readonly registeredOperations: readonly ControlOperationContract[];
+}
 
-  registerControlOperation(
+export function composeSessionRoutes(
+  { sessionLifecycle, publicOrigin }: SessionRouteDependencies,
+): ComposedSessionRoutes {
+  const sessionRoutes = new Hono<SessionRouteContextTypes>();
+  const registry = new ControlRouteRegistry();
+  const rootRegistrar = createRootControlRegistrar(
     sessionRoutes,
     SESSION_COLLECTION_MOUNT_PATH,
-    createSessionContract,
-    ({ body }, context) => {
-      const session = sessionLifecycle.createSession({ uploadProfile: body.upload_profile });
-      const sessionPath = `${basePath(context)}/${session.id}`;
-      return {
-        status: 201,
-        headers: { Location: sessionPath },
-        createdSessionId: session.id,
-        body: {
-          id: session.id,
-          botApiRoot: new URL(`${sessionPath}/bot-api`, publicOrigin).href,
-          uploadProfile: session.uploadProfile,
-        },
-      };
-    },
+    registry,
   );
 
-  registerControlOperation(
-    sessionRoutes,
-    SESSION_COLLECTION_MOUNT_PATH,
+  rootRegistrar.register(createSessionContract, ({ body }, context) => {
+    const session = sessionLifecycle.createSession({ uploadProfile: body.upload_profile });
+    const sessionPath = `${basePath(context)}/${session.id}`;
+    return {
+      status: 201,
+      headers: { Location: sessionPath },
+      createdSessionId: session.id,
+      body: {
+        id: session.id,
+        botApiRoot: new URL(`${sessionPath}/bot-api`, publicOrigin).href,
+        uploadProfile: session.uploadProfile,
+      },
+    };
+  });
+
+  rootRegistrar.register(
     deleteSessionContract,
     ({ params }) =>
       sessionLifecycle.endSession(params.sessionId)
@@ -93,38 +91,28 @@ export function createSessionRoutes(
   sessionRoutes.use(`${BOT_API_PATH}/*`, requireBotApiSession);
   sessionRoutes.route(BOT_API_PATH, createBotApiRoutes());
 
-  const controlSubresourceRoutes: readonly (readonly [
-    path: string,
-    routes: Hono<SessionRouteContextTypes>,
-  ])[] = [
-    [ACCOUNT_COLLECTION_PATH, createAccountRoutes()],
-    [BOT_COLLECTION_PATH, createBotRoutes()],
-    [BOT_ACTIVITY_PATH, createBotActivityRoutes()],
-    [FILE_COLLECTION_PATH, createFileRoutes()],
-    [WEB_RESOURCE_COLLECTION_PATH, createWebResourceRoutes()],
-    [POLL_COLLECTION_PATH, createPollRoutes()],
-    [INLINE_QUERY_COLLECTION_PATH, createInlineQueryCacheRoutes()],
-    [SUPERGROUP_COLLECTION_PATH, createSupergroupRoutes()],
-  ];
-  for (const [path, routes] of controlSubresourceRoutes) {
-    // A method or path that no control route serves reaches `route_not_found` whether or not its
-    // session exists; only a request a route serves needs the session.
-    sessionRoutes.use(
-      `${path}/*`,
-      (context, next) => isServedByRoute(context) ? requireControlSession(context, next) : next(),
-    );
-    sessionRoutes.route(path, routes);
-  }
+  // Every session-scoped control route registers directly on `sessionRoutes` with
+  // `requireControlSession` attached per route, so unmatched paths or methods fall through to
+  // `route_not_found` without running session middleware.
+  const sessionRegistrar = createSessionControlRegistrar(
+    sessionRoutes,
+    SESSION_COLLECTION_MOUNT_PATH,
+    requireControlSession,
+    registry,
+  );
+  registerAccountRoutes(sessionRegistrar);
+  registerBotRoutes(sessionRegistrar);
+  registerBotActivityRoutes(sessionRegistrar);
+  registerFileRoutes(sessionRegistrar);
+  registerWebResourceRoutes(sessionRegistrar);
+  registerPollRoutes(sessionRegistrar);
+  registerInlineQueryCacheRoutes(sessionRegistrar);
+  registerSupergroupRoutes(sessionRegistrar);
 
-  return sessionRoutes;
-}
-
-/**
- * Whether a route registered for the request's method and path serves it, rather than only
- * middleware such as this module's, which Hono registers for every method as `ALL`.
- */
-function isServedByRoute(context: Context): boolean {
-  return matchedRoutes(context).some(({ method }) => method !== MIDDLEWARE_METHOD);
+  return {
+    routes: sessionRoutes,
+    registeredOperations: registry.listRegisteredOperations(),
+  };
 }
 
 /**

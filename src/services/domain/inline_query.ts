@@ -1,4 +1,7 @@
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type {
+  CommandTransactions,
+  EventEmittingTransactions,
+} from '../../transactions/session/session_transactions.ts';
 import type { ChatMembership } from '../../types/chat_membership.ts';
 import type { GeoLocation } from '../../types/geo_location.ts';
 import { parseHttpUrl } from '../../types/http_url.ts';
@@ -292,6 +295,26 @@ type InlineResultWebMediaFailureReason = 'web_media_unavailable' | 'web_media_in
  */
 type InlineResultPermissionFailureReason = 'inline_bots_not_permitted' | 'send_permission_missing';
 
+type CommitInlineQueryResultChoiceResult =
+  | { readonly chosen: true; readonly message: ChatMessage }
+  | { readonly chosen: false; readonly reason: ChooseInlineQueryResultFailureReason };
+
+type PreparedInlineQueryResultChoice =
+  | {
+    readonly ready: true;
+    readonly inlineQuery: InlineQuery;
+    readonly result: InlineQueryResult;
+    readonly content: InlineResultSendingContent;
+  }
+  | {
+    readonly ready: false;
+    readonly reason:
+      | 'inline_query_not_found'
+      | 'inline_query_not_answered'
+      | 'result_not_found'
+      | InlineResultWebMediaFailureReason;
+  };
+
 /**
  * The outcome of choosing a result: its message, why it was refused, or `session_ended` when the
  * session ended while its media was downloaded, which sent and reported nothing.
@@ -347,20 +370,7 @@ interface InlineQueryStore {
 }
 
 /** The session's transactions: each command of the service runs in one, and emits its event into it. */
-interface InlineQueryTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  /**
-   * Executes a command at its commit boundary, after a wait, in a transaction of its own, unless
-   * the session has ended.
-   */
-  execute<Result>(
-    command: () => Result,
-  ):
-    | { readonly executed: true; readonly result: Result }
-    | { readonly executed: false; readonly reason: 'session_ended' };
-  emit(event: ChatDomainEvent): void;
-}
+type InlineQueryTransactions = EventEmittingTransactions & CommandTransactions;
 
 /** Downloads the media that results name by URL, and prepares it as media of the result's kind. */
 interface InlineResultWebMediaFiles {
@@ -596,6 +606,60 @@ export class InlineQueryService {
   }
 
   /**
+   * Read-only preparation for choosing an inline query result: looks up the query and result and
+   * downloads any web media it names by URL without mutating session state. Pass the returned
+   * value to `commitInlineQueryResultChoice` inside a commit-gated transaction.
+   */
+  async prepareInlineQueryResultChoice(
+    input: ChooseInlineQueryResultInput,
+  ): Promise<PreparedInlineQueryResultChoice> {
+    const inlineQuery = this.getAccountInlineQuery(input);
+    if (inlineQuery === undefined) {
+      return { ready: false, reason: 'inline_query_not_found' };
+    }
+    if (inlineQuery.state.status !== 'answered') {
+      return { ready: false, reason: 'inline_query_not_answered' };
+    }
+    const result = findInlineQueryResult(inlineQuery.state.answer, input.resultId);
+    if (result === undefined) {
+      return { ready: false, reason: 'result_not_found' };
+    }
+    const contentPreparation = await this.#prepareSendingContent(
+      result.messageContent,
+      input.signal,
+    );
+    return contentPreparation.prepared
+      ? { ready: true, inlineQuery, result, content: contentPreparation.content }
+      : { ready: false, reason: contentPreparation.reason };
+  }
+
+  /**
+   * Synchronously commits a prepared inline query result choice inside the executing transaction
+   * (or one of its own): sends the result's message and emits `inline_query_result_chosen`
+   * together, or returns why it was refused without changing anything.
+   */
+  commitInlineQueryResultChoice(
+    prepared: PreparedInlineQueryResultChoice,
+  ): CommitInlineQueryResultChoiceResult {
+    return this.#transactions.withinTransaction((): CommitInlineQueryResultChoiceResult => {
+      if (!prepared.ready) {
+        return { chosen: false, reason: prepared.reason };
+      }
+      const sending = this.#sendResult(prepared.inlineQuery, prepared.result, prepared.content);
+      if (!sending.sent) {
+        return { chosen: false, reason: sending.reason };
+      }
+      this.#transactions.emit({
+        type: 'inline_query_result_chosen',
+        inlineQuery: prepared.inlineQuery,
+        resultId: prepared.result.id,
+        message: sending.message,
+      });
+      return { chosen: true, message: sending.message };
+    });
+  }
+
+  /**
    * Sends a result of the bot's answer to the chat where the account typed the query, as the
    * account's message sent through the inline bot, and publishes the choice for the bot. As on
    * Telegram, the account can send a result again, and must still be able to write to the chat.
@@ -608,41 +672,11 @@ export class InlineQueryService {
   async chooseInlineQueryResult(
     input: ChooseInlineQueryResultInput,
   ): Promise<ChooseInlineQueryResultResult> {
-    const inlineQuery = this.getAccountInlineQuery(input);
-    if (inlineQuery === undefined) {
-      return { chosen: false, reason: 'inline_query_not_found' };
-    }
-    if (inlineQuery.state.status !== 'answered') {
-      return { chosen: false, reason: 'inline_query_not_answered' };
-    }
-    const result = findInlineQueryResult(inlineQuery.state.answer, input.resultId);
-    if (result === undefined) {
-      return { chosen: false, reason: 'result_not_found' };
-    }
-
-    const contentPreparation = await this.#prepareSendingContent(
-      result.messageContent,
-      input.signal,
-    );
-    // Once the download has ended, the choice executes as a command of the session: the result's
+    const prepared = await this.prepareInlineQueryResultChoice(input);
+    // Once preparation has ended, the choice executes as a command of the session: the result's
     // message and the bot's news of the choice commit together, or neither does, and nothing is
     // sent or reported once the session has ended.
-    const choice = this.#transactions.execute((): ChooseInlineQueryResultResult => {
-      if (!contentPreparation.prepared) {
-        return { chosen: false, reason: contentPreparation.reason };
-      }
-      const sending = this.#sendResult(inlineQuery, result, contentPreparation.content);
-      if (!sending.sent) {
-        return { chosen: false, reason: sending.reason };
-      }
-      this.#transactions.emit({
-        type: 'inline_query_result_chosen',
-        inlineQuery,
-        resultId: result.id,
-        message: sending.message,
-      });
-      return { chosen: true, message: sending.message };
-    });
+    const choice = this.#transactions.execute(() => this.commitInlineQueryResultChoice(prepared));
     return choice.executed ? choice.result : { chosen: false, reason: 'session_ended' };
   }
 

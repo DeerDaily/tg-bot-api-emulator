@@ -1,5 +1,3 @@
-import { Hono } from 'hono';
-
 import type {
   ControlOperationRefusal,
   ControlOperationResponse,
@@ -15,12 +13,8 @@ import {
 } from '../../contracts/supergroups.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import type { Supergroup } from '../../../types/virtual_chat.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { presentChatInviteLinkUsage, presentChatJoinRequest } from '../invite_link_presentation.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
 
 type ChatAdmission = EmulationSession['chatAdmission'];
 type SharedChatAdministration = EmulationSession['sharedChatAdministration'];
@@ -30,15 +24,11 @@ type SharedChatAdministration = EmulationSession['sharedChatAdministration'];
  * members it adds or removes, chats it joins by invite link, the owner's invite links and join
  * requests, and the join requests an administrator decides.
  */
-export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerSupergroupMembershipRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     createSupergroupContract,
-    ({ params, body }, context) => {
-      const result = context.get('emulationSession').sharedChatAdministration.createSupergroup({
+    ({ params, body }, session) => {
+      const result = session.sharedChatAdministration.createSupergroup({
         creatorAccountId: params.accountId,
         title: body.title,
         ...(body.username === undefined ? {} : { username: body.username }),
@@ -64,12 +54,9 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
 
   // The account joins a public supergroup by itself when it names itself, and otherwise adds the
   // member as the owner.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     addSupergroupMemberContract,
-    ({ params: { accountId, chatId, userId } }, context) => {
-      const { chatAdmission, sharedChatAdministration } = context.get('emulationSession');
+    ({ params: { accountId, chatId, userId } }, { chatAdmission, sharedChatAdministration }) => {
       return userId === accountId
         ? joinPublicSupergroup(chatAdmission, accountId, chatId)
         : addChatMember(sharedChatAdministration, accountId, chatId, userId);
@@ -77,12 +64,9 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
   );
 
   // The account leaves when it names itself, and otherwise removes the member as the owner.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     removeSupergroupMemberContract,
-    ({ params: { accountId, chatId, userId } }, context) => {
-      const { sharedChatAdministration } = context.get('emulationSession');
+    ({ params: { accountId, chatId, userId } }, { sharedChatAdministration }) => {
       return userId === accountId
         ? leaveChat(sharedChatAdministration, accountId, chatId)
         : removeChatMember(sharedChatAdministration, accountId, chatId, userId);
@@ -90,12 +74,10 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
   );
 
   // The account joins the chat an invite link leads to, or requests to join it.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     joinChatByInviteLinkContract,
-    ({ params, body }, context) => {
-      const result = context.get('emulationSession').chatAdmission.joinChatByInviteLink({
+    ({ params, body }, session) => {
+      const result = session.chatAdmission.joinChatByInviteLink({
         accountId: params.accountId,
         inviteLinkUrl: body.invite_link,
       });
@@ -127,12 +109,10 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
   );
 
   // The owner inspects the supergroup's invite links and how many members joined through each.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupInviteLinksContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const result = context.get('emulationSession').chatAdmission.getInviteLinksForAccount({
+    ({ params: { accountId, chatId } }, session) => {
+      const result = session.chatAdmission.getInviteLinksForAccount({
         accountId,
         chatId,
       });
@@ -143,12 +123,10 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
   );
 
   // The owner inspects the pending requests to join the supergroup.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getSupergroupJoinRequestsContract,
-    ({ params: { accountId, chatId } }, context) => {
-      const result = context.get('emulationSession').chatAdmission.getJoinRequestsForAccount({
+    ({ params: { accountId, chatId } }, session) => {
+      const result = session.chatAdmission.getJoinRequestsForAccount({
         accountId,
         chatId,
       });
@@ -159,12 +137,10 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
   );
 
   // The owner or an administrator with `can_invite_users` approves or declines a pending request.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     decideSupergroupJoinRequestContract,
-    ({ params: { accountId, chatId, userId }, body }, context) => {
-      const result = context.get('emulationSession').chatAdmission.decideJoinRequestAsAccount({
+    ({ params: { accountId, chatId, userId }, body }, session) => {
+      const result = session.chatAdmission.decideJoinRequestAsAccount({
         deciderAccountId: accountId,
         chatId,
         userId,
@@ -192,8 +168,6 @@ export function createSupergroupMembershipRoutes(): Hono<SessionRouteContextType
       }
     },
   );
-
-  return accountRoutes;
 }
 
 function joinPublicSupergroup(
