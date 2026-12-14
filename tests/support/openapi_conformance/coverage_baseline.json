@@ -1,0 +1,808 @@
+{
+  "exercisedStatusCodesByOperation": {
+    "abandonCheckoutAttempt": [
+      200,
+      404,
+      409
+    ],
+    "addSupergroupMember": [
+      204,
+      400,
+      403,
+      404
+    ],
+    "answerAccountPoll": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "answerCallbackQuery": [
+      200,
+      400
+    ],
+    "answerInlineQuery": [
+      200,
+      400
+    ],
+    "answerPreCheckoutQuery": [
+      200,
+      400
+    ],
+    "answerSupergroupAccountPoll": [
+      200,
+      403,
+      404,
+      409
+    ],
+    "approveChatJoinRequest": [
+      200,
+      400,
+      403
+    ],
+    "banChatMember": [
+      200,
+      400,
+      503
+    ],
+    "blockBot": [
+      204,
+      400,
+      404
+    ],
+    "changeSupergroupDescription": [
+      204,
+      409
+    ],
+    "changeSupergroupTitle": [
+      204,
+      400,
+      403
+    ],
+    "chooseInlineQueryResult": [
+      201,
+      400,
+      403,
+      404,
+      409,
+      422,
+      502
+    ],
+    "completeCheckoutAttempt": [
+      200,
+      404,
+      409
+    ],
+    "copyMessage": [
+      200,
+      400,
+      403
+    ],
+    "copyMessages": [
+      200,
+      400
+    ],
+    "createAccount": [
+      201,
+      400,
+      404
+    ],
+    "createBot": [
+      201,
+      400,
+      409
+    ],
+    "createChatInviteLink": [
+      200,
+      400,
+      403
+    ],
+    "createSession": [
+      201,
+      400
+    ],
+    "createSupergroup": [
+      201,
+      400,
+      404,
+      409
+    ],
+    "decideSupergroupJoinRequest": [
+      204,
+      400,
+      403,
+      404,
+      409
+    ],
+    "declineChatJoinRequest": [
+      200,
+      400
+    ],
+    "deleteAccountMessage": [
+      204,
+      400,
+      404
+    ],
+    "deleteMessage": [
+      200,
+      400,
+      403
+    ],
+    "deleteMessages": [
+      200,
+      400
+    ],
+    "deleteMyCommands": [
+      200,
+      400
+    ],
+    "deleteSession": [
+      204,
+      404
+    ],
+    "deleteSupergroupAccountMessage": [
+      204,
+      400,
+      403,
+      404
+    ],
+    "deleteWebhook": [
+      200,
+      400
+    ],
+    "demoteSupergroupMember": [
+      204,
+      403,
+      409
+    ],
+    "downloadBotFile": [
+      200,
+      404
+    ],
+    "downloadFile": [
+      200,
+      404
+    ],
+    "editAccountMessage": [
+      200,
+      400,
+      404
+    ],
+    "editChatInviteLink": [
+      200,
+      400,
+      403,
+      500,
+      503
+    ],
+    "editMessageCaption": [
+      200,
+      400
+    ],
+    "editMessageMedia": [
+      200,
+      400,
+      413
+    ],
+    "editMessageReplyMarkup": [
+      200,
+      400
+    ],
+    "editMessageText": [
+      200,
+      400,
+      403
+    ],
+    "editSupergroupAccountMessage": [
+      200,
+      400,
+      403,
+      404
+    ],
+    "expireChatInviteLink": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "expireCheckoutAttempt": [
+      200,
+      404,
+      409
+    ],
+    "expireInlineAnswerCache": [
+      204,
+      404,
+      409
+    ],
+    "expireJoinRequesterContact": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "expirePoll": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "expirePrivateChatAction": [
+      204,
+      400,
+      404
+    ],
+    "expirePrivateMessageDraft": [
+      204,
+      400,
+      404,
+      409
+    ],
+    "expireSupergroupChatAction": [
+      204,
+      400,
+      403,
+      404
+    ],
+    "expireSupergroupMemberRestriction": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "expireWebhookAttempt": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "exportChatInviteLink": [
+      200,
+      400,
+      403
+    ],
+    "forwardMessage": [
+      200,
+      400
+    ],
+    "forwardMessages": [
+      200,
+      400
+    ],
+    "getAccountPollAnswer": [
+      200,
+      404
+    ],
+    "getCallbackQuery": [
+      200,
+      400,
+      404
+    ],
+    "getChat": [
+      200,
+      400,
+      403
+    ],
+    "getChatAdministrators": [
+      200,
+      400
+    ],
+    "getChatMember": [
+      200,
+      400
+    ],
+    "getChatMemberCount": [
+      200,
+      400
+    ],
+    "getChatMenuButton": [
+      200,
+      400
+    ],
+    "getCheckoutAttempt": [
+      200,
+      404
+    ],
+    "getFile": [
+      200,
+      400
+    ],
+    "getInlineQuery": [
+      200,
+      400,
+      404
+    ],
+    "getMe": [
+      200,
+      400,
+      401,
+      429,
+      500,
+      503
+    ],
+    "getMyCommands": [
+      200,
+      400
+    ],
+    "getMyDefaultAdministratorRights": [
+      200,
+      400
+    ],
+    "getMyDescription": [
+      200
+    ],
+    "getMyShortDescription": [
+      200,
+      400
+    ],
+    "getPrivateChatActions": [
+      200,
+      404
+    ],
+    "getPrivateChatBotCommands": [
+      200,
+      400,
+      404
+    ],
+    "getPrivateChatMenuButton": [
+      200
+    ],
+    "getPrivateChatNotifications": [
+      200,
+      400
+    ],
+    "getPrivateChatReplyInterface": [
+      200,
+      404
+    ],
+    "getPrivateMessageDraft": [
+      200,
+      400
+    ],
+    "getPrivateMessageHistory": [
+      200,
+      400,
+      404
+    ],
+    "getPrivatePinnedMessages": [
+      200,
+      404
+    ],
+    "getSupergroupAccountPollAnswer": [
+      200,
+      403
+    ],
+    "getSupergroupAdministrators": [
+      200,
+      400,
+      403,
+      404
+    ],
+    "getSupergroupBotCommands": [
+      200,
+      400,
+      403,
+      404
+    ],
+    "getSupergroupChatActions": [
+      200
+    ],
+    "getSupergroupInviteLinks": [
+      200,
+      403,
+      404
+    ],
+    "getSupergroupJoinRequests": [
+      200
+    ],
+    "getSupergroupMessageHistory": [
+      200,
+      400,
+      403
+    ],
+    "getSupergroupMessageReactions": [
+      200,
+      400,
+      403,
+      404
+    ],
+    "getSupergroupNotifications": [
+      200,
+      403
+    ],
+    "getSupergroupPinnedMessages": [
+      200,
+      403,
+      404
+    ],
+    "getSupergroupReplyInterface": [
+      200,
+      403,
+      404
+    ],
+    "getUpdates": [
+      200,
+      400,
+      401,
+      404,
+      409,
+      500,
+      503
+    ],
+    "getWebhookDelivery": [
+      200,
+      400,
+      404
+    ],
+    "getWebhookInfo": [
+      200,
+      400
+    ],
+    "joinChatByInviteLink": [
+      200,
+      400,
+      403,
+      404,
+      409,
+      410
+    ],
+    "leaveChat": [
+      200,
+      400,
+      403
+    ],
+    "liftSupergroupMemberRestriction": [
+      204,
+      403,
+      409
+    ],
+    "listRateLimitResponses": [
+      200,
+      400
+    ],
+    "listServerErrorResponses": [
+      200,
+      400,
+      404
+    ],
+    "listWebhookAttempts": [
+      200,
+      400,
+      404
+    ],
+    "pinChatMessage": [
+      200,
+      400,
+      403
+    ],
+    "pinPrivateMessage": [
+      204,
+      400,
+      404,
+      409
+    ],
+    "pinSupergroupMessage": [
+      204,
+      400,
+      403,
+      404,
+      409
+    ],
+    "pressCallbackButton": [
+      201,
+      400,
+      404
+    ],
+    "pressReplyKeyboardButton": [
+      201,
+      400,
+      403,
+      404,
+      409
+    ],
+    "promoteChatMember": [
+      200,
+      400
+    ],
+    "promoteSupergroupMember": [
+      204,
+      400,
+      403,
+      404,
+      409
+    ],
+    "protectSupergroupContent": [
+      204,
+      403
+    ],
+    "queueRateLimitResponses": [
+      201,
+      400,
+      404
+    ],
+    "queueServerErrorResponses": [
+      201,
+      400,
+      404
+    ],
+    "readBotActivity": [
+      200,
+      400,
+      404
+    ],
+    "registerWebResource": [
+      201,
+      400
+    ],
+    "releaseWebhookRetry": [
+      200,
+      400,
+      404,
+      409
+    ],
+    "removeSupergroupAccountMessageReaction": [
+      204,
+      403
+    ],
+    "removeSupergroupMember": [
+      204,
+      400,
+      403,
+      404,
+      409
+    ],
+    "restrictChatMember": [
+      200,
+      400
+    ],
+    "restrictSupergroupMember": [
+      204,
+      400,
+      403,
+      404,
+      409
+    ],
+    "retractAccountPollAnswer": [
+      204,
+      400,
+      409
+    ],
+    "retractSupergroupAccountPollAnswer": [
+      204,
+      400,
+      409
+    ],
+    "revokeChatInviteLink": [
+      200,
+      400,
+      401,
+      403,
+      500,
+      503
+    ],
+    "sendAccountMediaGroup": [
+      201,
+      400
+    ],
+    "sendAccountMessage": [
+      201,
+      400,
+      403,
+      404,
+      409
+    ],
+    "sendAudio": [
+      200,
+      400
+    ],
+    "sendChatAction": [
+      200,
+      400,
+      403
+    ],
+    "sendContact": [
+      200,
+      400
+    ],
+    "sendDocument": [
+      200,
+      400,
+      413
+    ],
+    "sendInlineQuery": [
+      201,
+      400,
+      404,
+      409
+    ],
+    "sendInvoice": [
+      200,
+      400,
+      403
+    ],
+    "sendLocation": [
+      200,
+      400
+    ],
+    "sendMediaGroup": [
+      200,
+      400
+    ],
+    "sendMessage": [
+      200,
+      400,
+      401,
+      403,
+      429,
+      500,
+      503
+    ],
+    "sendMessageDraft": [
+      200,
+      400,
+      403
+    ],
+    "sendPhoto": [
+      200,
+      400,
+      413
+    ],
+    "sendPoll": [
+      200,
+      400
+    ],
+    "sendRichMessage": [
+      200,
+      400,
+      413
+    ],
+    "sendSticker": [
+      200,
+      400
+    ],
+    "sendVideo": [
+      200,
+      400,
+      413
+    ],
+    "sendVoice": [
+      200,
+      400,
+      413
+    ],
+    "setChatAdministratorCustomTitle": [
+      200,
+      400
+    ],
+    "setChatDescription": [
+      200,
+      400
+    ],
+    "setChatMenuButton": [
+      200,
+      400
+    ],
+    "setChatPermissions": [
+      200,
+      400
+    ],
+    "setChatTitle": [
+      200,
+      400
+    ],
+    "setMessageReaction": [
+      200,
+      400,
+      403,
+      500,
+      503
+    ],
+    "setMyCommands": [
+      200,
+      400,
+      403
+    ],
+    "setMyDefaultAdministratorRights": [
+      200,
+      400
+    ],
+    "setMyDescription": [
+      200,
+      400,
+      404
+    ],
+    "setMyShortDescription": [
+      200,
+      400
+    ],
+    "setSupergroupAccountMessageReaction": [
+      200,
+      400,
+      403,
+      404,
+      409
+    ],
+    "setSupergroupCustomTitle": [
+      204,
+      400,
+      403,
+      409
+    ],
+    "setSupergroupDefaultPermissions": [
+      204,
+      400,
+      403
+    ],
+    "setWebhook": [
+      200,
+      400
+    ],
+    "setWebhookDelivery": [
+      200,
+      400
+    ],
+    "stopAccountPoll": [
+      200,
+      400,
+      403,
+      404
+    ],
+    "stopPoll": [
+      200,
+      400
+    ],
+    "stopPrivateMessageDraft": [
+      204,
+      400,
+      403,
+      404,
+      409
+    ],
+    "stopSupergroupAccountPoll": [
+      200,
+      400,
+      403,
+      404,
+      409
+    ],
+    "submitCheckout": [
+      201,
+      400,
+      404,
+      409
+    ],
+    "unbanChatMember": [
+      200,
+      400
+    ],
+    "unblockBot": [
+      204,
+      400,
+      404
+    ],
+    "unpinAllChatMessages": [
+      200,
+      400,
+      403
+    ],
+    "unpinChatMessage": [
+      200,
+      400,
+      403
+    ],
+    "unpinPrivateMessage": [
+      204,
+      404,
+      409
+    ],
+    "unpinSupergroupMessage": [
+      204,
+      403,
+      404,
+      409
+    ],
+    "unprotectSupergroupContent": [
+      204
+    ]
+  }
+}

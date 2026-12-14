@@ -96,8 +96,13 @@ domain, such as the user ID range.
   [checking the emitted Bot API objects' types](tests/bot_api_type_conformance_test.ts) against
   grammY's types at a pinned version, with the known deviations listed there.
 - `deno task openapi:lint` — lint the OpenAPI description with Redocly's recommended rules
-- `deno task openapi:coverage` — run the tests and report which documented operations and statuses
-  they exercised
+- `deno task openapi:coverage` — run the tests, report which documented operations and statuses they
+  exercised, and fail closed on missing/empty captures, conformance departures, any operation with a
+  documented 2xx response missing a conforming 2xx exchange, or any regression against
+  [the committed coverage baseline](tests/support/openapi_conformance/coverage_baseline.json)
+- `deno task openapi:coverage:update-baseline` — run the full coverage capture locally and
+  regenerate `tests/support/openapi_conformance/coverage_baseline.json` after intentional API or
+  test-coverage changes (never run in CI; review the baseline diff before committing)
 - `deno task architecture:check` — check that imports respect the layer boundaries and have no
   runtime import cycles, as set in `.fallowrc.json`
 - `deno task dead-code:check` — check for unused files, unused exports/types, and duplicate exports
