@@ -29,6 +29,8 @@ jobs:
             task: architecture:check
           - task_name: dead-code:check
             task: dead-code:check
+          - task_name: indexed-access:check
+            task: indexed-access:check
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,7 +38,7 @@ jobs:
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version: '2.9.9'
 
       - name: ${{ matrix.task_name }}
         run: deno task ${{ matrix.task }}
