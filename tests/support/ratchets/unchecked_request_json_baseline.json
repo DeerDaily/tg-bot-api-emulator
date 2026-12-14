@@ -3,7 +3,6 @@
     "tests/account_creation_api_test.ts": 7,
     "tests/audio_api_test.ts": 6,
     "tests/bot_activity_parameter_patterns_api_test.ts": 3,
-    "tests/bot_api_call_recording_test.ts": 1,
     "tests/bot_api_method_answer_test.ts": 1,
     "tests/bot_server_error_api_test.ts": 11,
     "tests/bot_to_bot_communication_api_test.ts": 2,
