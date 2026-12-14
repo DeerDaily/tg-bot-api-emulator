@@ -83,7 +83,7 @@ Deno.test('the client guide API index matches every public client operation, exp
   }
 });
 
-Deno.test('AST member extractor classifies class methods, callable fields, accessors, static members, and interface members', () => {
+Deno.test('AST member extractor classifies class methods, parameter properties, accessors, computed keys, static members, and interface members', () => {
   const classSource = [
     'export class SampleClient {',
     '  #secret = 1;',
@@ -91,7 +91,14 @@ Deno.test('AST member extractor classifies class methods, callable fields, acces
     '  protected internal = 3;',
     '  readonly tag = "v1";',
     '  readonly ping = () => Promise.resolve(true);',
-    '  constructor() {}',
+    '  constructor(',
+    '    public readonly serverRoot: string,',
+    '    readonly implicitPublic: number = 1,',
+    '    private readonly secretArg: string = "",',
+    '    protected readonly internalArg: string = "",',
+    '  ) {',
+    '    void [this.serverRoot, this.implicitPublic, this.secretArg, this.internalArg];',
+    '  }',
     '  get status(): string { return "ok"; }',
     '  async createSession(): Promise<void> {}',
     '  createSession_2(): void {}',
@@ -104,7 +111,7 @@ Deno.test('AST member extractor classifies class methods, callable fields, acces
     extractExportedMembersFromSource('sample.ts', classSource, 'class', 'SampleClient'),
     {
       methods: ['createSession', 'createSession_2', 'ping'],
-      properties: ['status', 'tag'],
+      properties: ['implicitPublic', 'serverRoot', 'status', 'tag'],
     },
   );
 
@@ -120,21 +127,121 @@ Deno.test('AST member extractor classifies class methods, callable fields, acces
     'Unsupported static public member',
   );
 
-  // Interfaces distinguish methods/callable properties from data properties and deduplicate overloads.
+  // Computed class method and property keys (e.g. `[ping]()`) are rejected even when Deno AST reports computed: false.
+  const computedClassMethodSource = [
+    "const ping = 'pong' as const;",
+    'export class ComputedMethodClient {',
+    '  [ping](): boolean { return true; }',
+    '}',
+  ].join('\n');
+  assertThrows(
+    () =>
+      extractExportedMembersFromSource(
+        'computed_method.ts',
+        computedClassMethodSource,
+        'class',
+        'ComputedMethodClient',
+      ),
+    Error,
+    'Unsupported computed public method',
+  );
+
+  const computedClassPropertySource = [
+    "const key = 'value' as const;",
+    'export class ComputedPropertyClient {',
+    '  readonly [key] = 1;',
+    '}',
+  ].join('\n');
+  assertThrows(
+    () =>
+      extractExportedMembersFromSource(
+        'computed_prop.ts',
+        computedClassPropertySource,
+        'class',
+        'ComputedPropertyClient',
+      ),
+    Error,
+    'Unsupported computed public property',
+  );
+
+  // Interfaces classify getters/setters as properties, callable fields as methods, and deduplicate overloads.
   const interfaceSource = [
-    'export interface SampleSession {',
-    '  readonly id: string;',
+    'export interface SampleCursor {',
+    '  get position(): number;',
+    '  set position(value: number);',
+    '  readonly tag: string;',
     '  readonly run: () => Promise<void>;',
     '  fetch(id: number): Promise<void>;',
     '  fetch(id: string): Promise<void>;',
     '}',
   ].join('\n');
   assertEquals(
-    extractExportedMembersFromSource('iface.ts', interfaceSource, 'interface', 'SampleSession'),
+    extractExportedMembersFromSource('iface.ts', interfaceSource, 'interface', 'SampleCursor'),
     {
       methods: ['fetch', 'run'],
-      properties: ['id'],
+      properties: ['position', 'tag'],
     },
+  );
+
+  // End-to-end fixture: extracted interface getters and direct account properties feed directly into parity checking.
+  const accountMembers = extractExportedMembersFromSource(
+    'account.ts',
+    'export interface VirtualAccountClient { readonly tag: string; sendMessage(): Promise<void>; }',
+    'interface',
+    'VirtualAccountClient',
+  );
+  const cursorMembers = extractExportedMembersFromSource(
+    'cursor.ts',
+    'export interface BotActivityCursor { get position(): number; next(): Promise<void>; }',
+    'interface',
+    'BotActivityCursor',
+  );
+  const derivedInventory: ClientApiInventory = {
+    requiredEntries: new Set([
+      ...accountMembers.methods.map((m) => `account.${m}`),
+      ...accountMembers.properties.map((p) => `account-prop:${p}`),
+      ...cursorMembers.methods.map((m) => `cursor.${m}`),
+      ...cursorMembers.properties.map((p) => `cursor-prop:${p}`),
+      'helper:latest',
+      'error:EmulationClientError',
+    ]),
+    errorNames: new Set(['EmulationClientError']),
+  };
+  const derivedMarkdown = [
+    '## Bot activity',
+    '',
+    '| Operation | Purpose | Guide |',
+    '| --- | --- | --- |',
+    '| `cursor.position` | Current position | [G](g.md) |',
+    '| `cursor.next()` | Next entry | [G](g.md) |',
+    '',
+    '## Account: messages',
+    '',
+    '| Operation | Purpose | Guide |',
+    '| --- | --- | --- |',
+    '| `account.tag` | Direct account property | [G](g.md) |',
+    '| `sendMessage` | Sends text | [G](g.md) |',
+    '',
+    '## Helpers and constants',
+    '',
+    '| Operation | Purpose | Guide |',
+    '| --- | --- | --- |',
+    '| `latest()` | Latest | [G](g.md) |',
+    '',
+    '## Errors',
+    '',
+    '| Error | Raised when | Guide |',
+    '| --- | --- | --- |',
+    '| `EmulationClientError` | Error | [G](g.md) |',
+  ].join('\n');
+  assertEquals(checkApiIndexParity(derivedMarkdown, derivedInventory), []);
+  // Documenting getter `cursor.position` as a method call `cursor.position()` fails parity.
+  assertEquals(
+    checkApiIndexParity(
+      derivedMarkdown.replace('`cursor.position`', '`cursor.position()`'),
+      derivedInventory,
+    ).some((msg) => msg.includes('cursor-prop:position')),
+    true,
   );
 });
 
@@ -345,6 +452,25 @@ Deno.test('API-index parity checker detects missing, stale, hidden, misowned, du
   );
   assertEquals(
     checkApiIndexParity(duplicateRow, inventory).some((msg) => msg.includes('Duplicate entry')),
+    true,
+  );
+
+  // 11. Inline code span containing `<!--` does not open a comment or hide subsequent tables.
+  const inlineCommentOpenerWithStaleTable = [
+    validIndex,
+    '',
+    'The comment opener is `<!--`.',
+    '',
+    '## Account: extra',
+    '',
+    '| Operation | Purpose | Guide |',
+    '| --- | --- | --- |',
+    '| `ghostMethod` | Stale after inline code | [G](g.md) |',
+  ].join('\n');
+  assertEquals(
+    checkApiIndexParity(inlineCommentOpenerWithStaleTable, inventory).some((msg) =>
+      msg.includes('account.ghostMethod')
+    ),
     true,
   );
 });
@@ -599,21 +725,41 @@ function parseApiIndexTables(markdown: string): ParsedApiIndex {
 function stripHtmlCommentsFromLine(
   line: string,
 ): { readonly visibleText: string; readonly opensMultilineComment: boolean } {
-  let remaining = line;
   let visible = '';
-  while (remaining.length > 0) {
-    const start = remaining.indexOf('<!--');
-    if (start === -1) {
-      visible += remaining;
-      return { visibleText: visible, opensMultilineComment: false };
+  let index = 0;
+
+  while (index < line.length) {
+    if (line[index] === '`') {
+      // Preserve inline code spans verbatim so literal `<!--` inside backticks never opens a comment.
+      let fenceEnd = index;
+      while (fenceEnd < line.length && line[fenceEnd] === '`') {
+        fenceEnd++;
+      }
+      const tickRun = line.slice(index, fenceEnd);
+      const closing = line.indexOf(tickRun, fenceEnd);
+      if (closing !== -1) {
+        visible += line.slice(index, closing + tickRun.length);
+        index = closing + tickRun.length;
+        continue;
+      }
+      visible += tickRun;
+      index = fenceEnd;
+      continue;
     }
-    visible += remaining.slice(0, start);
-    const end = remaining.indexOf('-->', start + 4);
-    if (end === -1) {
-      return { visibleText: visible, opensMultilineComment: true };
+
+    if (line.startsWith('<!--', index)) {
+      const end = line.indexOf('-->', index + 4);
+      if (end === -1) {
+        return { visibleText: visible, opensMultilineComment: true };
+      }
+      index = end + 3;
+      continue;
     }
-    remaining = remaining.slice(end + 3);
+
+    visible += line[index] ?? '';
+    index++;
   }
+
   return { visibleText: visible, opensMultilineComment: false };
 }
 
@@ -715,6 +861,13 @@ function classifyIndexCodeSpan(
     const errorMatch = /^([A-Z][A-Za-z0-9_]*Error)$/.exec(span);
     if (errorMatch !== null && errorMatch[1] !== undefined) {
       topicalErrorReferences.push({ name: errorMatch[1], line: lineNumber });
+      return;
+    }
+    const accountReceiverMatch = /^account\.([A-Za-z_][A-Za-z0-9_]*)(\([^)]*\))?$/.exec(span);
+    if (accountReceiverMatch !== null && accountReceiverMatch[1] !== undefined) {
+      const member = accountReceiverMatch[1];
+      const isCall = accountReceiverMatch[2] !== undefined;
+      recordAuthoritative(isCall ? `account.${member}` : `account-prop:${member}`);
       return;
     }
     const methodMatch = /^([a-z][A-Za-z0-9_]*)(?:\([^)]*\))?$/.exec(span);
@@ -862,6 +1015,7 @@ function extractExportedMembersFromSource(
                   foundDeclaration = true;
                   collectClassMembers(
                     declaration,
+                    source,
                     sourcePath,
                     declarationName,
                     methods,
@@ -906,6 +1060,7 @@ function extractExportedMembersFromSource(
 
 function collectClassMembers(
   declaration: Deno.lint.ClassDeclaration,
+  source: string,
   sourcePath: string,
   declarationName: string,
   methods: Set<string>,
@@ -916,7 +1071,18 @@ function collectClassMembers(
     if (member.type === 'StaticBlock') continue;
 
     if (member.type === 'MethodDefinition') {
-      if (member.kind === 'constructor') continue;
+      if (member.kind === 'constructor') {
+        collectConstructorParameterProperties(
+          member,
+          source,
+          sourcePath,
+          declarationName,
+          methods,
+          properties,
+          errors,
+        );
+        continue;
+      }
       if (
         member.accessibility === 'private' ||
         member.accessibility === 'protected' ||
@@ -928,7 +1094,11 @@ function collectClassMembers(
         errors.push(`Unsupported static public member on ${declarationName} in ${sourcePath}`);
         continue;
       }
-      if (member.computed || member.key.type !== 'Identifier') {
+      if (
+        member.computed ||
+        member.key.type !== 'Identifier' ||
+        hasBracketedComputedKeyInSource(source, member.range, member.key.range)
+      ) {
         errors.push(`Unsupported computed public method on ${declarationName} in ${sourcePath}`);
         continue;
       }
@@ -952,7 +1122,11 @@ function collectClassMembers(
         errors.push(`Unsupported static public property on ${declarationName} in ${sourcePath}`);
         continue;
       }
-      if (member.computed || member.key.type !== 'Identifier') {
+      if (
+        member.computed ||
+        member.key.type !== 'Identifier' ||
+        hasBracketedComputedKeyInSource(source, member.range, member.key.range)
+      ) {
         errors.push(`Unsupported computed public property on ${declarationName} in ${sourcePath}`);
         continue;
       }
@@ -973,6 +1147,76 @@ function collectClassMembers(
   }
 }
 
+function collectConstructorParameterProperties(
+  constructorMethod: Deno.lint.MethodDefinition,
+  source: string,
+  sourcePath: string,
+  declarationName: string,
+  methods: Set<string>,
+  properties: Set<string>,
+  errors: string[],
+): void {
+  const params = constructorMethod.value.params;
+  for (const param of params) {
+    if (param.type !== 'TSParameterProperty') continue;
+    if (isPrivateOrProtectedParameterProperty(param, source)) {
+      continue;
+    }
+    const target = param.parameter.type === 'AssignmentPattern'
+      ? param.parameter.left
+      : param.parameter;
+    if (target.type !== 'Identifier') {
+      errors.push(
+        `Unsupported constructor parameter property on ${declarationName} in ${sourcePath}`,
+      );
+      continue;
+    }
+    const isCallable = target.typeAnnotation?.typeAnnotation.type === 'TSFunctionType';
+    if (isCallable) {
+      methods.add(target.name);
+    } else {
+      properties.add(target.name);
+    }
+  }
+}
+
+/**
+ * Guards against a Deno AST quirk where `TSParameterProperty.accessibility` can be omitted: check
+ * the AST field first, then inspect modifier tokens between any decorators and the parameter name.
+ */
+function isPrivateOrProtectedParameterProperty(
+  param: Deno.lint.TSParameterProperty,
+  source: string,
+): boolean {
+  if (param.accessibility === 'private' || param.accessibility === 'protected') {
+    return true;
+  }
+  const lastDecorator = param.decorators?.at(-1);
+  const modifierStart = lastDecorator !== undefined ? lastDecorator.range[1] : param.range[0];
+  const modifiers = stripTypeScriptComments(source.slice(modifierStart, param.parameter.range[0]))
+    .trim()
+    .split(/\s+/);
+  return modifiers.includes('private') || modifiers.includes('protected');
+}
+
+/**
+ * Guards against a Deno AST quirk where class computed keys such as `[ping]()` or `readonly [key]`
+ * can report `computed: false` with an `Identifier` key: inspect the prefix before the key span in
+ * source text.
+ */
+function hasBracketedComputedKeyInSource(
+  source: string,
+  memberRange: readonly [number, number],
+  keyRange: readonly [number, number],
+): boolean {
+  const prefix = stripTypeScriptComments(source.slice(memberRange[0], keyRange[0])).trimEnd();
+  return prefix.endsWith('[');
+}
+
+function stripTypeScriptComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' ');
+}
+
 function collectInterfaceMembers(
   declaration: Deno.lint.TSInterfaceDeclaration,
   sourcePath: string,
@@ -987,7 +1231,11 @@ function collectInterfaceMembers(
         errors.push(`Unsupported computed method signature on ${declarationName} in ${sourcePath}`);
         continue;
       }
-      methods.add(member.key.name);
+      if (member.kind === 'get' || member.kind === 'set') {
+        properties.add(member.key.name);
+      } else {
+        methods.add(member.key.name);
+      }
       continue;
     }
     if (member.type === 'TSPropertySignature') {

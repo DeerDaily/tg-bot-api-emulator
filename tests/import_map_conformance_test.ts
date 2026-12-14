@@ -12,7 +12,6 @@ const REPO_ROOT_URL = new URL('../', import.meta.url);
 const SCAN_ROOTS = ['src', 'clients', 'tests'] as const;
 
 const RAW_GRAMMY_PATH_PATTERN = /^\/gh\/grammyjs\/grammy(?:[@/]|$)/i;
-const RAW_JSR_SCHEME_PATTERN = /^jsr:\/*/i;
 const RAW_STD_ASSERT_PACKAGE_PATTERN = /^@std\/assert(?:[@/]|$)/;
 
 interface ForbiddenImportSpecifier {
@@ -126,6 +125,15 @@ Deno.test('import-map guard detects static, re-export, dynamic, and TSImportType
       label: 'uppercase JSR:@std/assert scheme variant',
       source: `import { assertEquals } from 'JSR:@std/assert@1.0.19'; void assertEquals;`,
     },
+    {
+      label: 'single-slash https:/ grammY CDN variant',
+      source:
+        `import { Bot } from 'https:/cdn.jsdelivr.net/gh/grammyjs/grammY@^1.0.0/src/bot.ts'; void Bot;`,
+    },
+    {
+      label: 'leading whitespace jsr:@std/assert variant',
+      source: `import { assertEquals } from ' jsr:@std/assert@1.0.19'; void assertEquals;`,
+    },
   ];
 
   for (const { label, source } of forbiddenCases) {
@@ -155,13 +163,22 @@ function findForbiddenImportSpecifiers(
 
   const checkSpecifier = (specifier: string | undefined): void => {
     if (specifier === undefined) return;
-    if (isRawGrammyCdnSpecifier(specifier)) {
+    const parsed = tryParseAbsoluteUrl(specifier);
+    if (parsed === undefined) return;
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.hostname.toLowerCase() === 'cdn.jsdelivr.net' &&
+      RAW_GRAMMY_PATH_PATTERN.test(parsed.pathname)
+    ) {
       violations.push({
         filePath,
         specifier,
         guidance: 'import via `grammy/...` (mapped in `deno.json`) instead of a raw grammY CDN URL',
       });
-    } else if (isRawStdAssertSpecifier(specifier)) {
+    } else if (
+      parsed.protocol === 'jsr:' &&
+      RAW_STD_ASSERT_PACKAGE_PATTERN.test(parsed.pathname.replace(/^\/+/, ''))
+    ) {
       violations.push({
         filePath,
         specifier,
@@ -213,21 +230,12 @@ function findForbiddenImportSpecifiers(
   return violations;
 }
 
-function isRawGrammyCdnSpecifier(specifier: string): boolean {
-  if (!/^https?:\/\//i.test(specifier)) return false;
+function tryParseAbsoluteUrl(specifier: string): URL | undefined {
   try {
-    const parsed = new URL(specifier);
-    return parsed.hostname.toLowerCase() === 'cdn.jsdelivr.net' &&
-      RAW_GRAMMY_PATH_PATTERN.test(parsed.pathname);
+    return new URL(specifier);
   } catch {
-    return false;
+    return undefined;
   }
-}
-
-function isRawStdAssertSpecifier(specifier: string): boolean {
-  if (!RAW_JSR_SCHEME_PATTERN.test(specifier)) return false;
-  const remainder = specifier.replace(RAW_JSR_SCHEME_PATTERN, '');
-  return RAW_STD_ASSERT_PACKAGE_PATTERN.test(remainder);
 }
 
 function readStaticStringExpression(expression: Deno.lint.Expression): string | undefined {
