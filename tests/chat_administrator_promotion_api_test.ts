@@ -1382,3 +1382,35 @@ for (const withObserver of [false, true]) {
     },
   );
 }
+
+Deno.test('account administrator inspection reports every right in Bot API order for a sparse rights set', async () => {
+  await using fixture = await createPromotionFixture();
+  const { ada, hopper, promoteAsOwner, getAdministratorsAsAccount } = fixture;
+
+  await promoteAsOwner(hopper.id, { can_pin_messages: true });
+  const { status, body } = await getAdministratorsAsAccount(ada.id);
+  assertEquals(status, 200);
+  const hopperEntry = body.administrators.find((entry) => entry.user_id === hopper.id);
+  if (
+    hopperEntry === undefined || typeof hopperEntry.rights !== 'object' ||
+    hopperEntry.rights === null
+  ) {
+    throw new Error('Expected promoted administrator entry with rights');
+  }
+  const { rights } = hopperEntry;
+  assertEquals(
+    Object.keys(rights),
+    [...SUPERGROUP_ADMINISTRATOR_RIGHTS],
+    'Expected rights keys in exact SUPERGROUP_ADMINISTRATOR_RIGHTS order',
+  );
+  assertEquals(
+    rights,
+    Object.fromEntries(
+      SUPERGROUP_ADMINISTRATOR_RIGHTS.map((right) => [
+        right,
+        right === 'can_manage_chat' || right === 'can_pin_messages',
+      ]),
+    ),
+    'Expected granted rights true and all other rights explicitly false',
+  );
+});

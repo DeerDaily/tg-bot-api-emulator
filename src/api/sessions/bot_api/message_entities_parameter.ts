@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
+import type { PlainTextEntityType } from '../../../protocol/message_entities.ts';
 import type {
   DateTimeFormat,
   DateTimePartPrecision,
-  PlainTextEntityType,
   TextEntity,
 } from '../../../types/virtual_message.ts';
 import { BOT_API_ERRORS } from './errors/error_catalogue.ts';

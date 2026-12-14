@@ -74,6 +74,39 @@ Deno.test('a test expires the chat action an account sees, which the bot can sho
   }
 });
 
+Deno.test('sendChatAction normalizes mixed-case legacy aliases to canonical shown actions and clears on cancel', async () => {
+  await using fixture = await createChatActionFixture();
+  const { session, ada, bot, privateChat, callBot } = fixture;
+  try {
+    const shown = () => ada.getChatActions({ chat: privateChat });
+    const aliasCases = [
+      ['ReCoRd_AuDiO', 'record_voice'],
+      ['UpLoAd_AuDiO', 'upload_voice'],
+      ['PiCk_Up_LoCaTiOn', 'find_location'],
+    ] as const;
+
+    const observed: Array<readonly [status: number, shown: readonly ChatAction[]]> = [];
+    for (const [sentAction] of aliasCases) {
+      const response = await callBot('sendChatAction', { chat_id: ada.id, action: sentAction });
+      observed.push([response.status, await shown()]);
+    }
+    const cancelResponse = await callBot('sendChatAction', { chat_id: ada.id, action: 'CaNcEl' });
+    const afterCancel = await shown();
+
+    assertEquals(
+      [observed, cancelResponse.status, afterCancel],
+      [
+        aliasCases.map(([, canonical]) => [200, [shownAction(bot.id, canonical)]]),
+        200,
+        [],
+      ],
+      'Expected legacy aliases to normalize to canonical shown actions and mixed-case cancel to clear them',
+    );
+  } finally {
+    await session.end();
+  }
+});
+
 Deno.test('a chat action stays until the bot ends it or a test expires it', async () => {
   await using fixture = await createChatActionFixture();
   const { session, ada, bot, privateChat, callBot } = fixture;

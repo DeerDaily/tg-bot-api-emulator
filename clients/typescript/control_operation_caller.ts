@@ -105,12 +105,14 @@ export function callRefinedJsonAction<
   request: ControlOperationRequest<Contract>,
   responseSchema: Schema,
 ): Promise<ActionOutcome<z.output<Schema>>> {
+  const { url, verifyReceipt } = prepareActionCall(transport, contract, request);
   return requestJsonAction<Schema>(transport.fetch, {
     method: contract.method,
-    url: buildOperationUrl(transport.serverRoot, contract, request),
+    url,
     expectedStatus: contract.success.status,
     responseSchema,
     body: request.body,
+    verifyReceipt,
   });
 }
 
@@ -134,11 +136,13 @@ export function callEmptyAction<Contract extends EmptySuccessContract & ActingCo
   contract: Contract,
   request: ControlOperationRequest<Contract>,
 ): Promise<ActionReceipt> {
+  const { url, verifyReceipt } = prepareActionCall(transport, contract, request);
   return requestEmptyAction(transport.fetch, {
     method: contract.method,
-    url: buildOperationUrl(transport.serverRoot, contract, request),
+    url,
     expectedStatus: contract.success.status,
     body: request.body,
+    verifyReceipt: (receipt) => verifyReceipt(receipt, undefined),
   });
 }
 
@@ -173,6 +177,41 @@ export function describeOperationCall(
 }
 
 /**
+ * Snapshots an action's path parameters once so URL construction and action-receipt verification
+ * observe the exact same parameter values.
+ */
+function prepareActionCall(
+  transport: ControlOperationTransport,
+  contract: ActingContract,
+  request: { readonly params?: object; readonly query?: object },
+): {
+  readonly url: string;
+  readonly verifyReceipt: (receipt: ActionReceipt, body: unknown) => string | undefined;
+} {
+  const parameterValues = snapshotParams(request.params);
+  const verifyReceipt = createActionReceiptVerifier(contract, parameterValues);
+  const url = buildOperationUrlFromParams(
+    transport.serverRoot,
+    contract,
+    parameterValues,
+    request.query,
+  );
+  return { url, verifyReceipt };
+}
+
+function snapshotParams(params: object | undefined): ReadonlyMap<string, unknown> {
+  return new Map(Object.entries(params ?? {}));
+}
+
+function buildOperationUrl(
+  serverRoot: URL,
+  contract: ControlOperationContract,
+  { params, query }: { readonly params?: object; readonly query?: object },
+): string {
+  return buildOperationUrlFromParams(serverRoot, contract, snapshotParams(params), query);
+}
+
+/**
  * The absolute URL of a request: the contract's path with each placeholder replaced by its
  * encoded parameter, and the query's parameters, which an omitted optional one is left out of.
  * A single-valued parameter is written as its text, an integer in decimal digits, or a boolean as
@@ -182,12 +221,12 @@ export function describeOperationCall(
  * @throws {TypeError} when a parameter's value is not one its serialization writes, which only a
  * value its type does not describe can be.
  */
-function buildOperationUrl(
+function buildOperationUrlFromParams(
   serverRoot: URL,
   contract: ControlOperationContract,
-  { params, query }: { readonly params?: object; readonly query?: object },
+  parameterValues: ReadonlyMap<string, unknown>,
+  query: object | undefined,
 ): string {
-  const parameterValues = new Map(Object.entries(params ?? {}));
   let path: string = contract.path;
   for (const name of readPathPlaceholders(contract.path)) {
     path = path.replace(
@@ -236,6 +275,58 @@ function writeParameterText(
   throw new TypeError(
     `${contract.operationId} takes its ${name} parameter as text, a number, or a boolean`,
   );
+}
+
+function createActionReceiptVerifier(
+  contract: ActingContract,
+  parameterValues: ReadonlyMap<string, unknown>,
+): (receipt: ActionReceipt, body: unknown) => string | undefined {
+  const receiptSource = contract.success.actionReceipt;
+  switch (receiptSource) {
+    case 'before_action': {
+      const expectedSessionId = readRequestSessionId(contract, parameterValues);
+      return (receipt) =>
+        receipt.sessionId === expectedSessionId
+          ? undefined
+          : `an action receipt for session ${receipt.sessionId}, expected ${expectedSessionId}`;
+    }
+    case 'session_creation':
+      return (receipt, body) => {
+        const createdSessionId = readCreatedSessionId(body);
+        if (createdSessionId === undefined) {
+          return 'no created session ID to verify its action receipt against';
+        }
+        if (receipt.sessionId !== createdSessionId) {
+          return `an action receipt for session ${receipt.sessionId}, expected created session ${createdSessionId}`;
+        }
+        if (receipt.activityPosition !== 0) {
+          return `a session-creation action receipt at activity position ${receipt.activityPosition}, expected 0`;
+        }
+        return undefined;
+      };
+    default: {
+      const unhandledSource: never = receiptSource;
+      throw new Error(`Unhandled action receipt source: ${unhandledSource}`);
+    }
+  }
+}
+
+function readRequestSessionId(
+  contract: ActingContract,
+  parameterValues: ReadonlyMap<string, unknown>,
+): string {
+  const sessionId = parameterValues.get('sessionId');
+  if (typeof sessionId === 'string') {
+    return sessionId;
+  }
+  throw new TypeError(`${contract.operationId} requires a string sessionId path parameter`);
+}
+
+function readCreatedSessionId(body: unknown): string | undefined {
+  if (body !== null && typeof body === 'object' && 'id' in body && typeof body.id === 'string') {
+    return body.id;
+  }
+  return undefined;
 }
 
 function readObjectMembers(

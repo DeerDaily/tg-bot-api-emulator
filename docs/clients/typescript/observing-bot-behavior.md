@@ -241,7 +241,9 @@ Deno.test('the bot shows typing before it answers, and answers in order', () =>
 
 Calls a bot makes concurrently, such as those inside a `Promise.all`, may reach the emulator in
 either order. A test asserts only the orders its bot guarantees: wait for each concurrent call after
-the same earlier entry, and for the next step after the latest of them, as the
+the same earlier entry using `waitFor` (or separate `cursor()` instances — a single cursor allows
+only one `next()` call in flight at a time and rejects overlapping calls), and for the next step
+after the latest of them, as the
 [feature reference](../../features/bot-activity.md#typescript-client) shows with `latest`.
 
 ## Asserting that something did not happen

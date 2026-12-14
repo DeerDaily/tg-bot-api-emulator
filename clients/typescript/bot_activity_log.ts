@@ -1,3 +1,4 @@
+import { MAX_BOT_ACTIVITY_WAIT_MS } from '../../src/api/contracts/bot_activity.ts';
 import { BOT_ACTIVITY_KINDS } from '../../src/protocol/bot_activity.ts';
 import { toCurrentBotApiMethodName } from '../../src/protocol/bot_api_method_name.ts';
 import { EmulationClientError } from './emulation_client_error.ts';
@@ -298,7 +299,7 @@ class PagedBotActivityLog implements BotActivityLog {
           after: unreadAfter,
           criteria,
           limit: READ_LIMIT,
-          waitMilliseconds: remainingMilliseconds,
+          waitMilliseconds: Math.min(remainingMilliseconds, MAX_BOT_ACTIVITY_WAIT_MS),
         },
         remainingMilliseconds > 0 ? 'holding' : 'recorded',
         waitTime,
@@ -387,6 +388,7 @@ class PagedBotActivityLog implements BotActivityLog {
 
   cursor({ after }: { readonly after: BotActivityPosition | ActionReceipt }): BotActivityCursor {
     let position = this.#toAfterPosition(after);
+    let inFlight = false;
     const waitFor = this.waitFor.bind(this);
     return {
       get position() {
@@ -396,9 +398,20 @@ class PagedBotActivityLog implements BotActivityLog {
         filter: BotActivityFilterFor<Criteria>,
         options: Omit<WaitForBotActivityOptions, 'after'> = {},
       ): Promise<BotActivityEntryMatching<Criteria>> {
-        const entry = await waitFor(filter, { ...options, after: position });
-        position = entry.position;
-        return entry;
+        if (inFlight) {
+          throw new TypeError(
+            'BotActivityCursor.next() cannot be called concurrently on the same cursor; ' +
+              'await each next() sequentially, create separate cursor() instances, or use waitFor()',
+          );
+        }
+        inFlight = true;
+        try {
+          const entry = await waitFor(filter, { ...options, after: position });
+          position = entry.position;
+          return entry;
+        } finally {
+          inFlight = false;
+        }
       },
     };
   }

@@ -361,6 +361,21 @@ Deno.test('BotActivityLog reports positions the server rejects', async () => {
   throw new Error('Expected a position beyond the head to be rejected');
 });
 
+Deno.test('BotActivityLog finds an already-recorded match even with a very large timeoutMs', async () => {
+  await using emulator = createTestInProcessEmulator();
+  const { session, callBot } = await createFixture(emulator);
+  await callBot('sendMessage', { text: 'Already here' });
+
+  const match = await session.botActivity().waitFor(
+    { method: 'sendMessage', parameters: { text: 'Already here' } },
+    { after: 0, timeoutMs: 2 ** 31 },
+  );
+  if (match.parameters.text !== 'Already here') {
+    throw new Error(`Expected matching call, got ${JSON.stringify(match)}`);
+  }
+  await session.end();
+});
+
 async function assertRejects(
   action: () => Promise<unknown>,
   errorClass: abstract new (...args: never[]) => Error,

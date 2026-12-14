@@ -1,40 +1,74 @@
-type: object
-additionalProperties: false
 description: >-
   An update handed to a bot, in a `getUpdates` answer or in a request to its webhook. An update
   handed over again, because the bot did not confirm it or its webhook failed, is recorded each
   time.
-required:
-  - position
-  - kind
-  - bot_id
-  - via
-  - update
-properties:
-  position:
-    $ref: ./BotActivityPosition.yaml
-  kind:
-    type: string
-    const: update_delivered
-  bot_id:
-    $ref: ./TelegramUserId.yaml
-  via:
-    $ref: ./BotUpdateTransport.yaml
-  update:
-    $ref: ./BotApiUpdate.yaml
-  chat_id:
-    type: integer
-    description: >-
-      The chat the update happened in, as grammY's `ctx.chat` finds it; omitted for inline
-      queries, chosen inline results, presses of buttons on messages sent through inline mode,
-      polls, and poll answers.
-  user_id:
-    type: integer
-    description: >-
-      The user whose action caused the update, as grammY's `ctx.from` finds it; omitted for a
-      poll's new state and a stopped message generation, which name no user.
-  webhook_attempt_id:
-    type: integer
-    minimum: 1
-    description: >-
-      The webhook attempt that handed the update over; present exactly when `via` is `webhook`.
+oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+      - position
+      - kind
+      - bot_id
+      - via
+      - update
+    properties:
+      position:
+        $ref: ./BotActivityPosition.yaml
+      kind:
+        type: string
+        const: update_delivered
+      bot_id:
+        $ref: ./TelegramUserId.yaml
+      via:
+        type: string
+        const: polling
+      update:
+        $ref: ./BotApiUpdate.yaml
+      chat_id:
+        type: integer
+        description: >-
+          The chat the update happened in, as grammY's `ctx.chat` finds it; omitted for inline
+          queries, chosen inline results, presses of buttons on messages sent through inline mode,
+          polls, and poll answers.
+      user_id:
+        type: integer
+        description: >-
+          The user whose action caused the update, as grammY's `ctx.from` finds it; omitted for a
+          poll's new state and a stopped message generation, which name no user.
+  - type: object
+    additionalProperties: false
+    required:
+      - position
+      - kind
+      - bot_id
+      - via
+      - update
+      - webhook_attempt_id
+    properties:
+      position:
+        $ref: ./BotActivityPosition.yaml
+      kind:
+        type: string
+        const: update_delivered
+      bot_id:
+        $ref: ./TelegramUserId.yaml
+      via:
+        type: string
+        const: webhook
+      update:
+        $ref: ./BotApiUpdate.yaml
+      chat_id:
+        type: integer
+        description: >-
+          The chat the update happened in, as grammY's `ctx.chat` finds it; omitted for inline
+          queries, chosen inline results, presses of buttons on messages sent through inline mode,
+          polls, and poll answers.
+      user_id:
+        type: integer
+        description: >-
+          The user whose action caused the update, as grammY's `ctx.from` finds it; omitted for a
+          poll's new state and a stopped message generation, which name no user.
+      webhook_attempt_id:
+        type: integer
+        minimum: 1
+        description: The webhook attempt that handed the update over.

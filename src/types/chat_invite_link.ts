@@ -1,26 +1,8 @@
-/**
- * The start of every invite link, as TDLib's `LinkManager::get_dialog_invite_link` writes one: the
- * `t.me` URL, then `+` and the link's hash.
- */
-export const INVITE_LINK_PREFIX = 'https://t.me/+';
-
-/**
- * The most characters of an invite link's name, which TDLib's `MAX_INVITE_LINK_TITLE_LENGTH`
- * keeps as Telegram's servers limit it.
- */
-export const MAX_INVITE_LINK_NAME_LENGTH = 32;
-
-/**
- * The greatest member limit of an invite link, which TDLib's `createChatInviteLink` documents as
- * 0-99999 and the Bot API as 1-99999.
- */
-export const MAX_INVITE_LINK_MEMBER_LIMIT = 99_999;
-
-/** How many characters a link's hash has, as long as the hashes of Telegram's links. */
-const INVITE_LINK_HASH_LENGTH = 16;
-
-/** The characters of `base64url`, which TDLib's `is_base64url_characters` accepts in a hash. */
-const BASE64URL_CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+import {
+  INVITE_LINK_BASE64URL_CHARACTERS,
+  INVITE_LINK_HASH_LENGTH,
+  INVITE_LINK_PREFIX,
+} from '../protocol/chat_invite_link.ts';
 
 /**
  * The settings of an invite link that its creator chooses when it creates the link, and replaces
@@ -70,7 +52,7 @@ export interface ChatInviteLink extends ChatInviteLinkSettings {
 /** Creates a random hash for a new invite link, as long as the hashes of Telegram's links. */
 export function createInviteLinkHash(): string {
   return [...crypto.getRandomValues(new Uint8Array(INVITE_LINK_HASH_LENGTH))]
-    .map((byte) => BASE64URL_CHARACTERS[byte % BASE64URL_CHARACTERS.length])
+    .map((byte) => INVITE_LINK_BASE64URL_CHARACTERS[byte % INVITE_LINK_BASE64URL_CHARACTERS.length])
     .join('');
 }
 

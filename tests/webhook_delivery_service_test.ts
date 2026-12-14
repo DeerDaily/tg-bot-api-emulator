@@ -196,7 +196,13 @@ Deno.test('Webhook delivery records each attempt as a delivery, a failure as suc
       entry.kind,
       entry.botId,
       entry.chatId,
-      entry.kind === 'bot_api_call' ? undefined : entry.webhookAttemptId,
+      entry.kind === 'bot_api_call'
+        ? undefined
+        : entry.kind === 'webhook_attempt_failed'
+        ? entry.webhookAttemptId
+        : entry.via === 'webhook'
+        ? entry.webhookAttemptId
+        : undefined,
     ]),
     [
       ['update_delivered', bot.id, adaId, 1],

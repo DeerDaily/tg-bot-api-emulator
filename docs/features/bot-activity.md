@@ -125,9 +125,11 @@ nearly as deep as the limit allows. Each issue's path continues into the JSON, a
 `["parameters_json", "reply_markup", "inline_keyboard"]`.
 
 A read without `before` that finds nothing is held for up to `wait_ms` milliseconds, at most 10
-minutes, until a matching entry is recorded or the session ends. A read with `before` covers a range
-that is already complete, so it is answered at once. Positions beyond the head, repeated or unknown
-parameters, and `wait_ms` together with `before` are rejected with `400`.
+minutes, until a matching entry is recorded or the session ends; omitting `wait_ms` does not wait. A
+read with `before` covers a range that is already complete, so it is answered at once. Positions
+beyond the range bounds (`after` greater than `head_position`, or `before` greater than
+`head_position + 1`), repeated or unknown parameters, and any explicit `wait_ms` (including `0`)
+together with `before` are rejected with `400`.
 [The OpenAPI description](../../openapi/paths/sessions_{sessionId}_bot-activity.yaml) lists every
 parameter.
 
@@ -194,16 +196,20 @@ TypeScript infers the narrowed type from a single filter only.
 - Every action of the client resolves to `{ result, receipt }`, and one without a result, such as
   deleting a message or adding a member, to its receipt alone. The client reads the receipt from
   [its headers](#action-receipts) as an `ActionReceipt`, `{ sessionId, activityPosition }`, and
-  fails with `EmulationClientError` for a success whose headers carry no well-formed receipt. Reads
-  carry none.
-- `waitFor(filter, { after })` returns the first matching entry after a position. It holds one
-  request until an entry is recorded, and sends another only when `where` rejects an entry. It fails
-  with `BotActivityTimeoutError` after 5 seconds by default. The view's `timeoutMs` option and each
+  fails with `EmulationClientError` for a success whose headers carry no well-formed receipt, whose
+  session ID does not match the session acted on (or the newly created session), or whose
+  session-creation receipt is not at position `0`. Reads carry none.
+- `waitFor(filter, { after })` returns the first matching entry after a position. It holds a request
+  until an entry is recorded or the server's 10-minute per-read cap elapses, and sends another when
+  `where` rejects an entry or a long wait continues past a 10-minute hold. It fails with
+  `BotActivityTimeoutError` after 5 seconds by default. The view's `timeoutMs` option and each
   call's `timeoutMs` change the wait.
 - `assertNone(filter, { after, before })` checks a range that is already recorded, without waiting.
   It fails with `UnexpectedBotActivityError`, which lists the matching entries.
 - `cursor({ after })` returns a cursor whose `next(filter)` waits after the cursor's position and
-  moves the cursor to the entry it finds.
+  moves the cursor to the entry it finds. Only one `next()` call may be in flight on a cursor at a
+  time; overlapping calls reject immediately with a `TypeError` (await `next()` sequentially, or use
+  separate `cursor()` instances or `waitFor()` for concurrent waits).
 
 A wait's deadline is `timeoutMs` after the call, measured by the client. A read that holds for an
 entry must be answered, response body included, by the deadline. Otherwise the client abandons it,
@@ -219,9 +225,9 @@ second after the deadline. No read counts that settles after its cutoff: the dea
 read, that second later for the others. With a transport that does not block the event loop, a wait
 therefore settles within `timeoutMs`, plus that second when it reads recorded entries. A transport
 that blocks the event loop, such as a custom `fetch` that works synchronously, delays the wait until
-it yields, but cannot make a late read count. The emulator holds a read for at most 10 minutes, so a
-wait with a longer `timeoutMs` fails at its first read with an `EmulationClientError` for the `400`
-answer.
+it yields, but cannot make a late read count. The emulator holds each read for at most 10 minutes; a
+wait with a longer `timeoutMs` caps each outgoing `wait_ms` to 10 minutes and issues another read
+with the remaining time against the same overall deadline.
 
 `waitFor` and `next` also take a `signal`. When it aborts, even from within `where`, the wait
 abandons its read, checks no further entry, and rejects with the signal's reason, as `fetch` does,

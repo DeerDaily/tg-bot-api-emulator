@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   CHAT_PERMISSIONS,
+  MAX_CUSTOM_TITLE_LENGTH,
   SUPERGROUP_ADMINISTRATOR_RIGHTS,
 } from '../../protocol/supergroup_rights.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
@@ -32,7 +33,7 @@ function shapeOf<const Name extends string, Schema extends z.ZodType>(
  * The title that clients show for the owner or an administrator in place of its role, of 1 to 16
  * characters, counted by code point.
  */
-const customTitleSchema = z.string().min(1).max(16);
+const customTitleSchema = z.string().min(1).max(MAX_CUSTOM_TITLE_LENGTH);
 
 /** The supergroup's owner, as a member account inspects it. */
 const ownerSchema = z.strictObject({
@@ -41,12 +42,17 @@ const ownerSchema = z.strictObject({
   custom_title: customTitleSchema.optional(),
 });
 
+/** Every supergroup right by its Bot API name, held or not. */
+export const administratorRightsSchema = z.strictObject(
+  shapeOf(SUPERGROUP_ADMINISTRATOR_RIGHTS, z.boolean()),
+);
+
 /** An administrator of a supergroup, as a member account inspects it. */
 const administratorSchema = z.strictObject({
   user_id: telegramUserIdSchema,
   status: z.literal('administrator'),
   /** Every supergroup right by its Bot API name, held or not. */
-  rights: z.strictObject(shapeOf(SUPERGROUP_ADMINISTRATOR_RIGHTS, z.boolean())),
+  rights: administratorRightsSchema,
   custom_title: customTitleSchema.optional(),
   /**
    * The owner or administrator that last set the administrator's rights, as Telegram records it

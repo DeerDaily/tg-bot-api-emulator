@@ -23,8 +23,10 @@ type BotActivityKind = BotActivityEntry['kind'];
 /** How a bot's call reached the emulator: as an HTTP request, or in a webhook's response. */
 export type BotApiCallTransport = 'http' | 'webhook_reply';
 
-/** How updates reach a bot: by its `getUpdates` requests, or by requests to its webhook. */
-type BotUpdateTransport = 'polling' | 'webhook';
+/** How an update reached or was confirmed by a bot, coupling webhook transport to its attempt ID. */
+type BotUpdateDeliveryTransport =
+  | { readonly via: 'polling'; readonly webhookAttemptId?: never }
+  | { readonly via: 'webhook'; readonly webhookAttemptId: number };
 
 /** A file a call uploaded, described without its content. */
 interface UploadedFileDescription {
@@ -77,39 +79,37 @@ export interface BotApiCallEntry {
  * An update handed to a bot: in a `getUpdates` answer, or in a request to its webhook. An update
  * that is handed over again, because the bot did not confirm it, is recorded each time.
  */
-interface UpdateDeliveredEntry {
-  readonly position: number;
-  readonly kind: 'update_delivered';
-  readonly botId: number;
-  readonly via: BotUpdateTransport;
-  readonly update: BotApiUpdate;
-  /** The chat the update happened in; omitted for updates without one, such as inline queries. */
-  readonly chatId?: number;
-  /**
-   * The user whose action caused the update; omitted for a poll's new state and a stopped message
-   * generation, which name none.
-   */
-  readonly userId?: number;
-  /** The webhook attempt that handed the update over; present exactly when `via` is `webhook`. */
-  readonly webhookAttemptId?: number;
-}
+type UpdateDeliveredEntry =
+  & {
+    readonly position: number;
+    readonly kind: 'update_delivered';
+    readonly botId: number;
+    readonly update: BotApiUpdate;
+    /** The chat the update happened in; omitted for updates without one, such as inline queries. */
+    readonly chatId?: number;
+    /**
+     * The user whose action caused the update; omitted for a poll's new state and a stopped message
+     * generation, which name none.
+     */
+    readonly userId?: number;
+  }
+  & BotUpdateDeliveryTransport;
 
 /**
- * An update the bot confirmed: by a `getUpdates` offset beyond it, or by a webhook's successful
- * answer to it, after any method the answer names has run.
+ * An update the bot confirmed: by a `getUpdates` offset beyond it, or by its webhook's complete
+ * successful answer to it, recorded when the answer arrives, before any method it names runs.
  */
-interface UpdateConfirmedEntry {
-  readonly position: number;
-  readonly kind: 'update_confirmed';
-  readonly botId: number;
-  readonly via: BotUpdateTransport;
-  readonly updateId: number;
-  readonly chatId?: number;
-  /** As `UpdateDeliveredEntry` describes it. */
-  readonly userId?: number;
-  /** The webhook attempt the webhook accepted; present exactly when `via` is `webhook`. */
-  readonly webhookAttemptId?: number;
-}
+type UpdateConfirmedEntry =
+  & {
+    readonly position: number;
+    readonly kind: 'update_confirmed';
+    readonly botId: number;
+    readonly updateId: number;
+    readonly chatId?: number;
+    /** As `UpdateDeliveredEntry` describes it. */
+    readonly userId?: number;
+  }
+  & BotUpdateDeliveryTransport;
 
 /**
  * An attempt to deliver an update to a webhook that failed, which leaves the update pending until
@@ -129,12 +129,11 @@ interface WebhookAttemptFailedEntry {
   readonly retryDelaySeconds: number;
 }
 
+type DistributiveOmit<Value, Key extends PropertyKey> = Value extends unknown ? Omit<Value, Key>
+  : never;
+
 /** An entry as it is recorded, before the log assigns its position. */
-export type UnpositionedBotActivityEntry =
-  | Omit<BotApiCallEntry, 'position'>
-  | Omit<UpdateDeliveredEntry, 'position'>
-  | Omit<UpdateConfirmedEntry, 'position'>
-  | Omit<WebhookAttemptFailedEntry, 'position'>;
+export type UnpositionedBotActivityEntry = DistributiveOmit<BotActivityEntry, 'position'>;
 
 /**
  * Which entries a reader looks for; an entry must satisfy every criterion given. Criteria that

@@ -34,7 +34,7 @@ export function registerBotActivityRoutes(registrar: SessionControlRegistrar): v
         before: query.before,
         filter: toBotActivityFilter(query),
         limit: query.limit,
-        waitMilliseconds: query.wait_ms,
+        waitMilliseconds: query.wait_ms ?? 0,
         signal: context.req.raw.signal,
       });
       if (!result.read) {
@@ -68,7 +68,7 @@ function findReadBoundIssues(
         message: 'A range must end after it starts',
       }]
       : []),
-    ...(wait_ms !== 0
+    ...(wait_ms !== undefined
       ? [{
         source: 'query' as const,
         path: ['wait_ms'],
@@ -140,23 +140,25 @@ function presentBotActivityEntry(entry: BotActivityEntry) {
         position: entry.position,
         kind: entry.kind,
         bot_id: entry.botId,
-        via: entry.via,
         // A shallow copy, whose plain object type the contract's open Telegram object describes.
         update: { ...entry.update },
         ...chatIdField,
         ...(entry.userId === undefined ? {} : { user_id: entry.userId }),
-        ...presentWebhookAttemptIdField(entry.webhookAttemptId),
+        ...(entry.via === 'webhook'
+          ? { via: entry.via, webhook_attempt_id: entry.webhookAttemptId }
+          : { via: entry.via }),
       };
     case 'update_confirmed':
       return {
         position: entry.position,
         kind: entry.kind,
         bot_id: entry.botId,
-        via: entry.via,
         update_id: entry.updateId,
         ...chatIdField,
         ...(entry.userId === undefined ? {} : { user_id: entry.userId }),
-        ...presentWebhookAttemptIdField(entry.webhookAttemptId),
+        ...(entry.via === 'webhook'
+          ? { via: entry.via, webhook_attempt_id: entry.webhookAttemptId }
+          : { via: entry.via }),
       };
     case 'webhook_attempt_failed':
       return {
@@ -175,8 +177,4 @@ function presentBotActivityEntry(entry: BotActivityEntry) {
       throw new Error(`Unhandled bot activity entry: ${JSON.stringify(unhandledEntry)}`);
     }
   }
-}
-
-function presentWebhookAttemptIdField(webhookAttemptId: number | undefined) {
-  return webhookAttemptId === undefined ? {} : { webhook_attempt_id: webhookAttemptId };
 }

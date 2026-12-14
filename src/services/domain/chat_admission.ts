@@ -1,3 +1,7 @@
+import {
+  MAX_INVITE_LINK_MEMBER_LIMIT,
+  MAX_INVITE_LINK_NAME_LENGTH,
+} from '../../protocol/chat_invite_link.ts';
 import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import type {
   NewChatInviteLink,
@@ -5,12 +9,7 @@ import type {
   PrimaryChatInviteLinkReplacement,
 } from '../../repositories/chat_invite_link/chat_invite_link.ts';
 import { cleanInputString, cleanName } from '../../text_entities/input_string.ts';
-import {
-  type ChatInviteLink,
-  type ChatInviteLinkSettings,
-  MAX_INVITE_LINK_MEMBER_LIMIT,
-  MAX_INVITE_LINK_NAME_LENGTH,
-} from '../../types/chat_invite_link.ts';
+import type { ChatInviteLink, ChatInviteLinkSettings } from '../../types/chat_invite_link.ts';
 import {
   type ChatMembership,
   holdsSupergroupAdministratorRight,

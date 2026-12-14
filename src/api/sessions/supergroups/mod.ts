@@ -3,7 +3,7 @@ import {
   expireChatInviteLinkContract,
   expireJoinRequesterContactContract,
 } from '../../contracts/supergroups.ts';
-import { INVITE_LINK_PREFIX } from '../../../types/chat_invite_link.ts';
+import { INVITE_LINK_PREFIX } from '../../../protocol/chat_invite_link.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { presentChatInviteLinkUsage, presentChatJoinRequest } from '../invite_link_presentation.ts';
 

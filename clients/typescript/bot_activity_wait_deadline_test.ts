@@ -1,3 +1,4 @@
+import { MAX_BOT_ACTIVITY_WAIT_MS } from '../../src/api/contracts/bot_activity.ts';
 import {
   type BotActivityPage,
   type BotActivityPageReader,
@@ -709,6 +710,259 @@ function skippedCalls(firstPosition: number, count: number): BotApiCallEntry[] {
     (_, index) => sendMessageCall(firstPosition + index, 'skip'),
   );
 }
+
+Deno.test('A wait longer than MAX_BOT_ACTIVITY_WAIT_MS chunks outgoing wait_ms against one deadline', async () => {
+  const clock = new ManualWaitClock();
+  const firstHold = Promise.withResolvers<BotActivityPage>();
+  const secondHold = Promise.withResolvers<BotActivityPage>();
+  const pageReader = createScriptedPageReader(
+    () => firstHold.promise,
+    () => secondHold.promise,
+  );
+  const activity = createActivityLog(pageReader, clock);
+
+  const wait = activity.waitFor(
+    { method: 'sendMessage' },
+    { after: 0, timeoutMs: MAX_BOT_ACTIVITY_WAIT_MS + 1 },
+  );
+  await pageReader.untilReadsSent(1);
+  assert(
+    pageReader.reads[0].request.waitMilliseconds === MAX_BOT_ACTIVITY_WAIT_MS,
+    `Expected first hold capped at ${MAX_BOT_ACTIVITY_WAIT_MS}, got ${
+      pageReader.reads[0].request.waitMilliseconds
+    }`,
+  );
+
+  // Server hold elapses after 600,000 ms with no match and head advanced to 3.
+  clock.advance(MAX_BOT_ACTIVITY_WAIT_MS);
+  firstHold.resolve({ entries: [], headPosition: 3 });
+  await pageReader.untilReadsSent(2);
+  assert(
+    pageReader.reads[1].request.after === 3 &&
+      pageReader.reads[1].request.waitMilliseconds === 1,
+    `Expected second hold from head 3 with 1 ms remaining, got ${
+      JSON.stringify(pageReader.reads[1].request)
+    }`,
+  );
+
+  const entry = sendMessageCall(4, 'arrived on second hold');
+  secondHold.resolve({ entries: [entry], headPosition: 4 });
+  const matched = await wait;
+  assert(matched.position === 4, `Expected entry at position 4, got ${matched.position}`);
+  assert(clock.pendingCallbackCount === 0, 'Expected all wait timers cleaned up');
+});
+
+Deno.test('A chunked wait honors early replies, predicate filtering, cancellation, and overall deadline expiry', async () => {
+  // 1. Early reply + transport/predicate overhead + filtered page still caps next chunk.
+  {
+    const clock = new ManualWaitClock();
+    const pageReader = createScriptedPageReader(
+      () => {
+        clock.advance(100);
+        return Promise.resolve({
+          entries: [sendMessageCall(2, 'wrong')],
+          headPosition: 2,
+        });
+      },
+      () => {
+        clock.advance(MAX_BOT_ACTIVITY_WAIT_MS);
+        return Promise.resolve({ entries: [], headPosition: 2 });
+      },
+      () =>
+        Promise.resolve({
+          entries: [sendMessageCall(5, 'right')],
+          headPosition: 5,
+        }),
+    );
+    const matched = await createActivityLog(pageReader, clock).waitFor(
+      {
+        method: 'sendMessage',
+        where: (entry) => entry.parameters.text === 'right',
+      },
+      { after: 0, timeoutMs: MAX_BOT_ACTIVITY_WAIT_MS * 2 },
+    );
+    assert(matched.position === 5, `Expected entry 5, got ${matched.position}`);
+    assert(
+      pageReader.reads.map((read) => [read.request.after, read.request.waitMilliseconds])
+        .join('|') ===
+        `0,${MAX_BOT_ACTIVITY_WAIT_MS}|2,${MAX_BOT_ACTIVITY_WAIT_MS}|2,${
+          MAX_BOT_ACTIVITY_WAIT_MS - 100
+        }`,
+      `Expected capped chunks preserving overhead, got ${
+        JSON.stringify(pageReader.reads.map((read) => read.request))
+      }`,
+    );
+    assert(clock.pendingCallbackCount === 0, 'Expected timers stopped after chunked match');
+  }
+
+  // 2. Cancellation during a second chunk aborts it with caller's reason and clears timers.
+  {
+    const clock = new ManualWaitClock();
+    const cancellation = new AbortController();
+    const reason = new Error('Cancelled on second chunk');
+    const pageReader = createScriptedPageReader(
+      () => {
+        clock.advance(MAX_BOT_ACTIVITY_WAIT_MS);
+        return Promise.resolve({ entries: [], headPosition: 1 });
+      },
+      heldUntilAbandoned,
+    );
+    const wait = rejectionOf(
+      createActivityLog(pageReader, clock).waitFor(
+        { method: 'sendMessage' },
+        { after: 0, timeoutMs: MAX_BOT_ACTIVITY_WAIT_MS * 2, signal: cancellation.signal },
+      ),
+    );
+    await pageReader.untilReadsSent(2);
+    cancellation.abort(reason);
+    assert(await wait === reason, 'Expected cancellation reason on second chunk');
+    assert(pageReader.reads[1].signal?.aborted === true, 'Expected second hold aborted');
+    assert(clock.pendingCallbackCount === 0, 'Expected timers stopped on cancellation');
+  }
+
+  // 3. Overall deadline expires cleanly on the final chunk.
+  {
+    const clock = new ManualWaitClock();
+    const pageReader = createScriptedPageReader(
+      () => {
+        clock.advance(MAX_BOT_ACTIVITY_WAIT_MS);
+        return Promise.resolve({ entries: [], headPosition: 1 });
+      },
+      heldUntilAbandoned,
+    );
+    const wait = rejectionOf(
+      createActivityLog(pageReader, clock).waitFor(
+        { method: 'sendMessage' },
+        { after: 0, timeoutMs: MAX_BOT_ACTIVITY_WAIT_MS + 5 },
+      ),
+    );
+    await pageReader.untilReadsSent(2);
+    clock.advance(5);
+    clock.runDueCallbacks();
+    assertTimeoutAbandoning(await wait, pageReader.reads[1]);
+    assert(clock.pendingCallbackCount === 0, 'Expected timers stopped on expiry');
+  }
+});
+
+Deno.test('BotActivityCursor.next rejects overlapping and reentrant calls without breaking the active wait', async () => {
+  const clock = new ManualWaitClock();
+  const firstHold = Promise.withResolvers<BotActivityPage>();
+  let reentrantError: unknown;
+  const pageReader = createScriptedPageReader(
+    () => firstHold.promise,
+    () => Promise.resolve({ entries: [sendMessageCall(6, 'after')], headPosition: 6 }),
+  );
+  const activity = createActivityLog(pageReader, clock);
+  const cursor = activity.cursor({ after: 0 });
+
+  const first = cursor.next({
+    method: 'sendMessage',
+    where: (entry) => {
+      if (entry.position === 4) {
+        // Re-entrant call from inside where must reject without unlocking the active next().
+        cursor.next({ method: 'sendMessage' }).catch((error) => {
+          reentrantError = error;
+        });
+      }
+      return true;
+    },
+  });
+  await pageReader.untilReadsSent(1);
+
+  // Overlapping 2nd and 3rd calls both reject immediately without issuing reads or clearing guard.
+  const secondError = await rejectionOf(cursor.next({ method: 'sendMessage' }));
+  const thirdError = await rejectionOf(cursor.next({ method: 'sendMessage' }));
+  assert(
+    secondError instanceof TypeError && thirdError instanceof TypeError,
+    `Expected TypeError on overlapping cursor.next calls, got ${secondError} and ${thirdError}`,
+  );
+  assert(
+    pageReader.reads.length === 1 && Object.is(cursor.position, 0),
+    'Expected overlapping calls to issue no extra reads and leave cursor position unchanged',
+  );
+
+  firstHold.resolve({ entries: [sendMessageCall(4, 'first')], headPosition: 4 });
+  const firstEntry = await first;
+  await Promise.resolve();
+  assert(
+    reentrantError instanceof TypeError,
+    `Expected reentrant cursor.next from where to reject with TypeError, got ${reentrantError}`,
+  );
+  assert(
+    firstEntry.position === 4 && Object.is(cursor.position, 4),
+    `Expected active call to advance cursor to 4, got ${cursor.position}`,
+  );
+
+  // Subsequent sequential call succeeds from the advanced position.
+  const nextEntry = await cursor.next({ method: 'sendMessage' });
+  assert(
+    nextEntry.position === 6 && Object.is(cursor.position, 6) &&
+      pageReader.reads[1].request.after === 4,
+    'Expected sequential next() to resume after position 4',
+  );
+});
+
+Deno.test('BotActivityCursor.next releases its lock on timeout, cancellation, and error, while independent cursors run concurrently', async () => {
+  const clock = new ManualWaitClock();
+  const cancellation = new AbortController();
+  const cancelReason = new Error('Cancelled cursor');
+  const cursorAHold = Promise.withResolvers<BotActivityPage>();
+  const cursorBHold = Promise.withResolvers<BotActivityPage>();
+  const pageReader = createScriptedPageReader(
+    heldUntilAbandoned, // timeout
+    heldUntilAbandoned, // cancel
+    () => failedRead(500), // transport error
+    () => Promise.resolve({ entries: [sendMessageCall(3, 'recovered')], headPosition: 3 }),
+    () => cursorAHold.promise,
+    () => cursorBHold.promise,
+  );
+  const activity = createActivityLog(pageReader, clock);
+  const cursor = activity.cursor({ after: 1 });
+
+  // 1. Timeout leaves position unchanged and unlocks cursor.
+  const timedOut = rejectionOf(cursor.next({ method: 'sendMessage' }, { timeoutMs: 10 }));
+  await pageReader.untilReadsSent(1);
+  clock.advance(10);
+  clock.runDueCallbacks();
+  assert((await timedOut) instanceof BotActivityTimeoutError, 'Expected timeout');
+  assert(Object.is(cursor.position, 1), 'Expected position unchanged after timeout');
+
+  // 2. Cancellation leaves position unchanged and unlocks cursor.
+  const cancelled = rejectionOf(
+    cursor.next({ method: 'sendMessage' }, { signal: cancellation.signal }),
+  );
+  await pageReader.untilReadsSent(2);
+  cancellation.abort(cancelReason);
+  assert(await cancelled === cancelReason, 'Expected cancellation reason');
+  assert(Object.is(cursor.position, 1), 'Expected position unchanged after cancellation');
+
+  // 3. Transport error leaves position unchanged and unlocks cursor.
+  const failed = await rejectionOf(cursor.next({ method: 'sendMessage' }));
+  assert(failed instanceof EmulationClientError, 'Expected transport error');
+  assert(Object.is(cursor.position, 1), 'Expected position unchanged after transport error');
+
+  // 4. Retry succeeds cleanly.
+  const recovered = await cursor.next({ method: 'sendMessage' });
+  assert(
+    recovered.position === 3 && Object.is(cursor.position, 3),
+    'Expected retry to advance cursor',
+  );
+
+  // 5. Two independent cursors operate concurrently without interfering.
+  const cursorA = activity.cursor({ after: 0 });
+  const cursorB = activity.cursor({ after: 0 });
+  const waitA = cursorA.next({ method: 'sendMessage' });
+  const waitB = cursorB.next({ method: 'sendMessage' });
+  await pageReader.untilReadsSent(6);
+  cursorBHold.resolve({ entries: [sendMessageCall(8, 'b')], headPosition: 8 });
+  cursorAHold.resolve({ entries: [sendMessageCall(7, 'a')], headPosition: 7 });
+  const [entryA, entryB] = await Promise.all([waitA, waitB]);
+  assert(
+    entryA.position === 7 && entryB.position === 8 && cursorA.position === 7 &&
+      cursorB.position === 8,
+    'Expected independent cursors to advance independently',
+  );
+});
 
 /** Checks that a wait timed out naming the read it abandoned for the wait's time. */
 function assertTimeoutAbandoning(

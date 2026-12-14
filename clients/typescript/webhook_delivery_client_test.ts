@@ -67,7 +67,10 @@ Deno.test('A local webhook that fails twice recovers through the webhook deliver
       after: firstFailure,
     });
     await webhook.waitForRequestCount(2);
-    const secondAttemptId = secondDelivery.webhook_attempt_id ?? 0;
+    if (secondDelivery.via !== 'webhook') {
+      throw new Error(`Expected webhook delivery, got ${secondDelivery.via}`);
+    }
+    const secondAttemptId = secondDelivery.webhook_attempt_id;
     const { result: expired } = await session.expireWebhookAttempt({
       botId: bot.id,
       attemptId: secondAttemptId,
@@ -82,7 +85,8 @@ Deno.test('A local webhook that fails twice recovers through the webhook deliver
       [
         released.status === 'failed' && released.retry,
         expired,
-        confirmed.update_id === firstFailure.update_id && confirmed.webhook_attempt_id,
+        confirmed.via === 'webhook' && confirmed.update_id === firstFailure.update_id &&
+        confirmed.webhook_attempt_id,
         (await session.getWebhookAttempts(bot.id)).map((attempt) =>
           attempt.status === 'failed'
             ? [attempt.id, attempt.failure.reason, attempt.retry.status]

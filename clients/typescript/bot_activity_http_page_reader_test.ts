@@ -16,7 +16,7 @@ const SERVER_ROOT = new URL('http://emulator.example/');
 const ACTIVITY_URL = 'http://emulator.example/sessions/session/bot-activity';
 const SHORT_TIMEOUT_MILLISECONDS = 10;
 
-Deno.test('The HTTP page reader sends a read as query parameters and reads the page answered', async () => {
+Deno.test('The HTTP page reader sends a bounded read without wait_ms and reads the page answered', async () => {
   const entry = sendMessageCall(4, 'hello');
   const transport = createScriptedTransport(() =>
     Promise.resolve(Response.json({ entries: [entry], head_position: 7 }))
@@ -27,7 +27,51 @@ Deno.test('The HTTP page reader sends a read as query parameters and reads the p
     fetch: transport.fetch,
   }, 'session').readPage({
     after: 3,
-    before: 9,
+    before: 8,
+    criteria: {
+      bot_id: 1001,
+      method: 'sendMessage',
+      chat_id: 2002,
+      ok: true,
+      parameters: { text: 'hello', parse_mode: 'HTML' },
+    },
+    limit: 10,
+  });
+
+  const [read] = transport.reads;
+  assert(read.url.startsWith(`${ACTIVITY_URL}?`), `Expected the activity URL, got ${read.url}`);
+  assert(
+    [...read.query].join('&') === [
+      'after,3',
+      'limit,10',
+      'before,8',
+      'bot_id,1001',
+      'kind,bot_api_call',
+      'method,sendMessage',
+      'chat_id,2002',
+      'ok,true',
+      'parameters[text],hello',
+      'parameters[parse_mode],HTML',
+    ].join('&'),
+    `Expected the bounded read's bounds and criteria without wait_ms, got ${read.query}`,
+  );
+  assert(
+    page.headPosition === 7 && page.entries.length === 1 && page.entries[0].position === 4,
+    `Expected the page answered, got ${JSON.stringify(page)}`,
+  );
+});
+
+Deno.test('The HTTP page reader sends wait_ms on an unbounded holding read without before', async () => {
+  const entry = sendMessageCall(4, 'hello');
+  const transport = createScriptedTransport(() =>
+    Promise.resolve(Response.json({ entries: [entry], head_position: 7 }))
+  );
+
+  const page = await createHttpBotActivityPageReader({
+    serverRoot: SERVER_ROOT,
+    fetch: transport.fetch,
+  }, 'session').readPage({
+    after: 3,
     criteria: {
       bot_id: 1001,
       method: 'sendMessage',
@@ -45,7 +89,6 @@ Deno.test('The HTTP page reader sends a read as query parameters and reads the p
     [...read.query].join('&') === [
       'after,3',
       'limit,10',
-      'before,9',
       'wait_ms,20',
       'bot_id,1001',
       'kind,bot_api_call',
@@ -55,7 +98,7 @@ Deno.test('The HTTP page reader sends a read as query parameters and reads the p
       'parameters[text],hello',
       'parameters[parse_mode],HTML',
     ].join('&'),
-    `Expected the read's bounds and criteria, got ${read.query}`,
+    `Expected the holding read's bounds and criteria without before, got ${read.query}`,
   );
   assert(
     page.headPosition === 7 && page.entries.length === 1 && page.entries[0].position === 4,

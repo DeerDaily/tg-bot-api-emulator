@@ -5,18 +5,11 @@ import { MAX_HORIZONTAL_ACCURACY_METERS } from '../../protocol/message_limits.ts
 import {
   MAX_SUPERGROUP_OR_CHANNEL_ID,
   MAX_TELEGRAM_USER_ID,
+  MAX_TELEGRAM_USERNAME_LENGTH,
   MIN_SUPERGROUP_OR_CHANNEL_ID,
   MIN_TELEGRAM_USER_ID,
+  TELEGRAM_USERNAME_PATTERN,
 } from '../../protocol/telegram_identity.ts';
-
-/** The most characters of a username. */
-const MAX_TELEGRAM_USERNAME_LENGTH = 32;
-
-/**
- * An ASCII letter, then ASCII letters and digits, each of which may follow a single underscore, so
- * that an underscore is never last nor doubled.
- */
-const TELEGRAM_USERNAME_PATTERN = /^[A-Za-z](?:_?[A-Za-z0-9])*$/;
 
 /**
  * A URI reference, such as the path `/sessions/1`: text that resolves against a base URL, as WHATWG
