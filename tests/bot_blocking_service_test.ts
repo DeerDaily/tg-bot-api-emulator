@@ -61,10 +61,11 @@ Deno.test('BotBlockingService blocks only bots, for known accounts', () => {
 });
 
 function createBotBlockingFixture() {
-  const identities = new TelegramIdentityRepository(createTestChangeJournal());
-  const accounts = new AccountRepository();
-  const bots = new BotRepository();
-  const blockedUsers = new BlockedUserRepository(createTestChangeJournal());
+  const journal = createTestChangeJournal();
+  const identities = new TelegramIdentityRepository(journal);
+  const accounts = new AccountRepository(journal);
+  const bots = new BotRepository(journal);
+  const blockedUsers = new BlockedUserRepository(journal);
   const publishedEvents: ChatDomainEvent[] = [];
   let currentUnixTimeSeconds = 1_700_000_000;
   const botBlocking = new BotBlockingService({

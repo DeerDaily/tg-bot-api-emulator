@@ -1,5 +1,5 @@
 import { createTestChangeJournal } from './support/unprojected_transactions.ts';
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import { BotActivityLogRepository } from '../src/repositories/bot_activity_log/bot_activity_log.ts';
 import {
   BotActivityService,
@@ -256,6 +256,26 @@ Deno.test('BotActivityService stops holding a read whose reader stops waiting', 
   });
   reader.abort();
   await expectSettlementWithin(heldRead, 1_000, 'Expected the abandoned read to be answered');
+});
+
+Deno.test('BotActivityService rejects recording a Bot API call with an empty method name', () => {
+  const botActivity = createBotActivity();
+
+  assertThrows(
+    () => botActivity.recordBotApiCall({ ...sendMessageCall(), method: '' }),
+    RangeError,
+    'method must not be empty',
+  );
+  assertThrows(
+    () => botActivity.recordBotApiCall({ ...sendMessageCall(), requestedMethod: '' }),
+    RangeError,
+    'requestedMethod must not be empty',
+  );
+  assertEquals(
+    botActivity.getHeadPosition(),
+    0,
+    'Expected rejected calls not to advance the activity log head',
+  );
 });
 
 function createBotActivity(): BotActivityService {

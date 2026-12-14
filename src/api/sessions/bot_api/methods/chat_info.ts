@@ -17,7 +17,6 @@ import { type BotApiFamilyContext, type BotApiMethod, botApiResult } from '../me
 import {
   answerWithBadRequest,
   commandMethodOfSteps,
-  handledMethodOfSteps,
   proceedWith,
   startSteps,
 } from '../method_steps.ts';
@@ -66,12 +65,11 @@ export interface ChatLookupFailure {
 }
 
 /**
- * The methods that read a chat, or change its title, description or permissions. Each change is
- * executed as a command in its call's transaction; `getChat` changes nothing, and answers from its
- * handler.
+ * The methods that read a chat, or change its title, description or permissions. Each executes as
+ * a command in its call's transaction.
  */
 export const CHAT_INFO_METHODS: readonly BotApiMethod[] = [
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getChat',
     recordsActivity: true,
     parameters: getChatParametersSchema,

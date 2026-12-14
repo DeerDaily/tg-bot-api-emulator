@@ -1,7 +1,7 @@
 /**
  * The composition of a Bot API method's steps: they run in order, the first that answers the call
- * ends it, a method of steps executes its command only once its call's transaction runs it, and a
- * handled method of steps executes once its steps proceed.
+ * ends it, a command method of steps executes only once its call's transaction runs it, and the
+ * `getUpdates` polling method of steps manages its own wait and ended-session answer.
  */
 import { assertEquals } from '@std/assert';
 import { z } from 'zod';
@@ -19,7 +19,7 @@ import {
   answerWithBadRequest,
   type BotApiStepResult,
   commandMethodOfSteps,
-  handledMethodOfSteps,
+  pollingMethodOfSteps,
   proceedWith,
   startSteps,
 } from '../src/api/sessions/bot_api/method_steps.ts';
@@ -124,9 +124,9 @@ Deno.test('a method of steps executes its command only when its call executes it
   assertEquals([executionsAfterPreparation, answer, executions], [[], botApiResult(3), [3]]);
 });
 
-Deno.test('a handled method of steps executes once its steps proceed, with its own description', async () => {
+Deno.test('a command method of steps can refuse with its own invalidParametersDescription', async () => {
   const executions: string[] = [];
-  const method = handledMethodOfSteps({
+  const method = commandMethodOfSteps({
     name: 'labelThings',
     recordsActivity: true,
     parameters: z.strictObject({ label: z.string().optional() }),
@@ -141,31 +141,30 @@ Deno.test('a handled method of steps executes once its steps proceed, with its o
       return botApiResult(label);
     },
   });
-  if (!('handler' in method)) {
-    throw new Error('Expected a handled method of steps to have a handler');
+  if (!('prepare' in method)) {
+    throw new Error('Expected a command method of steps to prepare a command');
   }
   const context = createMethodContext();
 
-  const answers = [
-    await method.handler(context, { label: 'Hi', other: 'x' }, new Map()),
-    await method.handler(context, {}, new Map()),
-    await method.handler(context, { label: 'Hi' }, new Map()),
-  ];
+  const missingLabel = await method.prepare(context, {}, new Map());
+  const extraParameter = await method.prepare(context, { label: 'Hi', other: 'x' }, new Map());
+  const ready = await method.prepare(context, { label: 'Hi' }, new Map());
+  const answer = typeof ready === 'object' && ready.kind === 'command'
+    ? ready.execute()
+    : undefined;
 
-  assertEquals([answers, executions], [
-    [
-      botApiError(400, 'Bad Request: invalid labelThings parameters: other'),
-      botApiError(400, 'Bad Request: invalid labelThings parameters'),
-      botApiResult('Hi'),
-    ],
+  assertEquals([extraParameter, missingLabel, answer, executions], [
+    answered(400, 'Bad Request: invalid labelThings parameters: other'),
+    answered(400, 'Bad Request: invalid labelThings parameters'),
+    botApiResult('Hi'),
     ['Hi'],
   ]);
 });
 
-Deno.test('a handled method of steps may wait, and keeps its answer once its session ends', async () => {
+Deno.test('a polling method of steps waits for getUpdates and keeps its ended-session answer', async () => {
   const endedSessionAnswer = botApiResult([]);
-  const method = handledMethodOfSteps({
-    name: 'waitForThings',
+  const method = pollingMethodOfSteps({
+    name: 'getUpdates',
     recordsActivity: false,
     parameters: z.strictObject({}),
     steps: ({ parameters }) => startSteps(parameters),
@@ -176,7 +175,7 @@ Deno.test('a handled method of steps may wait, and keeps its answer once its ses
     answerOnceSessionEnded: endedSessionAnswer,
   });
   if (!('handler' in method)) {
-    throw new Error('Expected a handled method of steps to have a handler');
+    throw new Error('Expected a polling method of steps to have a handler');
   }
 
   assertEquals(

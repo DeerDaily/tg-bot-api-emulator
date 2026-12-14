@@ -172,11 +172,14 @@ interface BotApiMethodRecord {
 }
 
 /**
- * A method whose handler answers each call and commits its own changes; only the call's activity
- * record is committed in the call's transaction. Methods move from handlers to commands family by
- * family.
+ * The long-polling `getUpdates` method, which manages its own wait and confirmation transactions
+ * and is never recorded as a `bot_api_call` entry. Every other Bot API method executes as a
+ * `BotApiCommandMethod`.
  */
-interface BotApiHandledMethod extends BotApiMethodRecord {
+interface BotApiPollingMethod extends BotApiMethodRecord {
+  readonly name: 'getUpdates';
+  readonly recordsActivity: false;
+  readonly answerOnceSessionEnded: BotApiMethodAnswer;
   readonly handler: BotApiMethodHandler;
 }
 
@@ -185,11 +188,12 @@ interface BotApiHandledMethod extends BotApiMethodRecord {
  * together with their activity record, so a call commits all of its changes or none.
  */
 interface BotApiCommandMethod extends BotApiMethodRecord {
+  readonly recordsActivity: true;
   readonly prepare: BotApiCommandPreparer;
 }
 
 /** A Bot API method the emulator implements, under its current name. */
-export type BotApiMethod = BotApiHandledMethod | BotApiCommandMethod;
+export type BotApiMethod = BotApiPollingMethod | BotApiCommandMethod;
 
 /** Telegram's JSON answer to a Bot API method, with the HTTP status that carries it. */
 export type BotApiMethodAnswer =

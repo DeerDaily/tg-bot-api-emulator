@@ -228,13 +228,15 @@
       {
         "from": "repositories/account",
         "allow": [
-          "domain"
+          "domain",
+          "change-staging"
         ]
       },
       {
         "from": "repositories/bot",
         "allow": [
-          "domain"
+          "domain",
+          "change-staging"
         ]
       },
       {
@@ -256,7 +258,8 @@
       {
         "from": "repositories/web_resource",
         "allow": [
-          "domain"
+          "domain",
+          "change-staging"
         ]
       },
       {

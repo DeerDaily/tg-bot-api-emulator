@@ -385,8 +385,8 @@ function createChatPolicyFixture() {
   const joinRequesterIds = new Set<number>();
   const journal = new SessionChangeJournal({ reportNotificationFailure: () => {} });
   const identities = new TelegramIdentityRepository(journal);
-  const accounts = new AccountRepository();
-  const bots = new BotRepository();
+  const accounts = new AccountRepository(journal);
+  const bots = new BotRepository(journal);
   const virtualUsers = new VirtualUserService({ identities, accounts, bots });
   const privateConversations = new PrivateConversationRepository(journal);
   const blockedUsers = new BlockedUserRepository(journal);

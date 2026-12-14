@@ -108,6 +108,87 @@ Deno.test('GET bot-activity records calls with their answers, apart from getUpda
   }
 });
 
+Deno.test('Bot API paths without a method name return 404 without poisoning bot-activity reads', async () => {
+  await using emulator = createTestInProcessEmulator();
+  const { result: session } = await emulator.client.createSession();
+  const { result: { token } } = await session.createBot({
+    first_name: 'Test Bot',
+    username: 'test_bot',
+  });
+  const botApiPath = `/sessions/${session.id}/bot-api/bot${token}`;
+  const invalidTokenPath = `/sessions/${session.id}/bot-api/bot999:invalid`;
+
+  const getMeResponse = await emulator.request(`${botApiPath}/getMe`);
+  assertEquals(getMeResponse.status, 200);
+  await getMeResponse.body?.cancel();
+
+  const emptyGetResponse = await emulator.request(`${botApiPath}/`);
+  assertEquals(emptyGetResponse.status, 404);
+  assertEquals(await emptyGetResponse.json(), {
+    ok: false,
+    error_code: 404,
+    description: 'Not Found: method not found',
+  });
+
+  const emptyPostResponse = await emulator.request(`${botApiPath}/`, { method: 'POST' });
+  assertEquals(emptyPostResponse.status, 404);
+  assertEquals(await emptyPostResponse.json(), {
+    ok: false,
+    error_code: 404,
+    description: 'Not Found: method not found',
+  });
+
+  // Invalid tokens are still rejected before method dispatch on trailing-slash paths.
+  const unauthorizedResponse = await emulator.request(`${invalidTokenPath}/`);
+  assertEquals(unauthorizedResponse.status, 401);
+  assertEquals(await unauthorizedResponse.json(), {
+    ok: false,
+    error_code: 401,
+    description: 'Unauthorized',
+  });
+
+  const unknownMethodResponse = await emulator.request(`${botApiPath}/unknownMethod`, {
+    method: 'POST',
+  });
+  assertEquals(unknownMethodResponse.status, 404);
+  await unknownMethodResponse.body?.cancel();
+
+  const rawActivity = await readActivity(emulator, `/sessions/${session.id}/bot-activity`);
+  assertEquals(
+    [
+      rawActivity.head_position,
+      rawActivity.entries.map((entry) => [
+        entry.position,
+        entry.method,
+        entry.requested_method,
+      ]),
+    ],
+    [
+      2,
+      [
+        [1, 'getMe', 'getMe'],
+        [2, 'unknownMethod', 'unknownMethod'],
+      ],
+    ],
+    'Expected empty method paths to be skipped while keeping named unknown methods recorded',
+  );
+
+  const activity = session.botActivity();
+  const firstEntry = await activity.waitFor({}, { after: 0, timeoutMs: 0 });
+  const secondEntry = await activity.waitFor({}, { after: firstEntry, timeoutMs: 0 });
+  assertEquals(
+    [
+      firstEntry.position,
+      firstEntry.kind === 'bot_api_call' ? firstEntry.method : undefined,
+      secondEntry.position,
+      secondEntry.kind === 'bot_api_call' ? secondEntry.method : undefined,
+      secondEntry.kind === 'bot_api_call' ? secondEntry.requested_method : undefined,
+    ],
+    [1, 'getMe', 2, 'unknownMethod', 'unknownMethod'],
+    'Expected unfiltered typed bot-activity reads to decode every recorded entry cleanly',
+  );
+});
+
 Deno.test('GET bot-activity records deliveries and confirmations of polled updates', async () => {
   await using fixture = await createFixture();
   const { api, activityPath, botApiPath, bot, account, sendText } = fixture;

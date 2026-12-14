@@ -79,9 +79,10 @@ function createVirtualUserState(): {
   bots: BotRepository;
   virtualUsers: VirtualUserService;
 } {
-  const identities = new TelegramIdentityRepository(createTestChangeJournal());
-  const accounts = new AccountRepository();
-  const bots = new BotRepository();
+  const journal = createTestChangeJournal();
+  const identities = new TelegramIdentityRepository(journal);
+  const accounts = new AccountRepository(journal);
+  const bots = new BotRepository(journal);
   return {
     accounts,
     bots,

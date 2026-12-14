@@ -237,7 +237,9 @@ Deno.test('MediaFileService keeps a usable thumbnail and leaves out others, as T
 });
 
 Deno.test('MediaFileService downloads files sent by URL as Telegram accepts them', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const register = (url: string, contentType: string, content: Uint8Array<ArrayBuffer>) =>
     webResources.registerWebResource({ url, status: 200, contentType, content });
   const pdfContent = new TextEncoder().encode('%PDF-1.7');
@@ -490,7 +492,9 @@ Deno.test('MediaFileService limits bot videos by the upload profile only', () =>
 });
 
 Deno.test('MediaFileService downloads a video sent by URL only when served as MPEG-4', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const register = (url: string, contentType: string, content: Uint8Array<ArrayBuffer>) =>
     webResources.registerWebResource({ url, status: 200, contentType, content });
   register('https://example.com/clip.mp4', 'video/mp4', new Uint8Array([1, 2, 3]));
@@ -597,7 +601,9 @@ Deno.test('MediaFileService limits bot voice notes by the upload profile only', 
 });
 
 Deno.test('MediaFileService downloads a voice note sent by URL only when served as OGG', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const register = (url: string, contentType: string, content: Uint8Array<ArrayBuffer>) =>
     webResources.registerWebResource({ url, status: 200, contentType, content });
   register('https://example.com/note.ogg', 'audio/ogg', new Uint8Array([1, 2]));
@@ -775,7 +781,9 @@ Deno.test('MediaFileService keeps the metadata a sender defines for an audio fil
 });
 
 Deno.test('MediaFileService downloads an audio file sent by URL only when served as MP3', async () => {
-  const webResources = new WebResourceService({ webResources: new WebResourceRepository() });
+  const webResources = new WebResourceService({
+    webResources: new WebResourceRepository(createTestChangeJournal()),
+  });
   const register = (url: string, contentType: string, content: Uint8Array<ArrayBuffer>) =>
     webResources.registerWebResource({ url, status: 200, contentType, content });
   register('https://example.com/songs/track.mp3', 'audio/mpeg', new Uint8Array([1, 2]));

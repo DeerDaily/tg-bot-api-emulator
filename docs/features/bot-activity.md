@@ -63,6 +63,7 @@ The log does not record:
 
 - `getUpdates` calls, whose updates are recorded instead
 - calls whose token authenticates no bot of the session
+- requests whose Bot API path names no method, such as `/bot<token>/`
 - webhook responses that name no method, name one a webhook cannot run, or cannot be decoded
 
 Entries are kept until the session ends.

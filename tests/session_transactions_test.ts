@@ -1,6 +1,8 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 
+import { createEmulationApi } from '../src/api/mod.ts';
 import { BotUpdateRepository } from '../src/repositories/bot_update/bot_update.ts';
+import type { RecordedBotApiCall } from '../src/services/bot_activity/bot_activity.ts';
 import { SessionLifetime } from '../src/services/session_lifetime/session_lifetime.ts';
 import { SessionTransactions } from '../src/transactions/session/session_transactions.ts';
 import { SessionChangeJournal } from '../src/transactions/staging/change_staging.ts';
@@ -9,8 +11,10 @@ import {
   createBotApiCommandSession,
   FAILED_VIEW_MESSAGE,
 } from './support/bot_api_command_session.ts';
+import { botApiResult, photoSizeOf } from './support/bot_api_requests.ts';
 import { gifImage } from './support/media_samples.ts';
-import { createVirtualBot } from './support/virtual_users.ts';
+import { buildSessionServices } from './support/session_services.ts';
+import { createVirtualAccount, createVirtualBot } from './support/virtual_users.ts';
 
 Deno.test('a command whose projection fails after one recipient commits nothing it staged', async () => {
   using fixture = await createSupergroupTransactionFixture({ privacyMode: false });
@@ -377,6 +381,229 @@ Deno.test('a delayed webhook reply body commits on a live session and commits no
   ended.session.end();
   await endedReply.release();
   assertEquals(ended.readState(), endedBefore);
+});
+
+Deno.test('aborting bot creation reverts identity, ID lookup, and token lookup so retry succeeds cleanly', () => {
+  using session = buildSessionServices();
+  let abortedToken = '';
+
+  assertThrows(
+    () =>
+      session.transactions.execute(() => {
+        const created = session.virtualUsers.createBot({
+          first_name: 'Probe Bot',
+          username: 'probe_bot',
+        });
+        if (!created.created) {
+          throw new Error(`Unexpected setup failure: ${created.reason}`);
+        }
+        abortedToken = created.bot.token;
+        throw new Error('Injected bot creation abort');
+      }),
+    Error,
+    'Injected bot creation abort',
+  );
+
+  assertEquals(session.virtualUsers.findBotByToken(abortedToken), undefined);
+  assertEquals(session.webhookAttempts.getScheduling(1), {
+    found: false,
+    reason: 'bot_not_found',
+  });
+
+  const retried = session.virtualUsers.createBot({
+    first_name: 'Probe Bot',
+    username: 'probe_bot',
+  });
+  assertEquals(retried.created, true);
+  if (!retried.created) {
+    throw new Error(`Expected retry to succeed, received ${retried.reason}`);
+  }
+  assertEquals(retried.bot.profile.id, 1);
+  assertEquals(session.virtualUsers.findBotByToken(abortedToken), undefined);
+  assertEquals(session.virtualUsers.findBotByToken(retried.bot.token), retried.bot.profile);
+});
+
+Deno.test('aborting account creation reverts identity and account storage so retry succeeds with ID 1', () => {
+  using session = buildSessionServices();
+
+  assertThrows(
+    () =>
+      session.transactions.execute(() => {
+        const created = session.virtualUsers.createAccount({
+          first_name: 'Ada',
+          username: 'ada_user',
+        });
+        if (!created.created) {
+          throw new Error(`Unexpected setup failure: ${created.reason}`);
+        }
+        throw new Error('Injected account creation abort');
+      }),
+    Error,
+    'Injected account creation abort',
+  );
+
+  assertEquals(
+    session.privateMessaging.getPrivateMessageHistory({ accountId: 1, botId: 2 }),
+    { found: false, reason: 'account_not_found' },
+  );
+
+  const retried = session.virtualUsers.createAccount({
+    first_name: 'Ada',
+    username: 'ada_user',
+  });
+  assertEquals(retried.created, true);
+  if (!retried.created) {
+    throw new Error(`Expected retry to succeed, received ${retried.reason}`);
+  }
+  assertEquals(retried.account.profile.id, 1);
+});
+
+Deno.test('aborting repeated web resource overwrites restores the original resource bytes', async () => {
+  using session = buildSessionServices();
+  const url = 'https://files.example/report.txt';
+  const encoder = new TextEncoder();
+  const initial = session.webResources.registerWebResource({
+    url,
+    status: 200,
+    contentType: 'text/plain',
+    content: encoder.encode('before'),
+  });
+  assertEquals(initial.registered, true);
+
+  assertThrows(
+    () =>
+      session.transactions.execute(() => {
+        const firstOverwrite = session.webResources.registerWebResource({
+          url,
+          status: 200,
+          contentType: 'text/plain',
+          content: encoder.encode('middle'),
+        });
+        const secondOverwrite = session.webResources.registerWebResource({
+          url,
+          status: 200,
+          contentType: 'text/plain',
+          content: encoder.encode('after'),
+        });
+        assertEquals([firstOverwrite.registered, secondOverwrite.registered], [true, true]);
+        throw new Error('Injected web resource overwrite abort');
+      }),
+    Error,
+    'Injected web resource overwrite abort',
+  );
+
+  const response = await session.webResources.fetchWebResource(new Request(url));
+  assertEquals(await response.text(), 'before');
+});
+
+Deno.test('a getFile call whose activity recording fails publishes no download path and keeps numbering on retry', async () => {
+  using session = buildSessionServices({ id: 'get-file-rollback' });
+  const caughtErrors: unknown[] = [];
+  const api = createEmulationApi({
+    sessionLifecycle: {
+      createSession: () => {
+        throw new Error('The test creates no session through the API');
+      },
+      endSession: () => false,
+      getSessionById: (sessionId) => sessionId === session.id ? session : undefined,
+    },
+    publicOrigin: 'http://emulator.test',
+  });
+  api.onError((error, context) => {
+    caughtErrors.push(error);
+    return context.text('Injected test failure', 500);
+  });
+  const ada = createVirtualAccount(session.virtualUsers, { first_name: 'Ada' });
+  const alpha = createVirtualBot(session.virtualUsers, {
+    first_name: 'Alpha',
+    username: 'alpha_bot',
+  });
+  const started = session.messageSending.sendAccountPrivateChatMessage({
+    fromAccountId: ada.profile.id,
+    chat: { type: 'private', peerId: alpha.profile.id },
+    content: { kind: 'text', text: '/start' },
+  });
+  assertEquals(started.sent, true);
+
+  const gifBytes = gifImage(1, 1);
+  const botApiRoot = `/sessions/${session.id}/bot-api`;
+  const formData = new FormData();
+  formData.append('chat_id', String(ada.profile.id));
+  formData.append(
+    'photo',
+    new File([new Uint8Array(gifBytes)], 'sample.gif', { type: 'image/gif' }),
+  );
+  const uploadResponse = await api.request(`${botApiRoot}/bot${alpha.token}/sendPhoto`, {
+    method: 'POST',
+    body: formData,
+  });
+  assertEquals(uploadResponse.status, 200);
+  const fileId = photoSizeOf(botApiResult(await uploadResponse.json()))?.file_id;
+  if (typeof fileId !== 'string' || fileId.length === 0) {
+    throw new Error(`Expected sendPhoto to return a non-empty photo file_id, received ${fileId}`);
+  }
+  const activityHeadBefore = session.botActivity.getHeadPosition();
+
+  const injectedError = new Error('Injected getFile recording failure');
+  const interceptedCalls: RecordedBotApiCall[] = [];
+  const recordBotApiCall = session.botActivity.recordBotApiCall.bind(session.botActivity);
+  session.botActivity.recordBotApiCall = (call) => {
+    interceptedCalls.push(call);
+    // Append to the staged log first so the unchanged head proves activity rollback too.
+    recordBotApiCall(call);
+    throw injectedError;
+  };
+  try {
+    const failedGetFile = await api.request(
+      `${botApiRoot}/bot${alpha.token}/getFile?file_id=${encodeURIComponent(fileId)}`,
+    );
+    assertEquals(failedGetFile.status, 500);
+    await failedGetFile.body?.cancel();
+  } finally {
+    session.botActivity.recordBotApiCall = recordBotApiCall;
+  }
+
+  assertEquals(caughtErrors.length, 1);
+  if (caughtErrors[0] !== injectedError) {
+    throw new Error('Expected the 500 response to come from the injected recording error');
+  }
+  assertEquals(interceptedCalls.length, 1);
+  const interceptedResult = botApiResult(interceptedCalls[0].answer);
+  assertEquals(
+    [
+      interceptedCalls[0].method,
+      interceptedCalls[0].parameters.file_id,
+      interceptedResult?.file_id,
+      interceptedResult?.file_path,
+    ],
+    ['getFile', fileId, fileId, 'photos/file_0.gif'],
+    'Expected the aborted call to have prepared photos/file_0.gif for this file_id before failing',
+  );
+
+  const downloadPath = `${botApiRoot}/file/bot${alpha.token}/photos/file_0.gif`;
+  const abortedDownload = await api.request(downloadPath);
+  assertEquals(abortedDownload.status, 404);
+  await abortedDownload.body?.cancel();
+  assertEquals(
+    session.botActivity.getHeadPosition(),
+    activityHeadBefore,
+    'Expected aborted getFile to roll back its staged activity entry',
+  );
+
+  const retriedGetFile = await api.request(
+    `${botApiRoot}/bot${alpha.token}/getFile?file_id=${encodeURIComponent(fileId)}`,
+  );
+  assertEquals(retriedGetFile.status, 200);
+  const retriedResult = botApiResult(await retriedGetFile.json());
+  assertEquals(
+    [retriedResult?.file_id, retriedResult?.file_path, session.botActivity.getHeadPosition()],
+    [fileId, 'photos/file_0.gif', activityHeadBefore + 1],
+    'Expected retried getFile to reuse photos/file_0.gif and record one activity entry',
+  );
+
+  const committedDownload = await api.request(downloadPath);
+  assertEquals(committedDownload.status, 200);
+  assertEquals(new Uint8Array(await committedDownload.arrayBuffer()), gifBytes);
 });
 
 function captureError(run: () => unknown): string {

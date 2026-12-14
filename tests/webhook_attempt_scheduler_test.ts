@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import type { WebhookAttemptScheduler } from '../src/services/webhook_delivery/webhook_attempt_scheduler.ts';
 import type { BotActivityEntry, BotActivityFilter } from '../src/types/bot_activity.ts';
 import type { WebhookAttempt } from '../src/types/bot_webhook.ts';
@@ -79,11 +79,11 @@ Deno.test('Manual scheduling waits for a test to release each retry and expire e
   await fixture.waitForRequestCount(2);
   // The webhook's 60-second timeout would end the attempt; manual scheduling waits for the test.
   const [expiry, concurrentExpiry] = await Promise.all([
-    webhookAttempts.expireAttempt(botId, 2),
-    webhookAttempts.expireAttempt(botId, 2),
+    expireAttempt(webhookAttempts, botId, 2),
+    expireAttempt(webhookAttempts, botId, 2),
   ]);
   assertEquals(
-    [expiry, concurrentExpiry, await webhookAttempts.expireAttempt(botId, 1)],
+    [expiry, concurrentExpiry, await expireAttempt(webhookAttempts, botId, 1)],
     [
       {
         expired: true,
@@ -119,7 +119,7 @@ Deno.test('Manual scheduling waits for a test to release each retry and expire e
       listAttempts(webhookAttempts, botId).map(({ status }) => status),
       getWebhookInfo().pending_update_count,
       webhookAttempts.releaseRetry(botId, 3),
-      await webhookAttempts.expireAttempt(botId, 3),
+      await expireAttempt(webhookAttempts, botId, 3),
       (await fixture.readEntries({})).map((entry) =>
         entry.kind === 'bot_api_call' ? entry.kind : [entry.kind, entry.webhookAttemptId]
       ),
@@ -165,14 +165,14 @@ Deno.test('Webhook attempt controls apply only to the attempts of the bot they n
     [
       webhookAttempts.getScheduling(otherBotId),
       webhookAttempts.releaseRetry(otherBotId, 1),
-      await webhookAttempts.expireAttempt(otherBotId, 1),
+      await expireAttempt(webhookAttempts, otherBotId, 1),
       webhookAttempts.listAttempts(otherBotId),
       webhookAttempts.releaseRetry(botId, 2),
       webhookAttempts.getScheduling(unknownBotId),
       webhookAttempts.setScheduling(unknownBotId, 'manual'),
       webhookAttempts.listAttempts(unknownBotId),
       webhookAttempts.releaseRetry(unknownBotId, 1),
-      await webhookAttempts.expireAttempt(unknownBotId, 1),
+      await expireAttempt(webhookAttempts, unknownBotId, 1),
     ],
     [
       { found: true, scheduling: 'automatic' },
@@ -225,7 +225,7 @@ Deno.test('Replacing or deleting a webhook and ending delivery cancel its attemp
   assertEquals(
     [
       receivedRequests[0].signal.aborted,
-      await webhookAttempts.expireAttempt(botId, 1),
+      await expireAttempt(webhookAttempts, botId, 1),
       listAttempts(webhookAttempts, botId).map(describeAttemptState),
     ],
     [
@@ -260,7 +260,7 @@ Deno.test('Replacing or deleting a webhook and ending delivery cancel its attemp
       receivedRequests.length,
       receivedRequests.every(({ signal }) => signal.aborted),
       listAttempts(webhookAttempts, botId).map(describeAttemptState),
-      await webhookAttempts.expireAttempt(botId, 3),
+      await expireAttempt(webhookAttempts, botId, 3),
     ],
     [
       3,
@@ -377,7 +377,7 @@ Deno.test('Automatic scheduling lets a test expire an attempt and release a retr
   sendAccountMessage(adaId);
   setWebhook();
   await fixture.waitForRequestCount(1);
-  const expiry = await webhookAttempts.expireAttempt(botId, 1);
+  const expiry = await expireAttempt(webhookAttempts, botId, 1);
 
   // The timeout is retried at once; the 503 waits 2 seconds unless the test releases it.
   await fixture.waitForEntry({ kind: 'webhook_attempt_failed', webhookAttemptId: 2 });
@@ -396,6 +396,186 @@ Deno.test('Automatic scheduling lets a test expire an attempt and release a retr
       'accepted',
     ]],
     'Expected the controls to end the timeout and the backoff without waiting for them',
+  );
+});
+
+Deno.test('aborting webhook scheduling reverts scheduling to its prior value', () => {
+  using fixture = createSchedulerFixture(() => new Response(null));
+  const { session, botId, webhookAttempts } = fixture;
+
+  assertThrows(
+    () =>
+      session.transactions.execute(() => {
+        const updated = webhookAttempts.setScheduling(botId, 'manual');
+        assertEquals(updated, { found: true, scheduling: 'manual' });
+        throw new Error('Injected scheduling abort');
+      }),
+    Error,
+    'Injected scheduling abort',
+  );
+
+  assertEquals(
+    webhookAttempts.getScheduling(botId),
+    { found: true, scheduling: 'automatic' },
+    'Expected aborted scheduling change to revert to automatic',
+  );
+});
+
+Deno.test('aborting retry release leaves retry waiting with zero leaked delivery, then committed release sends once', async () => {
+  using fixture = createSchedulerFixture((_request, requestIndex) =>
+    requestIndex === 0
+      ? new Response(null, { status: 500, statusText: 'Internal Server Error' })
+      : new Response(null)
+  );
+  const {
+    session,
+    botId,
+    webhookAttempts,
+    receivedRequests,
+    adaId,
+    sendAccountMessage,
+    setWebhook,
+  } = fixture;
+
+  webhookAttempts.setScheduling(botId, 'manual');
+  sendAccountMessage(adaId);
+  setWebhook();
+  await fixture.waitForEntry({ kind: 'webhook_attempt_failed', webhookAttemptId: 1 });
+
+  assertThrows(
+    () =>
+      session.transactions.execute(() => {
+        const release = webhookAttempts.releaseRetry(botId, 1);
+        assertEquals(release.released, true);
+        throw new Error('Injected retry release abort');
+      }),
+    Error,
+    'Injected retry release abort',
+  );
+
+  // Let any leaked microtasks/timers run before verifying zero follow-up deliveries.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assertEquals(
+    [receivedRequests.length, listAttempts(webhookAttempts, botId).map(describeAttemptState)],
+    [1, ['failed: waiting']],
+    'Expected aborted retry release to leave attempt 1 waiting and send no follow-up request',
+  );
+
+  const committedRelease = session.transactions.execute(() =>
+    webhookAttempts.releaseRetry(botId, 1)
+  );
+  assertEquals(committedRelease.executed && committedRelease.result.released, true);
+  await fixture.waitForEntry({ kind: 'update_confirmed', webhookAttemptId: 2 });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assertEquals(
+    [receivedRequests.length, listAttempts(webhookAttempts, botId).map(describeAttemptState)],
+    [2, ['failed: released', 'accepted']],
+    'Expected committed retry release to deliver request 2 exactly once',
+  );
+});
+
+Deno.test('admitting attempt expiry reserves it per transaction and releases the reservation on abort', async () => {
+  using fixture = createSchedulerFixture((request) => respondOnlyByAborting(request));
+  const {
+    session,
+    botId,
+    webhookAttempts,
+    receivedRequests,
+    adaId,
+    sendAccountMessage,
+    setWebhook,
+  } = fixture;
+
+  webhookAttempts.setScheduling(botId, 'manual');
+  sendAccountMessage(adaId);
+  setWebhook();
+  await fixture.waitForRequestCount(1);
+
+  assertThrows(
+    () =>
+      session.transactions.execute(() => {
+        const first = webhookAttempts.admitAttemptExpiry(botId, 1);
+        const duplicate = webhookAttempts.admitAttemptExpiry(botId, 1);
+        assertEquals(first.expired, true);
+        assertEquals(duplicate, { expired: false, reason: 'attempt_not_in_flight' });
+        throw new Error('Injected expiry admission abort');
+      }),
+    Error,
+    'Injected expiry admission abort',
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assertEquals(
+    [
+      receivedRequests[0].signal.aborted,
+      listAttempts(webhookAttempts, botId).map(describeAttemptState),
+      (await fixture.readEntries({ kind: 'webhook_attempt_failed' })).length,
+    ],
+    [false, ['in_flight'], 0],
+    'Expected aborted expiry admission to keep the in-flight request live and unfailed',
+  );
+
+  const committed = session.transactions.execute(() =>
+    webhookAttempts.admitAttemptExpiry(botId, 1)
+  );
+  assertEquals(committed.executed && committed.result.expired, true);
+  if (!committed.executed || !committed.result.expired) {
+    throw new Error('Expected committed expiry admission to succeed');
+  }
+  const settled = await committed.result.waitForSettlement();
+  const failureEntries = (await fixture.readEntries({ kind: 'webhook_attempt_failed' })).map(
+    (entry) =>
+      entry.kind === 'webhook_attempt_failed'
+        ? [entry.webhookAttemptId, entry.failure.reason]
+        : undefined,
+  );
+  assertEquals(
+    [
+      receivedRequests[0].signal.aborted,
+      describeAttemptState(settled),
+      settled.status === 'failed' ? settled.failure.reason : undefined,
+      listAttempts(webhookAttempts, botId).map(describeAttemptState),
+      failureEntries,
+    ],
+    [true, 'failed: waiting', 'timed_out', ['failed: waiting'], [[1, 'timed_out']]],
+    'Expected fresh committed expiry to time out the in-flight attempt once with one failure entry',
+  );
+});
+
+Deno.test('ending the session immediately after committed expiry admission settles as cancelled with no timeout failure', async () => {
+  using fixture = createSchedulerFixture((request) => respondOnlyByAborting(request));
+  const {
+    session,
+    botId,
+    webhookAttempts,
+    adaId,
+    sendAccountMessage,
+    setWebhook,
+  } = fixture;
+
+  webhookAttempts.setScheduling(botId, 'manual');
+  sendAccountMessage(adaId);
+  setWebhook();
+  await fixture.waitForRequestCount(1);
+
+  const committed = session.transactions.execute(() =>
+    webhookAttempts.admitAttemptExpiry(botId, 1)
+  );
+  assertEquals(committed.executed && committed.result.expired, true);
+  if (!committed.executed || !committed.result.expired) {
+    throw new Error('Expected committed expiry admission to succeed');
+  }
+  session.end();
+
+  const settled = await committed.result.waitForSettlement();
+  assertEquals(
+    [
+      settled.status,
+      listAttempts(webhookAttempts, botId).map(describeAttemptState),
+      (await fixture.readEntries({ kind: 'webhook_attempt_failed' })).length,
+    ],
+    ['cancelled', ['cancelled'], 0],
+    'Expected ending delivery right after admission to cancel the attempt without recording a timeout',
   );
 });
 
@@ -467,6 +647,17 @@ function createSchedulerFixture(
     readEntries,
     waitForEntry,
   };
+}
+
+async function expireAttempt(
+  webhookAttempts: WebhookAttemptScheduler,
+  botId: number,
+  attemptId: number,
+) {
+  const admission = webhookAttempts.admitAttemptExpiry(botId, attemptId);
+  return admission.expired
+    ? { expired: true as const, attempt: await admission.waitForSettlement() }
+    : admission;
 }
 
 function listAttempts(

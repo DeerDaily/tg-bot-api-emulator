@@ -29,7 +29,6 @@ import {
   answerWithBadRequest,
   type BotApiStepResult,
   commandMethodOfSteps,
-  handledMethodOfSteps,
   proceedWith,
   startSteps,
 } from '../method_steps.ts';
@@ -124,8 +123,7 @@ type ChatMemberContext = BotApiFamilyContext<
 
 /**
  * The methods that read a chat's members, moderate or promote them, or make the bot leave. Each
- * method that changes the chat is executed as a command in its call's transaction; the reads
- * change nothing, and answer from their handlers.
+ * executes as a command in its call's transaction.
  */
 export const CHAT_MEMBER_METHODS: readonly BotApiMethod[] = [
   commandMethodOfSteps({
@@ -164,7 +162,7 @@ export const CHAT_MEMBER_METHODS: readonly BotApiMethod[] = [
       });
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getChatAdministrators',
     recordsActivity: true,
     parameters: getChatAdministratorsParametersSchema,
@@ -199,7 +197,7 @@ export const CHAT_MEMBER_METHODS: readonly BotApiMethod[] = [
       return botApiResult(administrators);
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getChatMember',
     recordsActivity: true,
     parameters: getChatMemberParametersSchema,
@@ -235,7 +233,7 @@ export const CHAT_MEMBER_METHODS: readonly BotApiMethod[] = [
         });
     },
   }),
-  handledMethodOfSteps({
+  commandMethodOfSteps({
     name: 'getChatMemberCount',
     recordsActivity: true,
     parameters: getChatMemberCountParametersSchema,

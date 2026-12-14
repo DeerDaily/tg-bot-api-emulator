@@ -1,9 +1,10 @@
 import { assertEquals } from '@std/assert';
 import { BotRepository } from '../src/repositories/bot/bot.ts';
 import type { VirtualBot } from '../src/types/virtual_bot.ts';
+import { createTestChangeJournal } from './support/unprojected_transactions.ts';
 
 Deno.test('BotRepository refuses duplicate IDs or tokens without overwriting stored bots', () => {
-  const bots = new BotRepository();
+  const bots = new BotRepository(createTestChangeJournal());
   const original = createBot(1, '1:original-token', 'original_bot');
   const duplicateId = createBot(1, '1:other-token', 'duplicate_id_bot');
   const duplicateToken = createBot(2, '1:original-token', 'duplicate_token_bot');
