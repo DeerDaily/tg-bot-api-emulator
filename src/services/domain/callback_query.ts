@@ -16,8 +16,8 @@ import {
   type InlineMessageId,
 } from '../../types/virtual_message.ts';
 import type {
+  AccountChatMessageLookup,
   AccountChatMessageLookupFailureReason,
-  AccountChatMessageReader,
 } from './account_chat_message.ts';
 
 interface PressCallbackButtonInput {
@@ -88,7 +88,7 @@ interface CallbackQueryStore {
 type CallbackQueryTransactions = EventEmittingTransactions;
 
 interface CallbackQueryServiceDependencies {
-  readonly accountChatMessages: AccountChatMessageReader;
+  readonly accountChatMessages: AccountChatMessageLookup;
   /** Finds the username of an answering bot, whose start links an answer's URL may open. */
   readonly bots: BotLookup;
   readonly callbackQueries: CallbackQueryStore;
@@ -107,7 +107,7 @@ interface CallbackQueryServiceDependencies {
  * that runs them commits, or, should any step fail, not at all.
  */
 export class CallbackQueryService {
-  readonly #accountChatMessages: AccountChatMessageReader;
+  readonly #accountChatMessages: AccountChatMessageLookup;
   readonly #bots: BotLookup;
   readonly #callbackQueries: CallbackQueryStore;
   readonly #transactions: CallbackQueryTransactions;

@@ -71,11 +71,12 @@ const PHOTO_FILE_EXTENSIONS: Readonly<Record<PhotoImageFormat, string>> = {
 };
 
 /**
- * Where new file content comes from, which decides the size limits it must meet: a bot's upload,
- * through the session's Bot API server; an account's upload, through its own Telegram client; or
- * Telegram's download of a URL a bot sent, which `downloadWebFile` limits as it reads.
+ * Where new file content comes from for a bot's call, which decides the size limits it must meet:
+ * a bot's upload, through the session's Bot API server; or Telegram's download of a URL a bot
+ * sent, which `downloadWebFile` limits as it reads. Accounts use their own source-free entry
+ * points, which meet no bot upload size limit.
  */
-export type UploadSource = 'bot_upload' | 'account_upload' | 'web_download';
+export type UploadSource = 'bot_upload' | 'web_download';
 
 /** Media types of files that Telegram sends by URL as documents: PDF and ZIP files only. */
 const WEB_DOCUMENT_MEDIA_TYPES: ReadonlySet<string> = new Set([
@@ -183,20 +184,24 @@ export type AudioUploadPreparation =
   | { readonly prepared: false; readonly reason: 'file_empty' }
   | ({ readonly prepared: false } & BotUploadTooBigFailure);
 
+type AccountUploadPreparation<Upload> =
+  | { readonly prepared: true; readonly upload: Upload }
+  | { readonly prepared: false; readonly reason: 'file_empty' };
+
 export interface PhotoUploadRequest {
   readonly content: Uint8Array<ArrayBuffer>;
   /**
    * A bot's upload or a download it asks for; an account's photo is a test fixture, which
    * `prepareAccountPhotoUpload` reads instead.
    */
-  readonly source: Exclude<UploadSource, 'account_upload'>;
+  readonly source: UploadSource;
 }
 
 type AccountPhotoUploadPreparation =
   | { readonly prepared: true; readonly upload: PhotoUpload }
   | { readonly prepared: false; readonly reason: 'file_empty' | 'image_invalid' };
 
-export interface DocumentUploadRequest {
+interface AccountDocumentUploadRequest {
   readonly content: Uint8Array<ArrayBuffer>;
   /** The nonempty name to send the document under. */
   readonly fileName: string;
@@ -204,10 +209,13 @@ export interface DocumentUploadRequest {
   readonly mimeType?: string;
   /** The content of the thumbnail uploaded with the document; omitted for none. */
   readonly thumbnailContent?: Uint8Array<ArrayBuffer>;
+}
+
+export interface DocumentUploadRequest extends AccountDocumentUploadRequest {
   readonly source: UploadSource;
 }
 
-export interface VideoUploadRequest {
+interface AccountVideoUploadRequest {
   readonly content: Uint8Array<ArrayBuffer>;
   /** The nonempty name to send the video under; omitted for none. */
   readonly fileName?: string;
@@ -220,10 +228,13 @@ export interface VideoUploadRequest {
   readonly attributes: VideoAttributes;
   /** The content of the thumbnail uploaded with the video; omitted for none. */
   readonly thumbnailContent?: Uint8Array<ArrayBuffer>;
+}
+
+export interface VideoUploadRequest extends AccountVideoUploadRequest {
   readonly source: UploadSource;
 }
 
-export interface VoiceUploadRequest {
+interface AccountVoiceUploadRequest {
   readonly content: Uint8Array<ArrayBuffer>;
   /**
    * The name the file was sent under, whose extension decides the voice note's MIME type; omitted
@@ -238,10 +249,13 @@ export interface VoiceUploadRequest {
   readonly mimeType?: string;
   /** As its sender defines it, unchecked against the content. */
   readonly durationSeconds: number;
+}
+
+export interface VoiceUploadRequest extends AccountVoiceUploadRequest {
   readonly source: UploadSource;
 }
 
-export interface AudioUploadRequest {
+interface AccountAudioUploadRequest {
   readonly content: Uint8Array<ArrayBuffer>;
   /** The nonempty name to send the audio file under; omitted for none. */
   readonly fileName?: string;
@@ -254,6 +268,9 @@ export interface AudioUploadRequest {
   readonly attributes: AudioAttributes;
   /** The content of the thumbnail uploaded with the audio file; omitted for none. */
   readonly thumbnailContent?: Uint8Array<ArrayBuffer>;
+}
+
+export interface AudioUploadRequest extends AccountAudioUploadRequest {
   readonly source: UploadSource;
 }
 
@@ -505,28 +522,26 @@ export class MediaFileService {
    * image the emulator cannot read.
    */
   prepareDocumentUpload(
-    { content, fileName, mimeType, thumbnailContent, source }: DocumentUploadRequest,
+    { source, ...request }: DocumentUploadRequest,
   ): DocumentUploadPreparation {
-    if (content.length === 0) {
+    if (request.content.length === 0) {
       return { prepared: false, reason: 'file_empty' };
     }
-    const uploadSizeFailure = this.#checkUploadSize(content, source);
+    const uploadSizeFailure = this.#checkUploadSize(request.content, source);
     if (uploadSizeFailure !== undefined) {
       return { prepared: false, ...uploadSizeFailure };
     }
-    const thumbnail = thumbnailContent === undefined
-      ? undefined
-      : readThumbnailUpload(thumbnailContent);
-    return {
-      prepared: true,
-      upload: {
-        type: 'document',
-        content,
-        fileName,
-        mimeType: mimeType ?? getDocumentMimeType(fileName),
-        ...(thumbnail === undefined ? {} : { thumbnail }),
-      },
-    };
+    return { prepared: true, upload: buildDocumentUpload(request) };
+  }
+
+  /** Prepares a document an account uploads, without a bot's upload profile size limit. */
+  prepareAccountDocumentUpload(
+    request: AccountDocumentUploadRequest,
+  ): AccountUploadPreparation<DocumentUpload> {
+    if (request.content.length === 0) {
+      return { prepared: false, reason: 'file_empty' };
+    }
+    return { prepared: true, upload: buildDocumentUpload(request) };
   }
 
   /**
@@ -537,31 +552,26 @@ export class MediaFileService {
    * its size beyond the upload profile's limit.
    */
   prepareVideoUpload(
-    { content, fileName, mimeType, attributes, thumbnailContent, source }: VideoUploadRequest,
+    { source, ...request }: VideoUploadRequest,
   ): VideoUploadPreparation {
-    if (content.length === 0) {
+    if (request.content.length === 0) {
       return { prepared: false, reason: 'file_empty' };
     }
-    const uploadSizeFailure = this.#checkUploadSize(content, source);
+    const uploadSizeFailure = this.#checkUploadSize(request.content, source);
     if (uploadSizeFailure !== undefined) {
       return { prepared: false, ...uploadSizeFailure };
     }
-    const thumbnail = thumbnailContent === undefined
-      ? undefined
-      : readThumbnailUpload(thumbnailContent);
-    return {
-      prepared: true,
-      upload: {
-        type: 'video',
-        content,
-        ...(fileName === undefined ? {} : { fileName }),
-        mimeType: mimeType ?? getVideoMimeType(fileName),
-        durationSeconds: attributes.durationSeconds,
-        width: attributes.width,
-        height: attributes.height,
-        ...(thumbnail === undefined ? {} : { thumbnail }),
-      },
-    };
+    return { prepared: true, upload: buildVideoUpload(request) };
+  }
+
+  /** Prepares a video an account uploads, without a bot's upload profile size limit. */
+  prepareAccountVideoUpload(
+    request: AccountVideoUploadRequest,
+  ): AccountUploadPreparation<VideoUpload> {
+    if (request.content.length === 0) {
+      return { prepared: false, reason: 'file_empty' };
+    }
+    return { prepared: true, upload: buildVideoUpload(request) };
   }
 
   /**
@@ -570,24 +580,26 @@ export class MediaFileService {
    * transcoded. TDLib refuses no voice note for its size beyond the upload profile's limit.
    */
   prepareVoiceUpload(
-    { content, fileName, mimeType, durationSeconds, source }: VoiceUploadRequest,
+    { source, ...request }: VoiceUploadRequest,
   ): VoiceUploadPreparation {
-    if (content.length === 0) {
+    if (request.content.length === 0) {
       return { prepared: false, reason: 'file_empty' };
     }
-    const uploadSizeFailure = this.#checkUploadSize(content, source);
+    const uploadSizeFailure = this.#checkUploadSize(request.content, source);
     if (uploadSizeFailure !== undefined) {
       return { prepared: false, ...uploadSizeFailure };
     }
-    return {
-      prepared: true,
-      upload: {
-        type: 'voice',
-        content,
-        mimeType: mimeType ?? getVoiceMimeType(fileName),
-        durationSeconds,
-      },
-    };
+    return { prepared: true, upload: buildVoiceUpload(request) };
+  }
+
+  /** Prepares a voice note an account uploads, without a bot's upload profile size limit. */
+  prepareAccountVoiceUpload(
+    request: AccountVoiceUploadRequest,
+  ): AccountUploadPreparation<VoiceUpload> {
+    if (request.content.length === 0) {
+      return { prepared: false, reason: 'file_empty' };
+    }
+    return { prepared: true, upload: buildVoiceUpload(request) };
   }
 
   /**
@@ -598,32 +610,26 @@ export class MediaFileService {
    * beyond the upload profile's limit.
    */
   prepareAudioUpload(
-    { content, fileName, mimeType, attributes, thumbnailContent, source }: AudioUploadRequest,
+    { source, ...request }: AudioUploadRequest,
   ): AudioUploadPreparation {
-    if (content.length === 0) {
+    if (request.content.length === 0) {
       return { prepared: false, reason: 'file_empty' };
     }
-    const uploadSizeFailure = this.#checkUploadSize(content, source);
+    const uploadSizeFailure = this.#checkUploadSize(request.content, source);
     if (uploadSizeFailure !== undefined) {
       return { prepared: false, ...uploadSizeFailure };
     }
-    const thumbnail = thumbnailContent === undefined
-      ? undefined
-      : readThumbnailUpload(thumbnailContent);
-    const { durationSeconds, performer, title } = attributes;
-    return {
-      prepared: true,
-      upload: {
-        type: 'audio',
-        content,
-        ...(fileName === undefined ? {} : { fileName }),
-        mimeType: mimeType ?? getAudioMimeType(fileName),
-        durationSeconds,
-        ...(performer === undefined || performer.length === 0 ? {} : { performer }),
-        ...(title === undefined || title.length === 0 ? {} : { title }),
-        ...(thumbnail === undefined ? {} : { thumbnail }),
-      },
-    };
+    return { prepared: true, upload: buildAudioUpload(request) };
+  }
+
+  /** Prepares an audio file an account uploads, without a bot's upload profile size limit. */
+  prepareAccountAudioUpload(
+    request: AccountAudioUploadRequest,
+  ): AccountUploadPreparation<AudioUpload> {
+    if (request.content.length === 0) {
+      return { prepared: false, reason: 'file_empty' };
+    }
+    return { prepared: true, upload: buildAudioUpload(request) };
   }
 
   /**
@@ -791,4 +797,67 @@ function readThumbnailUpload(content: Uint8Array<ArrayBuffer>): ThumbnailUpload 
   }
   const dimensions = readImageDimensions(content);
   return dimensions === undefined ? undefined : { type: 'thumbnail', content, ...dimensions };
+}
+
+function buildDocumentUpload(
+  { content, fileName, mimeType, thumbnailContent }: AccountDocumentUploadRequest,
+): DocumentUpload {
+  const thumbnail = thumbnailContent === undefined
+    ? undefined
+    : readThumbnailUpload(thumbnailContent);
+  return {
+    type: 'document',
+    content,
+    fileName,
+    mimeType: mimeType ?? getDocumentMimeType(fileName),
+    ...(thumbnail === undefined ? {} : { thumbnail }),
+  };
+}
+
+function buildVideoUpload(
+  { content, fileName, mimeType, attributes, thumbnailContent }: AccountVideoUploadRequest,
+): VideoUpload {
+  const thumbnail = thumbnailContent === undefined
+    ? undefined
+    : readThumbnailUpload(thumbnailContent);
+  return {
+    type: 'video',
+    content,
+    ...(fileName === undefined ? {} : { fileName }),
+    mimeType: mimeType ?? getVideoMimeType(fileName),
+    durationSeconds: attributes.durationSeconds,
+    width: attributes.width,
+    height: attributes.height,
+    ...(thumbnail === undefined ? {} : { thumbnail }),
+  };
+}
+
+function buildVoiceUpload(
+  { content, fileName, mimeType, durationSeconds }: AccountVoiceUploadRequest,
+): VoiceUpload {
+  return {
+    type: 'voice',
+    content,
+    mimeType: mimeType ?? getVoiceMimeType(fileName),
+    durationSeconds,
+  };
+}
+
+function buildAudioUpload(
+  { content, fileName, mimeType, attributes, thumbnailContent }: AccountAudioUploadRequest,
+): AudioUpload {
+  const thumbnail = thumbnailContent === undefined
+    ? undefined
+    : readThumbnailUpload(thumbnailContent);
+  const { durationSeconds, performer, title } = attributes;
+  return {
+    type: 'audio',
+    content,
+    ...(fileName === undefined ? {} : { fileName }),
+    mimeType: mimeType ?? getAudioMimeType(fileName),
+    durationSeconds,
+    ...(performer === undefined || performer.length === 0 ? {} : { performer }),
+    ...(title === undefined || title.length === 0 ? {} : { title }),
+    ...(thumbnail === undefined ? {} : { thumbnail }),
+  };
 }

@@ -12,7 +12,7 @@ Deno.test("an account's pin whose service message fails to project pins nothing"
   const stateBefore = fixture.readState();
   // As a control route does, the pin opens no transaction of its own.
   const pin = () =>
-    session.messagePinning.pinMessageByAccount({
+    session.messagePinning.pinSupergroupMessageByAccount({
       fromAccountId: adaId,
       chat: { type: 'supergroup', chatId },
       messageId: fixture.adaMessageId,
@@ -115,7 +115,7 @@ function createPinningFixture() {
     /** The supergroup's messages and pins as Ada sees them, and the bots' updates and calls. */
     readState: () => {
       const history = session.supergroupMessaging.getMessageHistory({ accountId: adaId, chatId });
-      const pins = session.messagePinning.getPinnedMessages({
+      const pins = session.messagePinning.getSupergroupPinnedMessages({
         accountId: adaId,
         chat: { type: 'supergroup', chatId },
       });

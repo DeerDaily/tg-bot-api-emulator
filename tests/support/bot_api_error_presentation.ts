@@ -75,7 +75,7 @@ export function expectPresentations<
   }
 }
 
-/** Checks that an answer is an error with this status, matching error_code, and description. */
+/** Checks that an answer is an error with this error_code and description. */
 export function expectAnswer(
   answer: BotApiMethodAnswer,
   [status, description]: readonly [number, string],
@@ -85,8 +85,8 @@ export function expectAnswer(
     throw new Error(`Expected ${label} to be an error, received ok: true`);
   }
   assertEquals(
-    [answer.status, answer.body.error_code, answer.body.description],
-    [status, status, description],
+    [answer.body.error_code, answer.body.description],
+    [status, description],
     `Expected ${label} to be answered with its error`,
   );
 }

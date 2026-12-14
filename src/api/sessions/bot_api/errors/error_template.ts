@@ -1,6 +1,8 @@
-import type { ContentfulStatusCode } from 'hono/utils/http-status';
-
-import { botApiError, type BotApiMethodAnswer } from '../method_call.ts';
+import {
+  botApiError,
+  type BotApiMethodAnswer,
+  type BotApiOrdinaryErrorCode,
+} from '../method_call.ts';
 
 /**
  * A Bot API error as a template over the details of one failure: its HTTP status and description
@@ -12,7 +14,7 @@ import { botApiError, type BotApiMethodAnswer } from '../method_call.ts';
  * Telegram has no open-source error string or accepts invalid input that the emulator rejects.
  */
 export interface BotApiErrorTemplate<Details> {
-  readonly status: (details: Details) => ContentfulStatusCode;
+  readonly status: (details: Details) => BotApiOrdinaryErrorCode;
   readonly description: (details: Details) => string;
 }
 
@@ -20,7 +22,7 @@ export interface BotApiErrorTemplate<Details> {
 export type FixedBotApiError = BotApiErrorTemplate<void>;
 
 export function fixedBotApiError(
-  status: ContentfulStatusCode,
+  status: BotApiOrdinaryErrorCode,
   description: string,
 ): FixedBotApiError {
   return {

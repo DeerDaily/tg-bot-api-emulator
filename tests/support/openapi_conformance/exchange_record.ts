@@ -49,7 +49,7 @@ export const exchangeRecordSchema = z.strictObject({
     /** The query string, with its leading `?`, or empty. */
     query: z.string(),
   }),
-  status: z.int(),
+  status: z.int().min(100).max(599),
   route: exchangeRouteSchema,
   /** Each way the exchange departs from the document; empty when it conforms. */
   violations: z.array(z.string()),

@@ -1,4 +1,4 @@
-import { assertRejects } from '@std/assert';
+import { assertEquals, assertRejects } from '@std/assert';
 import { createBotApiCommandSession } from './support/bot_api_command_session.ts';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
 import { createVirtualAccount } from './support/virtual_users.ts';
@@ -31,8 +31,8 @@ Deno.test('the chat administration methods show restricted members and default p
   if (!restriction.changed) {
     throw new Error(`Expected member ${memberId} to be restricted: ${restriction.reason}`);
   }
-  const permissionChange = sharedChatAdministration.changeDefaultPermissions({
-    actor: { kind: 'account', accountId: ownerId },
+  const permissionChange = sharedChatAdministration.changeDefaultPermissionsAsAccount({
+    actorAccountId: ownerId,
     chatId,
     permissions: new Set(['can_send_messages', 'can_send_polls', 'can_invite_users']),
   });
@@ -93,7 +93,7 @@ Deno.test('the chat information methods refuse to change a supergroup for a bot 
   const chatId = createSupergroup(harness, ownerId);
   // An authenticated bot always exists, so a bot that does not is an internal error, not a reason.
   const missingBot = { ...bot, id: bot.id + 1 };
-  const expectedMessage = `Bot ${missingBot.id} could not act in chat ${chatId}: actor_not_found`;
+  const expectedMessage = `Authenticated bot ${missingBot.id} does not exist`;
 
   const changes = [
     ['setChatTitle', { chat_id: String(chatId), title: 'Renamed' }],
@@ -108,6 +108,142 @@ Deno.test('the chat information methods refuse to change a supergroup for a bot 
       `Expected ${method} to throw ${expectedMessage}`,
     );
   }
+});
+
+Deno.test('getChatAdministrators keeps the owner first, retains the observing bot, and gates other bots on return_bots', async () => {
+  using harness = createBotApiCommandSession('chat-administrators-owner-and-bot-filter');
+  const { sharedChatAdministration } = harness.session;
+  const ownerId = harness.createAccount('Owner');
+  const humanAdminId = harness.createAccount('Human Admin');
+  const observerBot = harness.createBot('observer_bot');
+  const otherBot = harness.createBot('other_bot');
+  const chatId = createSupergroup(harness, ownerId);
+
+  for (const memberId of [humanAdminId, observerBot.id, otherBot.id]) {
+    sharedChatAdministration.addChatMember({ actorAccountId: ownerId, chatId, memberId });
+    const promotion = sharedChatAdministration.promoteChatMember({
+      actorAccountId: ownerId,
+      chatId,
+      memberId,
+      rights: new Set(['can_manage_chat']),
+    });
+    if (!promotion.promoted) {
+      throw new Error(`Expected promotion of ${memberId} to succeed: ${promotion.reason}`);
+    }
+  }
+
+  const defaultResult = await harness.callMethodExpectingResult(
+    observerBot,
+    'getChatAdministrators',
+    { chat_id: String(chatId) },
+  );
+  const withOtherBotsResult = await harness.callMethodExpectingResult(
+    observerBot,
+    'getChatAdministrators',
+    { chat_id: String(chatId), return_bots: 'true' },
+  );
+  const extractSummary = (value: unknown) => {
+    if (!Array.isArray(value)) {
+      throw new Error(`Expected array of administrators, received ${JSON.stringify(value)}`);
+    }
+    return value.map((member: { user: { id: number }; status: string }) => [
+      member.user.id,
+      member.status,
+    ]);
+  };
+  assertEquals(
+    extractSummary(defaultResult),
+    [
+      [ownerId, 'creator'],
+      [humanAdminId, 'administrator'],
+      [observerBot.id, 'administrator'],
+    ],
+    'Expected owner first, human admin and observing bot included, and other bot excluded by default',
+  );
+  assertEquals(
+    extractSummary(withOtherBotsResult),
+    [
+      [ownerId, 'creator'],
+      [humanAdminId, 'administrator'],
+      [observerBot.id, 'administrator'],
+      [otherBot.id, 'administrator'],
+    ],
+    'Expected return_bots: true to include other bot administrators after the owner',
+  );
+});
+
+Deno.test('bot supergroup info changes distinguish actor_not_found, chat_not_found, bot_not_a_member, and bot_kicked', () => {
+  using harness = createBotApiCommandSession('bot-supergroup-change-failure-reasons');
+  const { sharedChatAdministration } = harness.session;
+  const ownerId = harness.createAccount('Owner');
+  const neverJoinedBot = harness.createBot('never_joined_bot');
+  const leftBot = harness.createBot('left_bot');
+  const kickedBot = harness.createBot('kicked_bot');
+  const chatId = createSupergroup(harness, ownerId);
+
+  for (const bot of [leftBot, kickedBot]) {
+    sharedChatAdministration.addChatMember({
+      actorAccountId: ownerId,
+      chatId,
+      memberId: bot.id,
+    });
+  }
+  const leaving = sharedChatAdministration.leaveChat({ memberId: leftBot.id, chatId });
+  if (!leaving.left) {
+    throw new Error(`Expected leftBot to leave: ${leaving.reason}`);
+  }
+  const removal = sharedChatAdministration.removeChatMember({
+    actorAccountId: ownerId,
+    chatId,
+    memberId: kickedBot.id,
+  });
+  if (!removal.removed) {
+    throw new Error(`Expected kicked bot removal to succeed: ${removal.reason}`);
+  }
+
+  const missingBotId = kickedBot.id + 100;
+  assertEquals(
+    [
+      sharedChatAdministration.changeSupergroupTitleAsBot({
+        actorBotId: missingBotId,
+        chatId,
+        title: 'Renamed',
+      }),
+      sharedChatAdministration.changeSupergroupTitleAsBot({
+        actorBotId: neverJoinedBot.id,
+        chatId,
+        title: 'Renamed',
+      }),
+      sharedChatAdministration.changeSupergroupTitleAsBot({
+        actorBotId: leftBot.id,
+        chatId,
+        title: 'Renamed',
+      }),
+      sharedChatAdministration.changeSupergroupTitleAsBot({
+        actorBotId: kickedBot.id,
+        chatId,
+        title: 'Renamed',
+      }),
+      sharedChatAdministration.changeSupergroupDescriptionAsBot({
+        actorBotId: leftBot.id,
+        chatId,
+        description: 'About',
+      }),
+      sharedChatAdministration.changeDefaultPermissionsAsBot({
+        actorBotId: kickedBot.id,
+        chatId,
+        permissions: new Set(),
+      }),
+    ],
+    [
+      { changed: false, reason: 'actor_not_found' },
+      { changed: false, reason: 'chat_not_found' },
+      { changed: false, reason: 'bot_not_a_member' },
+      { changed: false, reason: 'bot_kicked' },
+      { changed: false, reason: 'bot_not_a_member' },
+      { changed: false, reason: 'bot_kicked' },
+    ],
+  );
 });
 
 /** Creates a supergroup that the account owns, and returns its ID. */

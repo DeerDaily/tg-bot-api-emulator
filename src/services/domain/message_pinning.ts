@@ -82,31 +82,50 @@ interface BotChatMessagesUnpin {
   readonly chat: ChatAddress;
 }
 
-/** An account's pin of a message of its private chat with a bot, or of a supergroup. */
-interface AccountMessagePin {
+/** An account's pin of a message of its private chat with a bot. */
+interface AccountPrivateMessagePin {
   readonly fromAccountId: number;
-  /** The chat as the account addresses it. */
-  readonly chat: ChatAddress;
-  /**
-   * The message's chat message ID: in a private chat, its ID in the bot's message box, by which
-   * accounts address private messages; in a supergroup, the supergroup's ID.
-   */
+  readonly chat: PrivateChatAddress;
+  /** The message's ID in the bot's message box. */
   readonly messageId: number;
   /** As for `BotMessagePin`. */
   readonly isSilent: boolean;
 }
 
-/** An account's unpin of a message of its private chat with a bot, or of a supergroup. */
-interface AccountMessageUnpin {
+/** An account's pin of a message of a supergroup. */
+interface AccountSupergroupMessagePin {
   readonly fromAccountId: number;
-  readonly chat: ChatAddress;
-  /** As for `BotMessageUnpin`, by the ID `AccountMessagePin` describes. */
+  readonly chat: SupergroupChatAddress;
+  /** The message's ID in the supergroup. */
+  readonly messageId: number;
+  /** As for `BotMessagePin`. */
+  readonly isSilent: boolean;
+}
+
+/** An account's unpin of a message of its private chat with a bot. */
+interface AccountPrivateMessageUnpin {
+  readonly fromAccountId: number;
+  readonly chat: PrivateChatAddress;
+  /** As for `BotMessageUnpin`, by the ID `AccountPrivateMessagePin` describes. */
   readonly messageId?: number;
 }
 
-interface GetPinnedMessagesInput {
+/** An account's unpin of a message of a supergroup. */
+interface AccountSupergroupMessageUnpin {
+  readonly fromAccountId: number;
+  readonly chat: SupergroupChatAddress;
+  /** As for `BotMessageUnpin`, by the ID `AccountSupergroupMessagePin` describes. */
+  readonly messageId?: number;
+}
+
+interface GetPrivatePinnedMessagesInput {
   readonly accountId: number;
-  readonly chat: ChatAddress;
+  readonly chat: PrivateChatAddress;
+}
+
+interface GetSupergroupPinnedMessagesInput {
+  readonly accountId: number;
+  readonly chat: SupergroupChatAddress;
 }
 
 /**
@@ -247,9 +266,6 @@ export type ChatMessagesUnpinResult<Types extends PinningTargetingTypes, PinnerF
 /** The pinning types of a bot's chats, of either type. */
 type BotPinningTypes = BotPrivateChatPinningTypes | BotSupergroupPinningTypes;
 
-/** The pinning types of an account's chats, of either type. */
-type AccountPinningTypes = AccountPrivateChatPinningTypes | AccountSupergroupPinningTypes;
-
 /** The failure of a bot whose identity no longer exists. */
 type BotNotFoundReason = 'bot_not_found';
 
@@ -262,21 +278,43 @@ type BotChatMessagesUnpinResult = ChatMessagesUnpinResult<
   BotPinningTypes,
   BotNotFoundReason
 >;
-type AccountMessagePinResult = MessagePinResult<AccountPinningTypes, PinnerNotFoundReason>;
-type AccountMessageUnpinResult = MessageUnpinResult<
-  AccountPinningTypes,
+type AccountPrivateMessagePinResult = MessagePinResult<
+  AccountPrivateChatPinningTypes,
+  PinnerNotFoundReason
+>;
+type AccountSupergroupMessagePinResult = MessagePinResult<
+  AccountSupergroupPinningTypes,
+  PinnerNotFoundReason
+>;
+type AccountPrivateMessageUnpinResult = MessageUnpinResult<
+  AccountPrivateChatPinningTypes,
+  PinnerNotFoundReason
+>;
+type AccountSupergroupMessageUnpinResult = MessageUnpinResult<
+  AccountSupergroupPinningTypes,
   PinnerNotFoundReason
 >;
 
-type GetPinnedMessagesResult =
+type GetPrivatePinnedMessagesResult =
   | {
     readonly found: true;
-    /** The chat's pinned messages, newest first. */
-    readonly messages: readonly ChatMessage[];
+    /** The private chat's pinned messages, newest first. */
+    readonly messages: readonly PrivateMessage[];
   }
   | {
     readonly found: false;
-    /** As for an account's pin, except that blocking the bot keeps no account from reading. */
+    /** Blocking the bot keeps no account from reading its private chat's pins. */
+    readonly reason: PinnerNotFoundReason | 'chat_not_found';
+  };
+
+type GetSupergroupPinnedMessagesResult =
+  | {
+    readonly found: true;
+    /** The supergroup's pinned messages, newest first. */
+    readonly messages: readonly SupergroupMessage[];
+  }
+  | {
+    readonly found: false;
     readonly reason: PinnerNotFoundReason | 'chat_not_found' | 'not_a_member';
   };
 
@@ -478,24 +516,32 @@ export class MessagePinningService {
       : this.#pinMessage(this.#botSupergroupTargeting, { pinnerId: fromBotId, chat, ...pin });
   }
 
-  /** Adds a message of an account's chat to the chat's pinned messages, as `#pinMessage` checks it. */
-  pinMessageByAccount(
-    { fromAccountId, chat, ...pin }: AccountMessagePin,
-  ): AccountMessagePinResult {
+  /** Adds a message of an account's private chat with a bot to its pinned messages. */
+  pinPrivateMessageByAccount(
+    { fromAccountId, chat, ...pin }: AccountPrivateMessagePin,
+  ): AccountPrivateMessagePinResult {
     if (this.#accounts.getById(fromAccountId) === undefined) {
       return { pinned: false, reason: 'pinner_not_found' };
     }
-    return chat.type === 'private'
-      ? this.#pinMessage(this.#accountPrivateChatTargeting, {
-        pinnerId: fromAccountId,
-        chat,
-        ...pin,
-      })
-      : this.#pinMessage(this.#accountSupergroupTargeting, {
-        pinnerId: fromAccountId,
-        chat,
-        ...pin,
-      });
+    return this.#pinMessage(this.#accountPrivateChatTargeting, {
+      pinnerId: fromAccountId,
+      chat,
+      ...pin,
+    });
+  }
+
+  /** Adds a message of a supergroup to its pinned messages, as an account. */
+  pinSupergroupMessageByAccount(
+    { fromAccountId, chat, ...pin }: AccountSupergroupMessagePin,
+  ): AccountSupergroupMessagePinResult {
+    if (this.#accounts.getById(fromAccountId) === undefined) {
+      return { pinned: false, reason: 'pinner_not_found' };
+    }
+    return this.#pinMessage(this.#accountSupergroupTargeting, {
+      pinnerId: fromAccountId,
+      chat,
+      ...pin,
+    });
   }
 
   /** Removes a message of a bot's chat from its pinned messages, as `#unpinMessage` checks it. */
@@ -508,16 +554,24 @@ export class MessagePinningService {
       : this.#unpinMessage(this.#botSupergroupTargeting, fromBotId, chat, messageId);
   }
 
-  /** Removes a message of an account's chat from its pinned messages, as `#unpinMessage` checks it. */
-  unpinMessageByAccount(
-    { fromAccountId, chat, messageId }: AccountMessageUnpin,
-  ): AccountMessageUnpinResult {
+  /** Removes a message of an account's private chat with a bot from its pinned messages. */
+  unpinPrivateMessageByAccount(
+    { fromAccountId, chat, messageId }: AccountPrivateMessageUnpin,
+  ): AccountPrivateMessageUnpinResult {
     if (this.#accounts.getById(fromAccountId) === undefined) {
       return { unpinned: false, reason: 'pinner_not_found' };
     }
-    return chat.type === 'private'
-      ? this.#unpinMessage(this.#accountPrivateChatTargeting, fromAccountId, chat, messageId)
-      : this.#unpinMessage(this.#accountSupergroupTargeting, fromAccountId, chat, messageId);
+    return this.#unpinMessage(this.#accountPrivateChatTargeting, fromAccountId, chat, messageId);
+  }
+
+  /** Removes a message of a supergroup from its pinned messages, as an account. */
+  unpinSupergroupMessageByAccount(
+    { fromAccountId, chat, messageId }: AccountSupergroupMessageUnpin,
+  ): AccountSupergroupMessageUnpinResult {
+    if (this.#accounts.getById(fromAccountId) === undefined) {
+      return { unpinned: false, reason: 'pinner_not_found' };
+    }
+    return this.#unpinMessage(this.#accountSupergroupTargeting, fromAccountId, chat, messageId);
   }
 
   /** Removes every message of a bot's chat from its pinned messages, as `#unpinAllMessages` does. */
@@ -531,15 +585,33 @@ export class MessagePinningService {
   }
 
   /**
-   * Returns the pinned messages of an account's private chat with a bot, or of a supergroup the
-   * account is a member of, newest first, as Telegram's search for pinned messages lists them. An
-   * account that blocks the bot still reads its private chat's pins.
+   * Returns the pinned messages of an account's private chat with a bot, newest first. An account
+   * that blocks the bot still reads its private chat's pins.
    */
-  getPinnedMessages({ accountId, chat }: GetPinnedMessagesInput): GetPinnedMessagesResult {
+  getPrivatePinnedMessages(
+    { accountId, chat }: GetPrivatePinnedMessagesInput,
+  ): GetPrivatePinnedMessagesResult {
     if (this.#accounts.getById(accountId) === undefined) {
       return { found: false, reason: 'pinner_not_found' };
     }
-    const reach = this.#reachChatToReadPins(accountId, chat);
+    const identification = this.#privateChats.identifyChatForAccount(accountId, chat);
+    if (!identification.identified) {
+      return { found: false, reason: 'chat_not_found' };
+    }
+    return { found: true, messages: this.#listPinnedMessages(identification.key) };
+  }
+
+  /**
+   * Returns the pinned messages of a supergroup an account is a member of, newest first, as
+   * Telegram's search for pinned messages lists them.
+   */
+  getSupergroupPinnedMessages(
+    { accountId, chat }: GetSupergroupPinnedMessagesInput,
+  ): GetSupergroupPinnedMessagesResult {
+    if (this.#accounts.getById(accountId) === undefined) {
+      return { found: false, reason: 'pinner_not_found' };
+    }
+    const reach = reachSupergroupAsMember(this.#supergroups, accountId, chat);
     return reach.reached
       ? { found: true, messages: this.#listPinnedMessages(reach.key) }
       : { found: false, reason: reach.reason };
@@ -554,26 +626,6 @@ export class MessagePinningService {
     chat: ChatKeyOfType<Type>,
   ): ChatMessageOfType<Type> | undefined {
     return this.#listPinnedMessages(chat)[0];
-  }
-
-  /**
-   * Reaches an account's chat to read its pins: its private chat with an existing bot, blocked or
-   * not, or a supergroup it is a member of.
-   */
-  #reachChatToReadPins(
-    accountId: number,
-    chat: ChatAddress,
-  ):
-    | { readonly reached: true; readonly key: ChatKey }
-    | { readonly reached: false; readonly reason: 'chat_not_found' | 'not_a_member' } {
-    if (chat.type === 'private') {
-      const identification = this.#privateChats.identifyChatForAccount(accountId, chat);
-      return identification.identified
-        ? { reached: true, key: identification.key }
-        : { reached: false, reason: 'chat_not_found' };
-    }
-    const reach = reachSupergroupAsMember(this.#supergroups, accountId, chat);
-    return reach.reached ? { reached: true, key: reach.key } : reach;
   }
 
   /**

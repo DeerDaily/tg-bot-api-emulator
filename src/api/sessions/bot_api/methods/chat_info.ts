@@ -2,9 +2,11 @@ import { z } from 'zod';
 
 import type { BotApiChatFullInfo } from '../../../../types/bot_api.ts';
 import type { FormerSupergroupMemberFailureReason } from '../../../../types/chat_membership.ts';
-import type { VirtualBotProfile } from '../../../../types/virtual_bot.ts';
 import { getBotApiChatAddress } from '../../../../types/virtual_chat.ts';
-import { excludeMissingBotFailure } from '../authenticated_bot_failures.ts';
+import {
+  excludeMissingBotFailure,
+  missingAuthenticatedBotError,
+} from '../authenticated_bot_failures.ts';
 import {
   botChatAccessFailureAnswer,
   findPrivateChatRefusal,
@@ -97,17 +99,21 @@ export const CHAT_INFO_METHODS: readonly BotApiMethod[] = [
           reason: privateChatRefusal,
         });
       }
-      const result = context.session.sharedChatAdministration.changeSupergroupDescription({
-        actor: { kind: 'bot', botId: context.bot.id },
+      const result = context.session.sharedChatAdministration.changeSupergroupDescriptionAsBot({
+        actorBotId: context.bot.id,
         chatId,
         description,
       });
-      return result.changed
-        ? botApiResult(true)
-        : presentChatInfoChangeFailure('chat_description_change', {
-          set: false,
-          reason: excludeAccountActorFailure(context.bot, chatId, result.reason),
-        });
+      if (result.changed) {
+        return botApiResult(true);
+      }
+      if (result.reason === 'actor_not_found') {
+        throw missingAuthenticatedBotError(context.bot);
+      }
+      return presentChatInfoChangeFailure('chat_description_change', {
+        set: false,
+        reason: result.reason,
+      });
     },
   }),
   // Telegram reads the permissions before it looks at the chat.
@@ -140,17 +146,21 @@ export const CHAT_INFO_METHODS: readonly BotApiMethod[] = [
           reason: privateChatRefusal,
         });
       }
-      const result = context.session.sharedChatAdministration.changeDefaultPermissions({
-        actor: { kind: 'bot', botId: context.bot.id },
+      const result = context.session.sharedChatAdministration.changeDefaultPermissionsAsBot({
+        actorBotId: context.bot.id,
         chatId,
         permissions,
       });
-      return result.changed
-        ? botApiResult(true)
-        : presentChatInfoChangeFailure('chat_permissions_change', {
-          set: false,
-          reason: excludeAccountActorFailure(context.bot, chatId, result.reason),
-        });
+      if (result.changed) {
+        return botApiResult(true);
+      }
+      if (result.reason === 'actor_not_found') {
+        throw missingAuthenticatedBotError(context.bot);
+      }
+      return presentChatInfoChangeFailure('chat_permissions_change', {
+        set: false,
+        reason: result.reason,
+      });
     },
   }),
   commandMethodOfSteps({
@@ -172,17 +182,21 @@ export const CHAT_INFO_METHODS: readonly BotApiMethod[] = [
           reason: privateChatRefusal,
         });
       }
-      const result = context.session.sharedChatAdministration.changeSupergroupTitle({
-        actor: { kind: 'bot', botId: context.bot.id },
+      const result = context.session.sharedChatAdministration.changeSupergroupTitleAsBot({
+        actorBotId: context.bot.id,
         chatId,
         title,
       });
-      return result.changed
-        ? botApiResult(true)
-        : presentChatInfoChangeFailure('chat_title_change', {
-          set: false,
-          reason: excludeAccountActorFailure(context.bot, chatId, result.reason),
-        });
+      if (result.changed) {
+        return botApiResult(true);
+      }
+      if (result.reason === 'actor_not_found') {
+        throw missingAuthenticatedBotError(context.bot);
+      }
+      return presentChatInfoChangeFailure('chat_title_change', {
+        set: false,
+        reason: result.reason,
+      });
     },
   }),
 ];
@@ -239,20 +253,4 @@ function findChatFullInfo(
     throw new Error(`Chat ${chatId} was found but cannot be shown`);
   }
   return { found: true, chat: fullInfo };
-}
-
-/**
- * Leaves out the failures of a supergroup change that only an account meets, which an
- * authenticated bot never does: it exists, and a supergroup refuses it as a former member, not as a
- * non-member account.
- */
-function excludeAccountActorFailure<Reason extends string>(
-  authenticatedBot: VirtualBotProfile,
-  chatId: number,
-  reason: Reason | 'actor_not_found' | 'not_a_member',
-): Reason {
-  if (reason === 'actor_not_found' || reason === 'not_a_member') {
-    throw new Error(`Bot ${authenticatedBot.id} could not act in chat ${chatId}: ${reason}`);
-  }
-  return reason;
 }

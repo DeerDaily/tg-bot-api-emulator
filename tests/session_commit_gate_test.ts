@@ -180,7 +180,7 @@ Deno.test('getUpdates is answered with no updates at each of its waits the sessi
     'Bad Request: invalid JSON',
   );
 
-  const noUpdates = { answered: true, answer: { status: 200, body: { ok: true, result: [] } } };
+  const noUpdates = { answered: true, answer: { body: { ok: true, result: [] } } };
   assertEqualsInFieldOrder(
     [await heldPoll, undecodableOutcome, held.readState(), undecodable.readState()],
     [noUpdates, noUpdates, stateWhileHeld, { messageCount: 1, activityHead: 0 }],
@@ -235,7 +235,7 @@ Deno.test('a long poll that starts after its session ended finds no updates and 
   const webhookInfo = fixture.session.botUpdateConsumers.getWebhookInfo(fixture.bot.id);
   assertEqualsInFieldOrder(
     [outcome, webhookInfo.pending_update_count],
-    [{ answered: true, answer: { status: 200, body: { ok: true, result: [] } } }, 1],
+    [{ answered: true, answer: { body: { ok: true, result: [] } } }, 1],
     'Expected the poll to be answered at once without reading or confirming its update',
   );
 });

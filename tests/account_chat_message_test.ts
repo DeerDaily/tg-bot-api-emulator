@@ -49,6 +49,60 @@ Deno.test('the account chat-message reader finds private chat messages by their 
   }
 });
 
+Deno.test('findPrivateMessage and findSupergroupMessage return chat-specific messages and failures', () => {
+  const {
+    reader,
+    ada,
+    grace,
+    stranger,
+    bot,
+    adaMessages,
+    gracePrompt,
+    supergroup,
+    supergroupMessage,
+  } = createReaderFixture();
+
+  const privateFound = reader.findPrivateMessage({
+    accountId: ada.profile.id,
+    botId: bot.profile.id,
+    messageId: adaMessages.botReply.id,
+  });
+  const grantFound = reader.findPrivateMessage({
+    accountId: grace.profile.id,
+    botId: bot.profile.id,
+    messageId: gracePrompt.id,
+  });
+  const supergroupFound = reader.findSupergroupMessage({
+    accountId: ada.profile.id,
+    chatId: supergroup.id,
+    messageId: supergroupMessage.id,
+  });
+
+  if (!privateFound.found || privateFound.message.kind !== 'private_message') {
+    throw new Error('Expected a private message from findPrivateMessage');
+  }
+  if (!grantFound.found || grantFound.message.id !== gracePrompt.message.id) {
+    throw new Error('Expected join-request contact grant message from findPrivateMessage');
+  }
+  if (!supergroupFound.found || supergroupFound.message.kind !== 'supergroup_message') {
+    throw new Error('Expected a supergroup message from findSupergroupMessage');
+  }
+  assertEquals(
+    [
+      reader.findPrivateMessage({ accountId: 999, botId: bot.profile.id, messageId: 1 }),
+      reader.findPrivateMessage({ accountId: ada.profile.id, botId: 999, messageId: 1 }),
+      reader.findSupergroupMessage({ accountId: 999, chatId: supergroup.id, messageId: 1 }),
+      reader.findSupergroupMessage({ accountId: ada.profile.id, chatId: -999, messageId: 1 }),
+      reader.findSupergroupMessage({
+        accountId: stranger.profile.id,
+        chatId: supergroup.id,
+        messageId: supergroupMessage.id,
+      }),
+    ].map(describeLookup),
+    ['account_not_found', 'bot_not_found', 'account_not_found', 'chat_not_found', 'not_a_member'],
+  );
+});
+
 Deno.test('the account chat-message reader finds messages in a conversation a join request opened', () => {
   const { reader, privateConversations, grace, bot, adaMessages, gracePrompt } =
     createReaderFixture();

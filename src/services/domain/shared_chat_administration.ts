@@ -300,64 +300,84 @@ const MAX_CHAT_TITLE_LENGTH = 128;
 /** The most characters of a chat's description, which TDLib keeps and Telegram's servers accept. */
 const MAX_CHAT_DESCRIPTION_LENGTH = 255;
 
-interface ChangeSupergroupTitleInput {
-  /** The account or bot that changes the title, which the service message names. */
-  readonly actor: ChatActor;
+interface ChangeSupergroupTitleAsAccountInput {
+  readonly actorAccountId: number;
   readonly chatId: number;
-  /** The title as the actor specified it, before Telegram cleans it. */
+  /** The title as the account specified it, before Telegram cleans it. */
   readonly title: string;
 }
 
-interface ChangeSupergroupDescriptionInput {
-  /** The account or bot that changes the description. */
-  readonly actor: ChatActor;
+interface ChangeSupergroupTitleAsBotInput {
+  readonly actorBotId: number;
   readonly chatId: number;
-  /** The description as the actor specified it, before Telegram cleans it; empty removes it. */
+  /** The title as the bot specified it, before Telegram cleans it. */
+  readonly title: string;
+}
+
+interface ChangeSupergroupDescriptionAsAccountInput {
+  readonly actorAccountId: number;
+  readonly chatId: number;
+  /** The description as the account specified it, before Telegram cleans it; empty removes it. */
   readonly description: string;
 }
 
-/** Why an account or a bot cannot change a supergroup's information, in TDLib's order. */
-type SupergroupInfoChangeFailureReason =
-  | 'actor_not_found'
-  | SupergroupBotAccessFailureReason
-  /** The actor is an account that is not a member of the supergroup. */
-  | 'not_a_member'
+interface ChangeSupergroupDescriptionAsBotInput {
+  readonly actorBotId: number;
+  readonly chatId: number;
+  /** The description as the bot specified it, before Telegram cleans it; empty removes it. */
+  readonly description: string;
+}
+
+/** Why an account cannot reach a supergroup to change its information or default permissions. */
+type AccountSupergroupActorFailureReason = 'actor_not_found' | 'chat_not_found' | 'not_a_member';
+
+/** Why a bot cannot reach a supergroup to change its information or default permissions. */
+type BotSupergroupActorFailureReason = 'actor_not_found' | SupergroupBotAccessFailureReason;
+
+/** Why an actor cannot change a supergroup's information, in TDLib's order. */
+type SupergroupInfoChangeFailureReason<AccessFailureReason extends string> =
+  | AccessFailureReason
   /** The text is not well-formed Unicode, which Telegram rejects as not encoded in UTF-8. */
   | 'text_encoding_invalid'
   /** The actor may not change the supergroup's information, as `canChangeSupergroupInfo` decides. */
   | 'not_enough_rights';
 
-type ChangeSupergroupTitleResult =
+type ChangeSupergroupTitleResult<AccessFailureReason extends string> =
   | { readonly changed: true }
   | {
     readonly changed: false;
-    readonly reason: SupergroupInfoChangeFailureReason | 'title_empty';
+    readonly reason: SupergroupInfoChangeFailureReason<AccessFailureReason> | 'title_empty';
   };
 
-type ChangeSupergroupDescriptionResult =
+type ChangeSupergroupDescriptionResult<AccessFailureReason extends string> =
   | { readonly changed: true }
   | {
     readonly changed: false;
-    readonly reason: SupergroupInfoChangeFailureReason | 'description_not_modified';
+    readonly reason:
+      | SupergroupInfoChangeFailureReason<AccessFailureReason>
+      | 'description_not_modified';
   };
 
-interface ChangeDefaultPermissionsInput {
-  /** The account or bot that changes what members may do by default. */
-  readonly actor: ChatActor;
+interface ChangeDefaultPermissionsAsAccountInput {
+  readonly actorAccountId: number;
   readonly chatId: number;
   /** What members may do from now on, unless a restriction of their own withholds more. */
   readonly permissions: ChatPermissions;
 }
 
-type ChangeDefaultPermissionsResult =
+interface ChangeDefaultPermissionsAsBotInput {
+  readonly actorBotId: number;
+  readonly chatId: number;
+  /** What members may do from now on, unless a restriction of their own withholds more. */
+  readonly permissions: ChatPermissions;
+}
+
+type ChangeDefaultPermissionsResult<AccessFailureReason extends string> =
   | { readonly changed: true }
   | {
     readonly changed: false;
     readonly reason:
-      | 'actor_not_found'
-      | SupergroupBotAccessFailureReason
-      /** The actor is an account that is not a member of the supergroup. */
-      | 'not_a_member'
+      | AccessFailureReason
       /** The actor lacks the `can_restrict_members` administrator right. */
       | 'not_enough_rights';
   };
@@ -570,17 +590,27 @@ type GetChatMemberStatusResult =
     readonly reason: 'bot_not_found' | SupergroupBotAccessFailureReason | 'member_not_found';
   };
 
-/** A current member of a chat with its standing. */
-interface ChatMemberStanding {
+type OwnerMembership = Extract<ChatMembership, { status: 'owner' }>;
+
+/** The owner of a supergroup with its standing. */
+interface OwnerStanding {
   readonly userId: number;
-  readonly status: ChatMembership;
+  readonly status: OwnerMembership;
+}
+
+/** An administrator of a supergroup with its standing. */
+interface AdministratorStanding {
+  readonly userId: number;
+  readonly status: AdministratorMembership;
 }
 
 type GetChatAdministratorsResult =
   | {
     readonly found: true;
-    /** The owner, then the administrators in the order they joined. */
-    readonly administrators: readonly ChatMemberStanding[];
+    /** The supergroup's one owner. */
+    readonly owner: OwnerStanding;
+    /** The administrators in the order they joined. */
+    readonly administrators: readonly AdministratorStanding[];
   }
   | { readonly found: false; readonly reason: 'bot_not_found' | SupergroupBotAccessFailureReason };
 
@@ -590,13 +620,11 @@ interface GetAdministratorsForAccountInput {
   readonly chatId: number;
 }
 
-/** The owner or an administrator of a supergroup, as a member account inspects it. */
-interface AdministratorStandingForAccount {
-  readonly userId: number;
-  readonly status: Extract<ChatMembership, { status: 'owner' }> | AdministratorMembership;
+/** An administrator of a supergroup, as a member account inspects it. */
+interface AdministratorStandingForAccount extends AdministratorStanding {
   /**
    * Whether the observing account may change the administrator's rights or demote it, as
-   * `canEditSupergroupAdministrator` decides; nobody edits the owner.
+   * `canEditSupergroupAdministrator` decides.
    */
   readonly canBeEdited: boolean;
 }
@@ -604,7 +632,9 @@ interface AdministratorStandingForAccount {
 type GetAdministratorsForAccountResult =
   | {
     readonly found: true;
-    /** The owner, then the administrators in the order they joined. */
+    /** The supergroup's one owner. */
+    readonly owner: OwnerStanding;
+    /** The administrators in the order they joined. */
     readonly administrators: readonly AdministratorStandingForAccount[];
   }
   | {
@@ -1439,7 +1469,8 @@ export class SharedChatAdministrationService {
     if (!access.resolved) {
       return { found: false, reason: access.reason };
     }
-    return { found: true, administrators: this.#listAdministratorStandings(input.chatId) };
+    const { owner, administrators } = this.#listAdministratorStandings(input.chatId);
+    return { found: true, owner, administrators };
   }
 
   /**
@@ -1459,16 +1490,17 @@ export class SharedChatAdministrationService {
       return { found: false, reason: 'not_a_member' };
     }
     const readMembership = this.#readMembership(chatId);
+    const { owner, administrators } = this.#listAdministratorStandings(chatId);
     return {
       found: true,
-      administrators: this.#listAdministratorStandings(chatId).map(({ userId, status }) => ({
+      owner,
+      administrators: administrators.map(({ userId, status }) => ({
         userId,
         status,
-        canBeEdited: status.status === 'administrator' &&
-          canEditSupergroupAdministrator(readMembership, observerAccountId, {
-            userId,
-            membership: status,
-          }),
+        canBeEdited: canEditSupergroupAdministrator(readMembership, observerAccountId, {
+          userId,
+          membership: status,
+        }),
       })),
     };
   }
@@ -1536,103 +1568,74 @@ export class SharedChatAdministrationService {
     });
   }
 
-  /**
-   * Changes a supergroup's title as an account or a bot, as TDLib's `set_dialog_title` does: the
-   * title is cleaned as `cleanName` cleans it, keeping at most 128 characters, and must not be
-   * empty; then the actor must be allowed to, as `canChangeSupergroupInfo` decides. A title the
-   * supergroup has succeeds without effect; a new one is recorded as the actor's service message.
-   */
-  changeSupergroupTitle(input: ChangeSupergroupTitleInput): ChangeSupergroupTitleResult {
-    return this.#transactions.withinTransaction(() => {
-      const access = this.#resolveSupergroupActor(input);
-      if (!access.resolved) {
-        return { changed: false, reason: access.reason };
-      }
-      const cleanedTitle = cleanInputString(input.title);
-      if (cleanedTitle === undefined) {
-        return { changed: false, reason: 'text_encoding_invalid' };
-      }
-      const title = cleanName(cleanedTitle, MAX_CHAT_TITLE_LENGTH);
-      if (title.length === 0) {
-        return { changed: false, reason: 'title_empty' };
-      }
-      if (!canChangeSupergroupInfo(access.supergroup, input.actor, access.membership)) {
-        return { changed: false, reason: 'not_enough_rights' };
-      }
-      if (access.supergroup.title === title) {
-        return { changed: true };
-      }
-
-      if (!this.#sharedChats.updateSupergroupInfo(input.chatId, { title })) {
-        throw new Error(`Supergroup ${input.chatId} could not be updated`);
-      }
-      this.#recordSupergroupServiceMessage(access.supergroup, {
-        sender: input.actor,
-        content: { kind: 'title_changed', title },
-        changedAtUnixSeconds: this.#currentUnixTimeSeconds(),
-      });
-      return { changed: true };
-    });
+  /** Changes a supergroup's title as an account, as TDLib's `set_dialog_title` does. */
+  changeSupergroupTitleAsAccount(
+    { actorAccountId, chatId, title }: ChangeSupergroupTitleAsAccountInput,
+  ): ChangeSupergroupTitleResult<AccountSupergroupActorFailureReason> {
+    return this.#changeSupergroupTitle(
+      { kind: 'account', accountId: actorAccountId },
+      chatId,
+      title,
+      () => this.#resolveAccountSupergroupActor(actorAccountId, chatId),
+    );
   }
 
-  /**
-   * Changes a supergroup's description as an account or a bot, as TDLib's
-   * `set_channel_description` does: the description is stripped as `stripEmptyCharacters` strips
-   * it, keeping at most 255 characters, and the actor must be allowed to, as
-   * `canChangeSupergroupInfo` decides. Telegram's servers refuse a description the supergroup has.
-   * No service message records the change.
-   */
-  changeSupergroupDescription(
-    input: ChangeSupergroupDescriptionInput,
-  ): ChangeSupergroupDescriptionResult {
-    return this.#transactions.withinTransaction(() => {
-      const access = this.#resolveSupergroupActor(input);
-      if (!access.resolved) {
-        return { changed: false, reason: access.reason };
-      }
-      const cleanedDescription = cleanInputString(input.description);
-      if (cleanedDescription === undefined) {
-        return { changed: false, reason: 'text_encoding_invalid' };
-      }
-      const description = stripEmptyCharacters(cleanedDescription, MAX_CHAT_DESCRIPTION_LENGTH);
-      if (!canChangeSupergroupInfo(access.supergroup, input.actor, access.membership)) {
-        return { changed: false, reason: 'not_enough_rights' };
-      }
-      if ((access.supergroup.description ?? '') === description) {
-        return { changed: false, reason: 'description_not_modified' };
-      }
-
-      if (!this.#sharedChats.updateSupergroupInfo(input.chatId, { description })) {
-        throw new Error(`Supergroup ${input.chatId} could not be updated`);
-      }
-      return { changed: true };
-    });
+  /** Changes a supergroup's title as a bot, as TDLib's `set_dialog_title` does. */
+  changeSupergroupTitleAsBot(
+    { actorBotId, chatId, title }: ChangeSupergroupTitleAsBotInput,
+  ): ChangeSupergroupTitleResult<BotSupergroupActorFailureReason> {
+    return this.#changeSupergroupTitle(
+      { kind: 'bot', botId: actorBotId },
+      chatId,
+      title,
+      () => this.#resolveBotSupergroupActor(actorBotId, chatId),
+    );
   }
 
-  /**
-   * Changes what a supergroup's members may do by default, as an account or a bot, as TDLib's
-   * `set_dialog_permissions` does: the actor needs the `can_restrict_members` right, which the
-   * owner holds, and permissions the supergroup has succeed without effect. Administrators stay
-   * exempt, and a restricted member's restriction may withhold more. No service message records
-   * the change, and no bot receives an update for it.
-   */
-  changeDefaultPermissions(input: ChangeDefaultPermissionsInput): ChangeDefaultPermissionsResult {
-    return this.#transactions.withinTransaction(() => {
-      const access = this.#resolveSupergroupActor(input);
-      if (!access.resolved) {
-        return { changed: false, reason: access.reason };
-      }
-      if (!holdsSupergroupAdministratorRight(access.membership, 'can_restrict_members')) {
-        return { changed: false, reason: 'not_enough_rights' };
-      }
-      if (isSameChatPermissions(access.supergroup.defaultPermissions, input.permissions)) {
-        return { changed: true };
-      }
-      if (!this.#sharedChats.updateSupergroupDefaultPermissions(input.chatId, input.permissions)) {
-        throw new Error(`Supergroup ${input.chatId} could not be updated`);
-      }
-      return { changed: true };
-    });
+  /** Changes a supergroup's description as an account, as TDLib's `set_channel_description` does. */
+  changeSupergroupDescriptionAsAccount(
+    { actorAccountId, chatId, description }: ChangeSupergroupDescriptionAsAccountInput,
+  ): ChangeSupergroupDescriptionResult<AccountSupergroupActorFailureReason> {
+    return this.#changeSupergroupDescription(
+      { kind: 'account', accountId: actorAccountId },
+      chatId,
+      description,
+      () => this.#resolveAccountSupergroupActor(actorAccountId, chatId),
+    );
+  }
+
+  /** Changes a supergroup's description as a bot, as TDLib's `set_channel_description` does. */
+  changeSupergroupDescriptionAsBot(
+    { actorBotId, chatId, description }: ChangeSupergroupDescriptionAsBotInput,
+  ): ChangeSupergroupDescriptionResult<BotSupergroupActorFailureReason> {
+    return this.#changeSupergroupDescription(
+      { kind: 'bot', botId: actorBotId },
+      chatId,
+      description,
+      () => this.#resolveBotSupergroupActor(actorBotId, chatId),
+    );
+  }
+
+  /** Changes what a supergroup's members may do by default, as an account. */
+  changeDefaultPermissionsAsAccount(
+    { actorAccountId, chatId, permissions }: ChangeDefaultPermissionsAsAccountInput,
+  ): ChangeDefaultPermissionsResult<AccountSupergroupActorFailureReason> {
+    return this.#changeDefaultPermissions(
+      chatId,
+      permissions,
+      () => this.#resolveAccountSupergroupActor(actorAccountId, chatId),
+    );
+  }
+
+  /** Changes what a supergroup's members may do by default, as a bot. */
+  changeDefaultPermissionsAsBot(
+    { actorBotId, chatId, permissions }: ChangeDefaultPermissionsAsBotInput,
+  ): ChangeDefaultPermissionsResult<BotSupergroupActorFailureReason> {
+    return this.#changeDefaultPermissions(
+      chatId,
+      permissions,
+      () => this.#resolveBotSupergroupActor(actorBotId, chatId),
+    );
   }
 
   /**
@@ -1651,41 +1654,155 @@ export class SharedChatAdministrationService {
     }
   }
 
-  /**
-   * Resolves a supergroup whose information or settings an account or a bot changes, and the
-   * actor's membership: a bot as the Bot API server's `check_chat` requires for writing, and an
-   * account as a member of the supergroup.
-   */
-  #resolveSupergroupActor(
-    { actor, chatId }: { readonly actor: ChatActor; readonly chatId: number },
+  #changeSupergroupTitle<AccessFailureReason extends string>(
+    actor: ChatActor,
+    chatId: number,
+    rawTitle: string,
+    resolveActor: () =>
+      | {
+        readonly resolved: true;
+        readonly supergroup: Supergroup;
+        readonly membership: ChatMembership;
+      }
+      | { readonly resolved: false; readonly reason: AccessFailureReason },
+  ): ChangeSupergroupTitleResult<AccessFailureReason> {
+    return this.#transactions.withinTransaction(() => {
+      const access = resolveActor();
+      if (!access.resolved) {
+        return { changed: false, reason: access.reason };
+      }
+      const cleanedTitle = cleanInputString(rawTitle);
+      if (cleanedTitle === undefined) {
+        return { changed: false, reason: 'text_encoding_invalid' };
+      }
+      const title = cleanName(cleanedTitle, MAX_CHAT_TITLE_LENGTH);
+      if (title.length === 0) {
+        return { changed: false, reason: 'title_empty' };
+      }
+      if (!canChangeSupergroupInfo(access.supergroup, actor, access.membership)) {
+        return { changed: false, reason: 'not_enough_rights' };
+      }
+      if (access.supergroup.title === title) {
+        return { changed: true };
+      }
+
+      if (!this.#sharedChats.updateSupergroupInfo(chatId, { title })) {
+        throw new Error(`Supergroup ${chatId} could not be updated`);
+      }
+      this.#recordSupergroupServiceMessage(access.supergroup, {
+        sender: actor,
+        content: { kind: 'title_changed', title },
+        changedAtUnixSeconds: this.#currentUnixTimeSeconds(),
+      });
+      return { changed: true };
+    });
+  }
+
+  #changeSupergroupDescription<AccessFailureReason extends string>(
+    actor: ChatActor,
+    chatId: number,
+    rawDescription: string,
+    resolveActor: () =>
+      | {
+        readonly resolved: true;
+        readonly supergroup: Supergroup;
+        readonly membership: ChatMembership;
+      }
+      | { readonly resolved: false; readonly reason: AccessFailureReason },
+  ): ChangeSupergroupDescriptionResult<AccessFailureReason> {
+    return this.#transactions.withinTransaction(() => {
+      const access = resolveActor();
+      if (!access.resolved) {
+        return { changed: false, reason: access.reason };
+      }
+      const cleanedDescription = cleanInputString(rawDescription);
+      if (cleanedDescription === undefined) {
+        return { changed: false, reason: 'text_encoding_invalid' };
+      }
+      const description = stripEmptyCharacters(cleanedDescription, MAX_CHAT_DESCRIPTION_LENGTH);
+      if (!canChangeSupergroupInfo(access.supergroup, actor, access.membership)) {
+        return { changed: false, reason: 'not_enough_rights' };
+      }
+      if ((access.supergroup.description ?? '') === description) {
+        return { changed: false, reason: 'description_not_modified' };
+      }
+
+      if (!this.#sharedChats.updateSupergroupInfo(chatId, { description })) {
+        throw new Error(`Supergroup ${chatId} could not be updated`);
+      }
+      return { changed: true };
+    });
+  }
+
+  #changeDefaultPermissions<AccessFailureReason extends string>(
+    chatId: number,
+    permissions: ChatPermissions,
+    resolveActor: () =>
+      | {
+        readonly resolved: true;
+        readonly supergroup: Supergroup;
+        readonly membership: ChatMembership;
+      }
+      | { readonly resolved: false; readonly reason: AccessFailureReason },
+  ): ChangeDefaultPermissionsResult<AccessFailureReason> {
+    return this.#transactions.withinTransaction(() => {
+      const access = resolveActor();
+      if (!access.resolved) {
+        return { changed: false, reason: access.reason };
+      }
+      if (!holdsSupergroupAdministratorRight(access.membership, 'can_restrict_members')) {
+        return { changed: false, reason: 'not_enough_rights' };
+      }
+      if (isSameChatPermissions(access.supergroup.defaultPermissions, permissions)) {
+        return { changed: true };
+      }
+      if (!this.#sharedChats.updateSupergroupDefaultPermissions(chatId, permissions)) {
+        throw new Error(`Supergroup ${chatId} could not be updated`);
+      }
+      return { changed: true };
+    });
+  }
+
+  /** Resolves a bot changing a supergroup's information or settings, as `check_chat` requires. */
+  #resolveBotSupergroupActor(
+    botId: number,
+    chatId: number,
   ):
     | {
       readonly resolved: true;
       readonly supergroup: Supergroup;
       readonly membership: ChatMembership;
     }
-    | {
-      readonly resolved: false;
-      readonly reason: 'actor_not_found' | SupergroupBotAccessFailureReason | 'not_a_member';
-    } {
-    if (actor.kind === 'bot') {
-      const access = this.#resolveBotObserver({ observerBotId: actor.botId, chatId });
-      if (access.resolved) {
-        return access;
-      }
-      return {
-        resolved: false,
-        reason: access.reason === 'bot_not_found' ? 'actor_not_found' : access.reason,
-      };
+    | { readonly resolved: false; readonly reason: BotSupergroupActorFailureReason } {
+    const access = this.#resolveBotObserver({ observerBotId: botId, chatId });
+    if (access.resolved) {
+      return access;
     }
-    if (this.#accounts.getById(actor.accountId) === undefined) {
+    return {
+      resolved: false,
+      reason: access.reason === 'bot_not_found' ? 'actor_not_found' : access.reason,
+    };
+  }
+
+  /** Resolves an account changing a supergroup's information or settings, as a member. */
+  #resolveAccountSupergroupActor(
+    accountId: number,
+    chatId: number,
+  ):
+    | {
+      readonly resolved: true;
+      readonly supergroup: Supergroup;
+      readonly membership: ChatMembership;
+    }
+    | { readonly resolved: false; readonly reason: AccountSupergroupActorFailureReason } {
+    if (this.#accounts.getById(accountId) === undefined) {
       return { resolved: false, reason: 'actor_not_found' };
     }
     const supergroup = this.#sharedChats.getSharedChat(chatId);
     if (supergroup?.kind !== 'supergroup') {
       return { resolved: false, reason: 'chat_not_found' };
     }
-    const membership = this.#sharedChats.getChatMembership(chatId, actor.accountId);
+    const membership = this.#sharedChats.getChatMembership(chatId, accountId);
     return membership === undefined
       ? { resolved: false, reason: 'not_a_member' }
       : { resolved: true, supergroup, membership };
@@ -2264,21 +2381,32 @@ export class SharedChatAdministrationService {
     return resolveSupergroupBotMembership(this.#sharedChats, observerBotId, chatId);
   }
 
-  /** The owner and administrators of a chat: the owner, then the others in the order they joined. */
-  #listAdministratorStandings(chatId: number): readonly {
-    readonly userId: number;
-    readonly status: Extract<ChatMembership, { status: 'owner' }> | AdministratorMembership;
-  }[] {
-    const standings = this.#sharedChats.getChatMemberIds(chatId).flatMap((userId) => {
+  /**
+   * The one owner and the administrators of a chat (administrators in the order they joined).
+   *
+   * @throws {Error} when the chat does not hold exactly one owner, which indicates corrupt state.
+   */
+  #listAdministratorStandings(chatId: number): {
+    readonly owner: OwnerStanding;
+    readonly administrators: readonly AdministratorStanding[];
+  } {
+    const owners: OwnerStanding[] = [];
+    const administrators: AdministratorStanding[] = [];
+    for (const userId of this.#sharedChats.getChatMemberIds(chatId)) {
       const status = this.#sharedChats.getChatMembership(chatId, userId);
-      return status?.status === 'owner' || status?.status === 'administrator'
-        ? [{ userId, status }]
-        : [];
-    });
-    return [
-      ...standings.filter(({ status }) => status.status === 'owner'),
-      ...standings.filter(({ status }) => status.status === 'administrator'),
-    ];
+      if (status?.status === 'owner') {
+        owners.push({ userId, status });
+      } else if (status?.status === 'administrator') {
+        administrators.push({ userId, status });
+      }
+    }
+    if (owners.length === 0) {
+      throw new Error(`Supergroup ${chatId} has no owner`);
+    }
+    if (owners.length > 1) {
+      throw new Error(`Supergroup ${chatId} has multiple owners`);
+    }
+    return { owner: owners[0], administrators };
   }
 
   /** A user's standing in a chat; a user that never joined it has `left` it. */

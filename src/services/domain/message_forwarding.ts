@@ -4,10 +4,14 @@ import {
   type PrivateForwardNameLookup,
 } from '../../types/message_forward.ts';
 import type { AccountChatAddress } from '../../types/virtual_chat.ts';
-import { type ChatMessage, hasCommonContent } from '../../types/virtual_message.ts';
+import {
+  hasCommonContent,
+  type PrivateMessage,
+  type SupergroupMessage,
+} from '../../types/virtual_message.ts';
 import type {
+  AccountChatMessageLookup,
   AccountChatMessageLookupFailureReason,
-  AccountChatMessageReader,
 } from './account_chat_message.ts';
 import type { MessageSendingService } from './message_sending.ts';
 
@@ -33,7 +37,7 @@ type ForwardAccountMessageFailureReason =
   | 'send_permission_missing';
 
 type ForwardAccountMessageResult =
-  | { readonly forwarded: true; readonly message: ChatMessage }
+  | { readonly forwarded: true; readonly message: PrivateMessage | SupergroupMessage }
   | { readonly forwarded: false; readonly reason: ForwardAccountMessageFailureReason };
 
 /** Sends an account's forward as its message, by the type of the chat it goes to. */
@@ -43,7 +47,7 @@ type AccountForwardSending = Pick<
 >;
 
 interface MessageForwardingServiceDependencies {
-  readonly accountChatMessages: AccountChatMessageReader;
+  readonly accountChatMessages: AccountChatMessageLookup;
   readonly messageSending: AccountForwardSending;
   /** Hides the accounts whose privacy settings keep forwards from linking to them. */
   readonly getPrivateForwardName: PrivateForwardNameLookup;
@@ -57,7 +61,7 @@ interface MessageForwardingServiceDependencies {
  * original sender whose privacy settings keep forwards from linking to it.
  */
 export class MessageForwardingService {
-  readonly #accountChatMessages: AccountChatMessageReader;
+  readonly #accountChatMessages: AccountChatMessageLookup;
   readonly #messageSending: AccountForwardSending;
   readonly #getPrivateForwardName: PrivateForwardNameLookup;
 

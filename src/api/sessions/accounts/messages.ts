@@ -1,5 +1,3 @@
-import { viewPrivateChatMessageForBot } from './chat_message_view.ts';
-
 import {
   deleteAccountMessageContract,
   deleteSupergroupAccountMessageContract,
@@ -61,7 +59,7 @@ export function registerMessageRoutes(registrar: SessionControlRegistrar): void 
           }
           : {
             status: 201,
-            body: { message: viewPrivateChatMessageForBot(botMessageViews, message) },
+            body: { message: botMessageViews.viewPrivateMessageForBot(message) },
           };
       }
       const draftReading = readAccountMessageDraft(body);

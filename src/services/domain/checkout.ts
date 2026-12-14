@@ -15,8 +15,8 @@ import type {
   SuccessfulPaymentMessageContent,
 } from '../../types/virtual_message.ts';
 import type {
+  AccountChatMessageLookup,
   AccountChatMessageLookupFailureReason,
-  AccountChatMessageReader,
 } from './account_chat_message.ts';
 
 interface SubmitCheckoutInput {
@@ -132,7 +132,7 @@ interface CheckoutStore {
 type CheckoutTransactions = EventEmittingTransactions;
 
 interface CheckoutServiceDependencies {
-  readonly accountChatMessages: AccountChatMessageReader;
+  readonly accountChatMessages: AccountChatMessageLookup;
   readonly privateChats: PrivateChatBlocking;
   /** Finds an attempt's invoice message by its canonical ID, as long as it is not deleted. */
   readonly messages: PrivateChatMessageLookup;
@@ -158,7 +158,7 @@ interface CheckoutServiceDependencies {
  * the update it creates, or, should any step fail, not at all.
  */
 export class CheckoutService {
-  readonly #accountChatMessages: AccountChatMessageReader;
+  readonly #accountChatMessages: AccountChatMessageLookup;
   readonly #privateChats: PrivateChatBlocking;
   readonly #messages: PrivateChatMessageLookup;
   readonly #messageBoxes: MessageBoxNumbering;

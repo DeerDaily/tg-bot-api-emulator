@@ -111,7 +111,9 @@ Deno.test('MediaFileService refuses bot uploads larger than the cloud profile al
   }
 
   // An account uploads through its own client, which the Bot API server's limit does not bind.
-  if (!prepareDocument(overLimit, 'account_upload').prepared) {
+  if (
+    !mediaFiles.prepareAccountDocumentUpload({ content: overLimit, fileName: 'video.mp4' }).prepared
+  ) {
     throw new Error('Expected an account document over 50 MB to be accepted');
   }
 });
@@ -448,11 +450,10 @@ Deno.test('MediaFileService keeps the attributes a sender defines for a video', 
     ['download', 'video/mp4'],
   ], "Expected the sender's attributes");
 
-  const empty = mediaFiles.prepareVideoUpload({
+  const empty = mediaFiles.prepareAccountVideoUpload({
     content: new Uint8Array(),
     fileName: 'clip.mp4',
     attributes,
-    source: 'account_upload',
   });
   if (empty.prepared || empty.reason !== 'file_empty') {
     throw new Error(`Expected file_empty, received ${JSON.stringify(empty)}`);
@@ -478,7 +479,11 @@ Deno.test('MediaFileService limits bot videos by the upload profile only', () =>
   if (
     !prepareVideo('cloud', new Uint8Array(MAX_BOT_UPLOAD_BYTES.cloud), 'bot_upload').prepared ||
     !prepareVideo('local', overCloudLimit, 'bot_upload').prepared ||
-    !prepareVideo('cloud', overCloudLimit, 'account_upload').prepared
+    !createMediaFileFixture('cloud').mediaFiles.prepareAccountVideoUpload({
+      content: overCloudLimit,
+      fileName: 'clip.mp4',
+      attributes,
+    }).prepared
   ) {
     throw new Error(`Expected only the cloud bot upload to fail, received ${cloudFailure}`);
   }
@@ -556,10 +561,9 @@ Deno.test('MediaFileService types voice notes as TDLib uploads them and keeps th
       return preparation.upload.mimeType;
     },
   );
-  const empty = mediaFiles.prepareVoiceUpload({
+  const empty = mediaFiles.prepareAccountVoiceUpload({
     content: new Uint8Array(),
     durationSeconds: 0,
-    source: 'account_upload',
   });
   if (
     empty.prepared ||
@@ -594,7 +598,10 @@ Deno.test('MediaFileService limits bot voice notes by the upload profile only', 
     !prepareVoice('cloud', new Uint8Array(MAX_BOT_UPLOAD_BYTES.cloud), 'bot_upload').prepared ||
     cloudFailure.prepared || cloudFailure.reason !== 'bot_upload_too_big' ||
     !prepareVoice('local', overCloudLimit, 'bot_upload').prepared ||
-    !prepareVoice('cloud', overCloudLimit, 'account_upload').prepared
+    !createMediaFileFixture('cloud').mediaFiles.prepareAccountVoiceUpload({
+      content: overCloudLimit,
+      durationSeconds: 0,
+    }).prepared
   ) {
     throw new Error(`Expected only the cloud bot upload to fail, received ${cloudFailure}`);
   }
@@ -756,10 +763,9 @@ Deno.test('MediaFileService keeps the metadata a sender defines for an audio fil
     { type: 'audio', mimeType: 'audio/mpeg', durationSeconds: 3, thumbnail: 300 },
   ], "Expected the sender's metadata");
 
-  const empty = mediaFiles.prepareAudioUpload({
+  const empty = mediaFiles.prepareAccountAudioUpload({
     content: new Uint8Array(),
     attributes: { durationSeconds: 1 },
-    source: 'account_upload',
   });
   const tooBig = mediaFiles.prepareAudioUpload({
     content: new Uint8Array(MAX_BOT_UPLOAD_BYTES.cloud + 1),
