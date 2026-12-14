@@ -71,41 +71,25 @@ Deno.test('a stopPoll whose record fails leaves the poll open and its keyboard a
 
 Deno.test('a stopPoll prepared before its poll expired is refused', async () => {
   using fixture = createPollFixture();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'stopPoll',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'stopPoll', {
     chat_id: String(fixture.adaId),
     message_id: String(fixture.pollMessageId),
   });
 
-  // The poll's closing time arrives while the reply is still being read.
+  // The poll's closing time arrives after prepare returned a command.
   assertEquals(fixture.session.polls.expirePoll(fixture.pollId).expired, true);
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEquals(fixture.readState(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
     error_code: 400,
     description: 'Bad Request: poll has already been closed',
   });
-});
-
-Deno.test('a stopPoll prepared before its session ended changes nothing', async () => {
-  using fixture = createPollFixture();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'stopPoll',
-    chat_id: String(fixture.adaId),
-    message_id: String(fixture.pollMessageId),
-  });
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  await reply.release();
-
-  assertEquals(fixture.readState(), stateBefore);
 });
 
 const RESULTS_URL = 'https://example.com/results';

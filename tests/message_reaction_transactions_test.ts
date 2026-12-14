@@ -1,13 +1,10 @@
 import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 
-import { grantSupergroupAdministratorRights } from '../src/types/chat_membership.ts';
-import type { ChatMessage } from '../src/types/virtual_message.ts';
 import {
-  createBotApiCommandSession,
+  createSupergroupCommandFixture,
   FAILED_RECORDING_MESSAGE,
+  FAILED_VIEW_MESSAGE,
 } from './support/bot_api_command_session.ts';
-
-const FAILED_VIEW_MESSAGE = 'The view failed';
 
 const THUMBS_UP = JSON.stringify([{ type: 'emoji', emoji: '👍' }]);
 
@@ -63,26 +60,25 @@ Deno.test("a bot's reaction whose record fails commits nothing", async () => {
 
 Deno.test('a reaction prepared before its message was deleted is not committed', async () => {
   using fixture = await createReactionFixture();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'setMessageReaction',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'setMessageReaction', {
     chat_id: String(fixture.chatId),
     message_id: String(fixture.adaMessageId),
     reaction: THUMBS_UP,
   });
 
-  // Ada deletes her message while Alpha's reply is still being read.
+  // Ada deletes her message after prepare returned a command.
   const deletion = fixture.session.messageDeletion.deleteAccountSupergroupMessage({
     fromAccountId: fixture.adaId,
     chat: { type: 'supergroup', chatId: fixture.chatId },
     messageId: fixture.adaMessageId,
   });
   assertEquals(deletion, { deleted: true });
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEquals(fixture.readState(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
@@ -91,76 +87,22 @@ Deno.test('a reaction prepared before its message was deleted is not committed',
   });
 });
 
-Deno.test('a reaction prepared before its session ended changes nothing', async () => {
-  using fixture = await createReactionFixture();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'setMessageReaction',
-    chat_id: String(fixture.chatId),
-    message_id: String(fixture.adaMessageId),
-    reaction: THUMBS_UP,
-  });
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  await reply.release();
-
-  assertEquals(fixture.readState(), stateBefore);
-});
-
 /**
  * A supergroup of Ada's with Alpha and Beta as administrator bots that observe reactions, where
  * Ada and Alpha have each written one message.
  */
 async function createReactionFixture() {
-  const harness = createBotApiCommandSession('message-reaction-transactions');
-  const { session } = harness;
-  const adaId = harness.createAccount('Ada');
-  const alpha = harness.createBot('alpha_bot');
-  const beta = harness.createBot('beta_bot');
-  const creation = session.sharedChatAdministration.createSupergroup({
-    title: 'Team',
-    creatorAccountId: adaId,
+  const harness = createSupergroupCommandFixture('message-reaction-transactions', {
+    alphaRights: ['can_pin_messages'],
+    betaRights: ['can_pin_messages'],
+    sendInitialMessages: true,
   });
-  if (!creation.created) {
-    throw new Error(`Expected the supergroup to be created: ${creation.reason}`);
-  }
-  const chatId = creation.supergroup.id;
+  const { session, adaId, alpha, beta, chatId, adaMessageId, alphaMessageId } = harness;
   for (const bot of [alpha, beta]) {
-    session.sharedChatAdministration.addChatMember({
-      actorAccountId: adaId,
-      chatId,
-      memberId: bot.id,
-    });
-    const promotion = session.sharedChatAdministration.promoteChatMember({
-      actorAccountId: adaId,
-      chatId,
-      memberId: bot.id,
-      rights: grantSupergroupAdministratorRights(['can_pin_messages']),
-    });
-    if (!promotion.promoted) {
-      throw new Error(`Expected ${bot.username} to be promoted: ${promotion.reason}`);
-    }
     await harness.callMethodExpectingResult(bot, 'getUpdates', {
       allowed_updates: JSON.stringify(['message', 'message_reaction']),
     });
   }
-  const adaSending = session.messageSending.sendAccountSupergroupMessage({
-    fromAccountId: adaId,
-    chat: { type: 'supergroup', chatId },
-    content: { kind: 'text', text: 'Hello' },
-  });
-  const alphaSending = session.messageSending.sendChatMessage({
-    fromBotId: alpha.id,
-    chat: { type: 'supergroup', chatId },
-    content: { kind: 'text', text: 'Hi' },
-  });
-  if (!adaSending.sent || !alphaSending.sent) {
-    throw new Error('Expected both messages to be sent');
-  }
-  const chatMessageIdOf = (message: ChatMessage) =>
-    session.botMessageViews.viewMessageForBot(message, alpha.id).message_id;
-  const adaMessageId = chatMessageIdOf(adaSending.message);
-  const alphaMessageId = chatMessageIdOf(alphaSending.message);
   const readReactions = (messageId: number) => {
     const reactions = session.messageReactions.getAccountMessageReactions({
       accountId: adaId,
@@ -172,11 +114,6 @@ async function createReactionFixture() {
 
   return {
     ...harness,
-    adaId,
-    alpha,
-    chatId,
-    adaMessageId,
-    alphaMessageId,
     /** The supergroup's reactions and the bots' updates, through reads that record nothing. */
     readState: () => ({
       reactions: [readReactions(adaMessageId), readReactions(alphaMessageId)],

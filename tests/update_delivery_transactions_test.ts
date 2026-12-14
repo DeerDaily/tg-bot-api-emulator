@@ -106,7 +106,7 @@ Deno.test('a queued answer whose record fails stays queued for the next call', a
   const sendText = () =>
     fixture.callMethod(alpha, 'sendMessage', { chat_id: String(adaId), text: 'Reminder' });
 
-  const restoreRecording = fixture.failCallRecording();
+  const restoreRecording = fixture.failCallRecording({ allowErrorAnswer: true });
   await assertRejects(sendText, Error, FAILED_RECORDING_MESSAGE);
   restoreRecording();
   const queuedAfterFailure = session.botRateLimits.listRateLimitResponses(alpha.id);

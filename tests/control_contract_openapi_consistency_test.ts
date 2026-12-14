@@ -6,17 +6,24 @@
 import { assertEquals } from '@std/assert';
 import { z } from 'zod';
 
+import { getPrivateMessageHistoryContract } from '../src/api/contracts/account_messages.ts';
 import { createAccountContract } from '../src/api/contracts/accounts.ts';
 import { createBotContract } from '../src/api/contracts/bots.ts';
+import { supergroupMessageSchema } from '../src/api/contracts/chat_messages.ts';
 import { controlRefusalSchema } from '../src/api/contracts/control_errors.ts';
 import {
   type ControlOperationContract,
   defineControlOperation,
 } from '../src/api/contracts/operation_contract.ts';
 import { createSessionContract, deleteSessionContract } from '../src/api/contracts/sessions.ts';
+import { listBotApiMethodNames } from '../src/api/sessions/bot_api/method_catalogue.ts';
+import { QUEUEABLE_SERVER_ERROR_CODES } from '../src/protocol/bot_control.ts';
 import { findContractDrift } from './support/control_contract_consistency/contract_drift.ts';
 import { discoverControlOperationContracts } from './support/control_contract_consistency/discover_contracts.ts';
-import { JsonSchemaCanonicalizer } from './support/control_contract_consistency/json_schema_canonical_form.ts';
+import {
+  describeSchemaDifferences,
+  JsonSchemaCanonicalizer,
+} from './support/control_contract_consistency/json_schema_canonical_form.ts';
 import { readWireJsonSchema } from './support/control_contract_consistency/wire_json_schema.ts';
 import { JsonSchemaValidator } from './support/openapi_conformance/json_schema_validator.ts';
 import {
@@ -45,6 +52,105 @@ Deno.test('Discovered control contracts match every documented control operation
     documentedControlOps.map(summarizeDocumented).sort(),
     'Expected src/api/contracts/*.ts to declare the exact set of OpenAPI control operations',
   );
+});
+
+Deno.test('Every implemented Bot API method has a POST OpenAPI entry documenting 429 and all queueable server errors', () => {
+  const botApiMethodPrefix = '/sessions/{sessionId}/bot-api/bot{token}/';
+  const documentedBotApiPosts = document.operations.filter(({ method, pathTemplate }) =>
+    method === 'post' &&
+    pathTemplate.startsWith(botApiMethodPrefix) &&
+    !pathTemplate.endsWith('/{method}')
+  );
+  const documentedMethodsByName = new Map(
+    documentedBotApiPosts.map((operation) => [
+      operation.pathTemplate.slice(botApiMethodPrefix.length),
+      operation,
+    ]),
+  );
+  const implementedMethods = [...listBotApiMethodNames()].sort();
+  assertEquals(
+    [...documentedMethodsByName.keys()].sort(),
+    implementedMethods,
+    'Expected OpenAPI Bot API POST operations to match listBotApiMethodNames() in src/api/sessions/bot_api/method_catalogue.ts',
+  );
+
+  const botApiErrorSchemaUrl = new URL(
+    '../openapi/components/schemas/BotApiErrorResponse.yaml',
+    import.meta.url,
+  ).href;
+  const expectedErrorSchema = canonicalizer.canonicalize({ $ref: botApiErrorSchemaUrl });
+  const expectedRetryAfterSchema = canonicalizer.canonicalize({ type: 'integer', minimum: 1 });
+  const requiredErrorStatuses = [429, ...QUEUEABLE_SERVER_ERROR_CODES];
+  const problems: string[] = [];
+
+  for (const methodName of implementedMethods) {
+    const operation = documentedMethodsByName.get(methodName)!;
+    const pathFile = `openapi/paths/sessions_{sessionId}_bot-api_bot{token}_${methodName}.yaml`;
+    for (const statusCode of requiredErrorStatuses) {
+      const status = String(statusCode);
+      const response = operation.responses.get(status);
+      if (response === undefined) {
+        problems.push(
+          `${pathFile}: missing '${status}' response (required by src/protocol/bot_control.ts)`,
+        );
+        continue;
+      }
+      const mediaType = response.content.get('application/json');
+      if (mediaType?.schema === undefined) {
+        problems.push(`${pathFile}: response '${status}' must define application/json schema`);
+        continue;
+      }
+      const canonical = canonicalizer.canonicalize(mediaType.schema);
+      if (describeSchemaDifferences(expectedErrorSchema, canonical).length > 0) {
+        problems.push(
+          `${pathFile}: response '${status}' must reference BotApiErrorResponse.yaml`,
+        );
+      }
+      if (statusCode === 429) {
+        const retryAfter = response.headers.get('retry-after');
+        const retryAfterSchema = retryAfter?.schema === undefined
+          ? undefined
+          : canonicalizer.canonicalize(retryAfter.schema);
+        if (
+          retryAfter?.required !== true ||
+          retryAfterSchema === undefined ||
+          describeSchemaDifferences(expectedRetryAfterSchema, retryAfterSchema).length > 0
+        ) {
+          problems.push(
+            `${pathFile}: response '429' must declare required Retry-After integer header with minimum 1 (BotApiRateLimited.yaml)`,
+          );
+        }
+      } else if (response.headers.has('retry-after')) {
+        problems.push(
+          `${pathFile}: response '${status}' must not declare Retry-After header (use BotApiServerError.yaml)`,
+        );
+      }
+    }
+  }
+  assertEquals(problems, [], `Bot API OpenAPI error-response gaps:\n${problems.join('\n')}`);
+});
+
+Deno.test('Swapping PrivateMessage and SupergroupMessage in a history contract is drift', () => {
+  const wrongHistoryContract = defineControlOperation({
+    ...getPrivateMessageHistoryContract,
+    success: {
+      status: 200,
+      body: {
+        kind: 'json',
+        schema: z.strictObject({ messages: z.array(supergroupMessageSchema) }),
+      },
+    },
+  });
+
+  const drift = findContractDrift(
+    wrongHistoryContract,
+    [findOperation('getPrivateMessageHistory')],
+    canonicalizer,
+  );
+
+  assertDrift(drift, [
+    'response 200 /properties/messages/items/x-telegram-type-variant: the contract has "supergroup", the document has "private"',
+  ]);
 });
 
 for (const contract of CONTROL_OPERATION_CONTRACTS) {

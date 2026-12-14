@@ -21,7 +21,7 @@ type SetBotDefaultAdministratorRightsResult =
   | { readonly set: true }
   | { readonly set: false; readonly reason: 'bot_not_found' };
 
-export type GetBotDefaultAdministratorRightsResult =
+type GetBotDefaultAdministratorRightsResult =
   | { readonly found: true; readonly rights: DefaultAdministratorRights }
   | { readonly found: false; readonly reason: 'bot_not_found' };
 

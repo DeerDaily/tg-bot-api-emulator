@@ -115,14 +115,18 @@ Deno.test('a bot message reaches only the one member bot it addresses', async ()
     await fixture.discardUpdates(...Object.values(bots));
     await otherFixture.discardUpdates(otherSessionBotB);
     const expectRecipients = async (text: string, expected: readonly string[]) => {
-      const received: string[] = [];
+      const received: Record<string, readonly (string | undefined)[]> = {};
       for (const [name, bot] of Object.entries(bots)) {
         const updates = await fixture.readUpdates(bot);
-        if (updates.some((update) => update.message?.text === text)) {
-          received.push(name);
+        if (updates.length > 0) {
+          received[name] = updates.map((update) => update.message?.text);
         }
       }
-      assertEquals(received, expected, `Expected ${JSON.stringify(text)} to reach ${expected}`);
+      assertEquals(
+        received,
+        Object.fromEntries(expected.map((name) => [name, [text]])),
+        `Expected ${JSON.stringify(text)} to reach ${expected} once each`,
+      );
     };
     const sendAndExpect = async (
       sender: CreatedTestBot,
@@ -195,6 +199,7 @@ Deno.test('a bot message reaches only the one member bot it addresses', async ()
     });
     const otherChat = { type: 'supergroup', chatId: otherSupergroup.id } as const;
     await fixture.owner.addChatMember({ chat: otherChat, userId: botA.id });
+    await fixture.discardUpdates(botA);
     await fixture.callBotApi(botA, 'sendMessage', {
       chat_id: otherSupergroup.id,
       text: '/ask@b_bot elsewhere',

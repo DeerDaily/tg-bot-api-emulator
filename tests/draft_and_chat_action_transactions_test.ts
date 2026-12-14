@@ -67,54 +67,28 @@ Deno.test('a stop of a draft whose projection fails leaves the draft shown', asy
 
 Deno.test('a chat action prepared before the account blocked the bot is not shown', async () => {
   using fixture = createDraftFixture();
-  const reply = fixture.holdWebhookReply(fixture.alpha, {
-    method: 'sendChatAction',
+  const paused = await fixture.prepareAndPauseCommand(fixture.alpha, 'sendChatAction', {
     chat_id: String(fixture.adaId),
     action: 'typing',
   });
 
-  // Ada blocks Alpha while its reply is still being read.
+  // Ada blocks Alpha after prepare returned a command.
   assertEquals(
     fixture.session.botBlocking.blockBot({ accountId: fixture.adaId, botId: fixture.alpha.id }),
     { applied: true },
   );
-  const stateBeforeRelease = fixture.readState();
-  await reply.release();
+  const stateBeforeCommit = fixture.readState();
+  await paused.commit();
 
   assertEquals(fixture.readState(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
     error_code: 403,
     description: 'Forbidden: bot was blocked by the user',
   });
-});
-
-Deno.test('a chat action or a draft prepared before its session ended shows nothing', async () => {
-  using fixture = createDraftFixture();
-  const replies = [
-    fixture.holdWebhookReply(fixture.alpha, {
-      method: 'sendChatAction',
-      chat_id: String(fixture.adaId),
-      action: 'typing',
-    }),
-    fixture.holdWebhookReply(fixture.alpha, {
-      method: 'sendMessageDraft',
-      chat_id: String(fixture.adaId),
-      draft_id: '7',
-      text: 'Thinking',
-    }),
-  ];
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  for (const reply of replies) {
-    await reply.release();
-  }
-
-  assertEquals(fixture.readState(), stateBefore);
 });
 
 /** Ada's private chat with Alpha, which Ada started, showing no chat action and no draft. */

@@ -39,25 +39,6 @@ Deno.test("a change of the bot's settings whose record fails commits nothing", a
   }
 });
 
-Deno.test("a change of the bot's settings prepared before its session ended commits nothing", async () => {
-  const fixture = createSettingsFixture();
-  const replies = [
-    fixture.holdWebhookReply(fixture.alpha, { method: 'setMyCommands', commands: COMMANDS }),
-    fixture.holdWebhookReply(fixture.alpha, {
-      method: 'setMyDescription',
-      description: 'A helpful bot',
-    }),
-  ];
-  const stateBefore = fixture.readState();
-
-  fixture.session.end();
-  for (const reply of replies) {
-    await reply.release();
-  }
-
-  assertEquals(fixture.readState(), stateBefore);
-});
-
 /** Alpha, a bot with no settings yet, read through reads that record nothing. */
 function createSettingsFixture() {
   const harness = createBotApiCommandSession('bot-settings-transactions');

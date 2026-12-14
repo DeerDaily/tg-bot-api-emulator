@@ -3,13 +3,8 @@ import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot
 
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
 import { VALID_INVOICE } from './support/checkout_fixture.ts';
-import { createAccount, createBot } from './support/http_fixtures.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
-import {
-  createTestInProcessEmulator,
-  createTestSession,
-  requestJson,
-} from './support/emulation_api.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
+import { createTestInProcessEmulator, requestJson } from './support/emulation_api.ts';
 
 interface TestInvoice {
   readonly title: string;
@@ -42,65 +37,30 @@ interface BotApiAnswer {
  * the bot is a member of.
  */
 async function createInvoiceFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const ada = await createAccount(api, sessionPath, 'Ada');
-  const createdBot = await createBot(api, sessionPath, 'shop_bot', { first_name: 'Shop' });
-  const { botApiPath } = createdBot;
-  const privateChat = { type: 'private', botId: createdBot.bot.id } as const;
-  const accountPath = `${sessionPath}/accounts/${ada.id}`;
-  const sendAccountMessage = (body: Record<string, unknown>) =>
-    requestJson<{ message?: TestMessage; reason?: string }>(
-      api,
-      'POST',
-      `${accountPath}/messages`,
-      body,
-    );
-  await sendAccountMessage({ to: privateChat, text: '/start' });
-
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath}/supergroups`,
-    { title: 'Shop floor' },
-  );
-  const memberResponse = await api.request(
-    `${accountPath}/conversations/supergroup/${supergroup.id}/members/${createdBot.bot.id}`,
-    { method: 'PUT' },
-  );
-  if (memberResponse.status !== 204) {
-    throw new Error(`Expected the bot to join the supergroup, received ${memberResponse.status}`);
-  }
-
+  const base = await createChatApiFixture({
+    bot: { first_name: 'Shop', username: 'shop_bot' },
+    includeGrace: false,
+    supergroupTitle: 'Shop floor',
+  });
+  const { api, ada, bot, privateChat, supergroup } = base;
+  const accountPath = base.accountPath(ada.id);
   const callBot = async (method: string, parameters: Record<string, unknown>) =>
-    (await requestJson<BotApiAnswer>(api, 'POST', `${botApiPath}/${method}`, parameters)).body;
-  const sendInvoice = (parameters: Record<string, unknown> = {}) =>
-    callBot('sendInvoice', { chat_id: ada.id, ...VALID_INVOICE, ...parameters });
-  const getHistory = async () =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      `${accountPath}/conversations/private/${createdBot.bot.id}/messages`,
-    )).body.messages;
-  const readBotUpdates = createUpdateReader(api);
-  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(botApiPath));
-  await readUpdates();
-
-  const emulatorDisposal = disposalOnFailure.move();
+    (await requestJson<BotApiAnswer>(api, 'POST', `${bot.botApiPath}/${method}`, parameters)).body;
   return {
-    api,
-    sessionPath,
-    ada,
-    bot: createdBot.bot,
-    privateChat,
+    ...base,
     supergroupId: supergroup.id,
     accountPath,
-    sendAccountMessage,
+    sendAccountMessage: (body: Record<string, unknown>) =>
+      requestJson<{ message?: TestMessage; reason?: string }>(
+        api,
+        'POST',
+        `${accountPath}/messages`,
+        body,
+      ),
     callBot,
-    sendInvoice,
-    getHistory,
-    readUpdates,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+    sendInvoice: (parameters: Record<string, unknown> = {}) =>
+      callBot('sendInvoice', { chat_id: ada.id, ...VALID_INVOICE, ...parameters }),
+    getHistory: () => base.getHistory(ada.id, privateChat),
   };
 }
 
@@ -138,7 +98,11 @@ Deno.test('a bot sends an invoice in Telegram Stars without a start parameter', 
     'Expected the bot as sender, no synthesized Pay button, and no payload anywhere',
   );
   const history = await getHistory();
-  assertEquals(history.at(-1), sent, 'Expected the conversation to show the invoice alike');
+  assertEquals<unknown>(
+    history.at(-1),
+    sent,
+    'Expected the conversation to show the invoice alike',
+  );
   assertEquals(await readUpdates(), [], 'Expected no update for the bot of its own invoice');
   assertEquals(ada.id > 0, true);
 });
@@ -479,7 +443,12 @@ Deno.test('an invoice is replied to, pinned and deleted as any message', async (
     { ok: true, result: true },
   );
   const pin = (await getHistory()).at(-1);
-  assertEquals(pin?.pinned_message?.invoice, expectedInvoice);
+  assertEquals(
+    pin?.pinned_message !== undefined && 'invoice' in pin.pinned_message
+      ? pin.pinned_message.invoice
+      : undefined,
+    expectedInvoice,
+  );
 
   assertEquals(
     await callBot('deleteMessage', { chat_id: ada.id, message_id: invoice.message_id }),

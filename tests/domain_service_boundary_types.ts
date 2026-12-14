@@ -52,7 +52,14 @@ import type {
 } from '../src/types/virtual_message.ts';
 import type { ExpectTrue, IsExactly } from './support/type_conformance.ts';
 
-type MustBeAbsent<T extends never> = T;
+/**
+ * Evaluates to `false` if `Actual` is `never`, widens to `string`, or admits any literal in
+ * `Forbidden` (using `Extract<Forbidden, Actual>` so a wide `string` cannot slip through).
+ */
+type Excludes<Actual, Forbidden> = [Actual] extends [never] ? false
+  : [string] extends [Actual] ? false
+  : [Extract<Forbidden, Actual>] extends [never] ? true
+  : false;
 type ReasonOf<Result> = Result extends { readonly reason: infer Reason } ? Reason : never;
 type MethodResult<Service, Method extends keyof Service> = Service[Method] extends
   (...args: never[]) => infer Result ? Result : never;
@@ -69,8 +76,8 @@ type PrivateOnlyBotAccessReason = 'account_not_found' | 'conversation_not_starte
 
 type _MessageSendingBoundaries = [
   // Cross-chat failure partitions.
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<BotMessageSendResult<BotPrivateChatSendingTypes>>,
       | SupergroupOnlyAccessReason
       | 'message_effect_not_allowed_in_chat'
@@ -79,8 +86,8 @@ type _MessageSendingBoundaries = [
       | 'inline_bots_not_permitted'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<BotMessageSendResult<BotSupergroupSendingTypes>>,
       | PrivateOnlyBotAccessReason
       | 'peer_bot_unknown'
@@ -88,14 +95,14 @@ type _MessageSendingBoundaries = [
       | 'bot_addresses_itself'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<BotMessageSendResult<BotToBotPrivateChatSendingTypes>>,
       SupergroupOnlyAccessReason | 'bot_blocked' | 'bot_addresses_itself'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<BotMessageSendResult<BotSelfChatSendingTypes>>,
       | SupergroupOnlyAccessReason
       | 'bot_blocked'
@@ -103,14 +110,14 @@ type _MessageSendingBoundaries = [
       | 'bot_to_bot_communication_disabled'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessageSendingService, 'sendAccountPrivateChatMessage'>,
       'chat_not_found' | 'not_a_member' | 'send_permission_missing' | 'inline_bots_not_permitted'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessageSendingService, 'sendAccountSupergroupForward'>,
       'bot_blocked' | 'inline_bots_not_permitted'
     >
@@ -165,29 +172,32 @@ type InlineEditReasons = MethodReason<
 >;
 
 type _MessageEditingBoundaries = [
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       PrivateEditReasons,
       SupergroupOnlyAccessReason | 'send_permission_missing' | 'button_type_invalid'
     >
   >,
-  MustBeAbsent<
-    Extract<SupergroupEditReasons, PrivateOnlyBotAccessReason | 'invoice_editing_unsupported'>
+  ExpectTrue<
+    Excludes<SupergroupEditReasons, PrivateOnlyBotAccessReason | 'invoice_editing_unsupported'>
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       InlineEditReasons,
       SupergroupOnlyAccessReason | PrivateOnlyBotAccessReason | 'send_permission_missing'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessageEditingService, 'editAccountPrivateChatMessage'>,
       'chat_not_found' | 'not_a_member'
     >
   >,
-  MustBeAbsent<
-    Extract<MethodReason<MessageEditingService, 'editAccountSupergroupMessage'>, 'bot_not_found'>
+  ExpectTrue<
+    Excludes<
+      MethodReason<MessageEditingService, 'editAccountSupergroupMessage'>,
+      'bot_not_found'
+    >
   >,
   ExpectTrue<
     IsExactly<EditedMessageOf<BotTextEditResult<BotPrivateChatEditTypes>>, PrivateMessage>
@@ -216,17 +226,20 @@ type _MessageEditingBoundaries = [
 ];
 
 type _MessageDeletionBoundaries = [
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<BotDeletionResult<BotPrivateChatDeletionTypes>>,
       SupergroupOnlyAccessReason | 'message_not_deletable'
     >
   >,
-  MustBeAbsent<
-    Extract<ReasonOf<BotDeletionResult<BotSupergroupDeletionTypes>>, PrivateOnlyBotAccessReason>
+  ExpectTrue<
+    Excludes<
+      ReasonOf<BotDeletionResult<BotSupergroupDeletionTypes>>,
+      PrivateOnlyBotAccessReason
+    >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessageDeletionService, 'deleteAccountPrivateChatMessage'>,
       'chat_not_found' | 'not_a_member' | 'message_not_deletable'
     >
@@ -234,8 +247,8 @@ type _MessageDeletionBoundaries = [
 ];
 
 type _MessagePinningBoundaries = [
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<
         | MessagePinResult<BotPrivateChatPinningTypes, never>
         | MessageUnpinResult<BotPrivateChatPinningTypes, never>
@@ -245,8 +258,8 @@ type _MessagePinningBoundaries = [
       'not_enough_rights' | 'bot_not_a_member' | 'bot_kicked' | 'not_a_member'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       ReasonOf<
         | MessagePinResult<BotSupergroupPinningTypes, never>
         | ChatMessagesUnpinResult<BotSupergroupPinningTypes, never>
@@ -255,20 +268,20 @@ type _MessagePinningBoundaries = [
       PrivateOnlyBotAccessReason
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessagePinningService, 'pinMessageByBot' | 'unpinAllMessagesByBot'>,
       'pinner_not_found' | 'not_a_member'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessagePinningService, 'unpinMessageByAccount'>,
       'bot_not_found' | 'bot_not_a_member' | 'bot_kicked' | 'conversation_not_started'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<MessagePinningService, 'getPinnedMessages'>,
       'bot_blocked' | 'not_enough_rights'
     >
@@ -276,8 +289,8 @@ type _MessagePinningBoundaries = [
 ];
 
 type _ReplyInterfaceBoundaries = [
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<
         ReplyInterfaceService,
         'getPrivateChatReplyInterface' | 'pressPrivateChatReplyKeyboardButton'
@@ -285,8 +298,8 @@ type _ReplyInterfaceBoundaries = [
       'chat_not_found' | 'not_a_member' | 'send_permission_missing'
     >
   >,
-  MustBeAbsent<
-    Extract<
+  ExpectTrue<
+    Excludes<
       MethodReason<
         ReplyInterfaceService,
         'getSupergroupReplyInterface' | 'pressSupergroupReplyKeyboardButton'

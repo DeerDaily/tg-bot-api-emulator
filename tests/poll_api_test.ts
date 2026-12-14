@@ -1,13 +1,10 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
-import {
-  createAccount as createSessionAccount,
-  createBot as createSessionBot,
-} from './support/http_fixtures.ts';
+import { withoutUpdateIds } from './support/bot_api_requests.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
 import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
 import { webhookCallback } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/webhook.ts';
-import { createTestSession, requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
+import { requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
 
 interface TestPollOption {
   readonly persistent_id: string;
@@ -51,46 +48,20 @@ interface PollAnswerResponse {
  * account outside the supergroup.
  */
 async function createPollFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const createAccount = (firstName: string) => createSessionAccount(api, sessionPath, firstName);
-  const ada = await createAccount('Ada');
-  const grace = await createAccount('Grace');
-  const linus = await createAccount('Linus');
-  const createBot = (username: string, settings: { can_read_all_group_messages?: boolean } = {}) =>
-    createSessionBot(api, sessionPath, username, { first_name: 'Poll Bot', ...settings });
-  const createdBot = await createBot('poll_bot');
-  const otherBot = await createBot('other_bot', { can_read_all_group_messages: true });
-  const botApiPath = createdBot.botApiPath;
-  const privateChat = { type: 'private', botId: createdBot.bot.id } as const;
-  const otherBotChat = { type: 'private', botId: otherBot.bot.id } as const;
-  const sendAccountMessage = async (accountId: number, body: Record<string, unknown>) =>
-    (await requestJson<{ message: TestMessage }>(
-      api,
-      'POST',
-      `${sessionPath}/accounts/${accountId}/messages`,
-      body,
-    )).body.message;
-  const startMessage = await sendAccountMessage(ada.id, { to: privateChat, text: '/start' });
-  await sendAccountMessage(ada.id, { to: otherBotChat, text: '/start' });
-
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${sessionPath}/accounts/${ada.id}/supergroups`,
-    { title: 'Team' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  for (const memberId of [grace.id, createdBot.bot.id, otherBot.bot.id]) {
-    const response = await api.request(
-      `${sessionPath}/accounts/${ada.id}/conversations/supergroup/${supergroup.id}/members/${memberId}`,
-      { method: 'PUT' },
-    );
-    if (response.status !== 204) {
-      throw new Error(`Expected member ${memberId} to be added, received ${response.status}`);
-    }
-  }
-
+  const base = await createChatApiFixture({
+    bot: { first_name: 'Poll Bot', username: 'poll_bot' },
+    otherBot: {
+      first_name: 'Poll Bot',
+      username: 'other_bot',
+      can_read_all_group_messages: true,
+      addToSupergroup: true,
+      startPrivateChat: true,
+    },
+    includeLinus: true,
+    drainUpdates: false,
+  });
+  const { api, sessionPath, bot, otherBot, privateChat, supergroupChat, readBotUpdates } = base;
+  const botApiPath = bot.botApiPath;
   const callBot = (method: string, parameters: Record<string, unknown>) =>
     requestJson<{ ok: boolean; result?: unknown; description?: string }>(
       api,
@@ -118,48 +89,34 @@ async function createPollFixture() {
     chat: typeof privateChat | typeof supergroupChat,
     messageId: number,
   ) => `${messagePath(accountId, chat, messageId)}/poll-answer`;
-  const answerPoll = (
-    accountId: number,
-    chat: typeof privateChat | typeof supergroupChat,
-    messageId: number,
-    optionIds: readonly number[],
-  ) =>
-    requestJson<PollAnswerResponse>(api, 'PUT', pollAnswerPath(accountId, chat, messageId), {
-      option_ids: optionIds,
-    });
-  const getHistory = async (accountId: number, chat: typeof privateChat | typeof supergroupChat) =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      chat.type === 'private'
-        ? `${sessionPath}/accounts/${accountId}/conversations/private/${chat.botId}/messages`
-        : `${sessionPath}/accounts/${accountId}/conversations/supergroup/${chat.chatId}/messages`,
-    )).body.messages;
-
-  const readBotUpdates = createUpdateReader(api);
-  const emulatorDisposal = disposalOnFailure.move();
   return {
-    api,
-    sessionPath,
-    ada,
-    grace,
-    linus,
-    bot: createdBot.bot,
-    botToken: createdBot.token,
+    ...base,
+    grace: base.grace!,
+    linus: base.linus!,
+    botToken: bot.token,
     botApiPath,
-    otherBot,
-    privateChat,
-    otherBotChat,
-    supergroupChat,
-    startMessage,
+    otherBot: { bot: otherBot!, token: otherBot!.token, botApiPath: otherBot!.botApiPath },
+    otherBotChat: base.otherPrivateChat!,
     callBot,
     sendPoll,
-    sendAccountMessage,
+    sendAccountMessage: async (accountId: number, body: Record<string, unknown>) =>
+      (await requestJson<{ message: TestMessage }>(
+        api,
+        'POST',
+        `${sessionPath}/accounts/${accountId}/messages`,
+        body,
+      )).body.message,
     pollAnswerPath,
-    answerPoll,
-    getHistory,
-    readUpdates: async (botApiPath: string) => withoutUpdateIds(await readBotUpdates(botApiPath)),
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+    answerPoll: (
+      accountId: number,
+      chat: typeof privateChat | typeof supergroupChat,
+      messageId: number,
+      optionIds: readonly number[],
+    ) =>
+      requestJson<PollAnswerResponse>(api, 'PUT', pollAnswerPath(accountId, chat, messageId), {
+        option_ids: optionIds,
+      }),
+    readUpdates: async (path: string) => withoutUpdateIds(await readBotUpdates(path)),
   };
 }
 

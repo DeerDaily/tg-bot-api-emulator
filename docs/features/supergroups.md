@@ -557,7 +557,6 @@ not show. The emulator chooses where they are not visible:
 [privacy filtering](../../src/services/update_delivery/bot_update_delivery.ts),
 [last message-sending bot](../../src/repositories/last_message_sending_bot/last_message_sending_bot.ts),
 [supergroup HTTP tests](../../tests/http/supergroups_test.ts),
-[delivery tests](../../tests/bot_update_delivery_service_test.ts),
 [bot-to-bot tests](../../tests/bot_to_bot_communication_api_test.ts) and
 [grammY bot-to-bot exchange](../../tests/grammy_bot_to_bot_test.ts).
 

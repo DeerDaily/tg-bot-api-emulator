@@ -5,6 +5,21 @@
  * disposing of the fixture, as `await using` does, disposes of the emulator.
  */
 import {
+  getPrivateMessageHistoryContract,
+  getSupergroupMessageHistoryContract,
+} from '../../src/api/contracts/account_messages.ts';
+import type {
+  CreateVirtualAccountInput,
+  CreateVirtualBotInput,
+  MessageIn,
+  MessageTarget,
+  RegisterWebResourceInput,
+  VirtualAccountClient,
+  VirtualAccountProfile,
+} from '../../clients/typescript/mod.ts';
+import { createUpdateReader, withoutUpdateIds } from './bot_api_requests.ts';
+import {
+  createTestInProcessEmulator,
   createTestSession,
   type EmulationApi,
   jsonRequest,
@@ -134,6 +149,7 @@ export async function createAccount(
   profile: {
     last_name?: string;
     username?: string;
+    language_code?: string;
     phone_number?: string;
     has_private_forwards?: boolean;
   } = {},
@@ -174,4 +190,170 @@ export async function createBot(
     throw new Error(`Expected bot ${username} to be created, received ${response.status}`);
   }
   return { ...body, botApiPath: `${sessionPath}/bot-api/bot${body.token}` };
+}
+
+/** Options for `createChatApiFixture`, backed by the typed in-process `TelegramEmulationClient`. */
+interface ChatApiFixtureOptions {
+  readonly bot: CreateVirtualBotInput;
+  readonly otherBot?: CreateVirtualBotInput & {
+    readonly addToSupergroup?: boolean;
+    readonly startPrivateChat?: boolean;
+  };
+  readonly ada?: Omit<CreateVirtualAccountInput, 'first_name'>;
+  readonly includeGrace?: boolean;
+  readonly includeLinus?: boolean;
+  readonly supergroupTitle?: string;
+  readonly addBotToSupergroup?: boolean;
+  readonly webResources?: readonly RegisterWebResourceInput[];
+  readonly drainUpdates?: boolean;
+}
+
+/**
+ * Creates an in-process session through the typed `TelegramEmulationClient` where Ada has started
+ * a private chat with `bot` and owns a supergroup with optional members, second bot, and web
+ * resources. Every setup call is checked by the client so a broken setup step fails immediately.
+ */
+export async function createChatApiFixture(options: ChatApiFixtureOptions) {
+  await using disposalOnFailure = new AsyncDisposableStack();
+  const api = disposalOnFailure.use(createTestInProcessEmulator());
+  const { result: session } = await api.client.createSession();
+  const sessionPath = `/sessions/${session.id}`;
+  const accountsById = new Map<number, VirtualAccountClient>();
+
+  const makeAccount = async (input: CreateVirtualAccountInput) => {
+    const { result: { account } } = await session.createAccount(input);
+    accountsById.set(account.id, account);
+    return account;
+  };
+  const makeBot = async (input: CreateVirtualBotInput) => {
+    const { result: { bot, token } } = await session.createBot(input);
+    return { ...bot, token, botApiPath: `${sessionPath}/bot-api/bot${token}` };
+  };
+
+  const adaClient = await makeAccount({ first_name: 'Ada', ...options.ada });
+  const graceClient = options.includeGrace === false
+    ? undefined
+    : await makeAccount({ first_name: 'Grace' });
+  const linusClient = options.includeLinus ? await makeAccount({ first_name: 'Linus' }) : undefined;
+
+  const bot = await makeBot(options.bot);
+  let otherBot: Awaited<ReturnType<typeof makeBot>> | undefined;
+  let addOtherBotToSupergroup = false;
+  let startOtherBotPrivateChat = false;
+  if (options.otherBot !== undefined) {
+    const {
+      addToSupergroup = false,
+      startPrivateChat = false,
+      ...otherBotInput
+    } = options.otherBot;
+    addOtherBotToSupergroup = addToSupergroup;
+    startOtherBotPrivateChat = startPrivateChat;
+    otherBot = await makeBot(otherBotInput);
+  }
+  const privateChat = { type: 'private', botId: bot.id } as const;
+  const otherPrivateChat = otherBot === undefined
+    ? undefined
+    : { type: 'private', botId: otherBot.id } as const;
+
+  const { result: startMessage } = await adaClient.sendMessage({ to: privateChat, text: '/start' });
+  if (otherPrivateChat !== undefined && startOtherBotPrivateChat) {
+    await adaClient.sendMessage({ to: otherPrivateChat, text: '/start' });
+  }
+
+  const { result: supergroup } = await adaClient.createSupergroup({
+    title: options.supergroupTitle ?? 'Team',
+  });
+  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
+  const supergroupMemberIds = [
+    ...(graceClient === undefined ? [] : [graceClient.id]),
+    ...(options.addBotToSupergroup === false ? [] : [bot.id]),
+    ...(otherBot !== undefined && addOtherBotToSupergroup ? [otherBot.id] : []),
+  ];
+  for (const userId of supergroupMemberIds) {
+    await adaClient.addChatMember({ chat: supergroupChat, userId });
+  }
+
+  const registerWebResource = async (
+    url: string,
+    contentType: string,
+    content: Uint8Array,
+  ) => {
+    await session.registerWebResource({ url, content_type: contentType, content });
+  };
+  for (const resource of options.webResources ?? []) {
+    await session.registerWebResource(resource);
+  }
+
+  const readBotUpdates = createUpdateReader(api);
+  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(bot.botApiPath));
+  const readOtherBotUpdates = async () => {
+    if (otherBot === undefined) throw new Error('Fixture has no second bot');
+    return withoutUpdateIds(await readBotUpdates(otherBot.botApiPath));
+  };
+  if (options.drainUpdates !== false) {
+    await readUpdates();
+    if (otherBot !== undefined) await readOtherBotUpdates();
+  }
+
+  const accountProfileOf = (account: VirtualAccountClient): VirtualAccountProfile => ({
+    first_name: account.first_name,
+    ...(account.last_name === undefined ? {} : { last_name: account.last_name }),
+    ...(account.username === undefined ? {} : { username: account.username }),
+    ...(account.language_code === undefined ? {} : { language_code: account.language_code }),
+    id: account.id,
+    is_bot: account.is_bot,
+  });
+
+  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
+  const supergroupPath = (accountId: number) =>
+    `${accountPath(accountId)}/conversations/supergroup/${supergroup.id}`;
+  const getHistory = async <Target extends MessageTarget>(
+    accountId: number,
+    chat: Target,
+  ): Promise<readonly MessageIn<Target>[]> => {
+    if (!accountsById.has(accountId)) {
+      throw new Error(`Unknown fixture account ${accountId}`);
+    }
+    const path = chat.type === 'private'
+      ? `${accountPath(accountId)}/conversations/private/${chat.botId}/messages`
+      : `${supergroupPath(accountId)}/messages`;
+    const response = await api.request(path);
+    const text = await response.text();
+    if (response.status !== 200) {
+      throw new Error(`Expected GET ${path} to answer 200, received ${response.status}: ${text}`);
+    }
+    const raw = JSON.parse(text) as { messages: readonly MessageIn<Target>[] };
+    // Validate against the contract schema without losing the server's raw wire JSON key order.
+    const schema = chat.type === 'private'
+      ? getPrivateMessageHistoryContract.success.body.schema
+      : getSupergroupMessageHistoryContract.success.body.schema;
+    schema.parse(raw);
+    return raw.messages;
+  };
+
+  const emulatorDisposal = disposalOnFailure.move();
+  return {
+    api,
+    session,
+    sessionPath,
+    ada: accountProfileOf(adaClient),
+    adaClient,
+    grace: graceClient === undefined ? undefined : accountProfileOf(graceClient),
+    linus: linusClient === undefined ? undefined : accountProfileOf(linusClient),
+    bot,
+    otherBot,
+    privateChat,
+    otherPrivateChat,
+    supergroup,
+    supergroupChat,
+    startMessage,
+    accountPath,
+    supergroupPath,
+    registerWebResource,
+    getHistory,
+    readBotUpdates,
+    readUpdates,
+    readOtherBotUpdates,
+    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+  };
 }

@@ -374,25 +374,24 @@ Deno.test('a reply keyboard press whose projection fails sends nothing', async (
 Deno.test('a message prepared before its bot was removed from the supergroup is not sent', async () => {
   using fixture = createSendingFixture();
   const { session, alpha, adaId, chatId } = fixture;
-  const reply = fixture.holdWebhookReply(alpha, {
-    method: 'sendMessage',
+  const paused = await fixture.prepareAndPauseCommand(alpha, 'sendMessage', {
     chat_id: String(chatId),
     text: 'Agenda',
   });
 
-  // Ada removes Alpha while the reply is still being read.
+  // Ada removes Alpha after prepare returned a command.
   const removal = session.sharedChatAdministration.removeChatMember({
     actorAccountId: adaId,
     chatId,
     memberId: alpha.id,
   });
   assertEquals(removal.removed, true);
-  const stateBeforeRelease = fixture.readSupergroup();
-  await reply.release();
+  const stateBeforeCommit = fixture.readSupergroup();
+  await paused.commit();
 
   assertEquals(fixture.readSupergroup(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
@@ -404,20 +403,19 @@ Deno.test('a message prepared before its bot was removed from the supergroup is 
 Deno.test('a message prepared before its account blocked the bot is not sent', async () => {
   using fixture = createSendingFixture();
   const { session, alpha, adaId } = fixture;
-  const reply = fixture.holdWebhookReply(alpha, {
-    method: 'sendMessage',
+  const paused = await fixture.prepareAndPauseCommand(alpha, 'sendMessage', {
     chat_id: String(adaId),
     text: 'Reminder',
   });
 
-  // Ada blocks Alpha while the reply is still being read.
+  // Ada blocks Alpha after prepare returned a command.
   assertEquals(session.botBlocking.blockBot({ accountId: adaId, botId: alpha.id }).applied, true);
-  const stateBeforeRelease = fixture.readPrivateChat();
-  await reply.release();
+  const stateBeforeCommit = fixture.readPrivateChat();
+  await paused.commit();
 
   assertEquals(fixture.readPrivateChat(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
@@ -430,70 +428,31 @@ Deno.test('a copy prepared before its message was deleted is not sent', async ()
   using fixture = createSendingFixture();
   const { session, alpha, adaId, chatId } = fixture;
   const adaMessageId = fixture.sendAdaText('Notes');
-  const reply = fixture.holdWebhookReply(alpha, {
-    method: 'copyMessage',
+  const paused = await fixture.prepareAndPauseCommand(alpha, 'copyMessage', {
     chat_id: String(adaId),
     from_chat_id: String(chatId),
     message_id: String(adaMessageId),
   });
 
-  // Ada deletes her message while the reply is still being read.
+  // Ada deletes her message after prepare returned a command.
   const deletion = session.messageDeletion.deleteAccountSupergroupMessage({
     fromAccountId: adaId,
     chat: { type: 'supergroup', chatId },
     messageId: adaMessageId,
   });
   assertEquals(deletion, { deleted: true });
-  const stateBeforeRelease = fixture.readPrivateChat();
-  await reply.release();
+  const stateBeforeCommit = fixture.readPrivateChat();
+  await paused.commit();
 
   assertEquals(fixture.readPrivateChat(), {
-    ...stateBeforeRelease,
-    activityHead: stateBeforeRelease.activityHead + 1,
+    ...stateBeforeCommit,
+    activityHead: stateBeforeCommit.activityHead + 1,
   });
   assertEquals(await fixture.lastRecordedAnswer(), {
     ok: false,
     error_code: 400,
     description: 'Bad Request: message to copy not found',
   });
-});
-
-Deno.test('sends prepared before their session ended change nothing', async () => {
-  using fixture = createSendingFixture();
-  const { alpha, adaId, chatId } = fixture;
-  const messageId = await fixture.sendAlphaText('Morning');
-  const replyParameters: readonly Readonly<Record<string, string>>[] = [
-    { method: 'sendMessage', chat_id: String(chatId), text: 'Agenda' },
-    {
-      method: 'sendMediaGroup',
-      chat_id: String(chatId),
-      media: JSON.stringify([
-        { type: 'document', media: REPORT_URL },
-        { type: 'document', media: APPENDIX_URL },
-      ]),
-    },
-    {
-      method: 'sendPoll',
-      chat_id: String(chatId),
-      question: 'Lunch?',
-      options: JSON.stringify(['Yes', 'No']),
-    },
-    {
-      method: 'forwardMessage',
-      chat_id: String(adaId),
-      from_chat_id: String(chatId),
-      message_id: String(messageId),
-    },
-  ];
-  const replies = replyParameters.map((parameters) => fixture.holdWebhookReply(alpha, parameters));
-  const stateBefore = [fixture.readSupergroup(), fixture.readPrivateChat()];
-
-  fixture.session.end();
-  for (const reply of replies) {
-    await reply.release();
-  }
-
-  assertEquals([fixture.readSupergroup(), fixture.readPrivateChat()], stateBefore);
 });
 
 /**

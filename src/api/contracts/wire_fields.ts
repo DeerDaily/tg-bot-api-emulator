@@ -106,6 +106,13 @@ export const sharedLocationSchema = z.strictObject({
 export const TELEGRAM_TYPE_ANNOTATION = 'x-telegram-type';
 
 /**
+ * Distinguishes distinct emulator schema variants that describe the same Telegram type (such as
+ * `PrivateMessage` and `SupergroupMessage`, both `Message`), so contract/OpenAPI consistency
+ * checks catch swaps between them without exposing internal schema details.
+ */
+export const TELEGRAM_TYPE_VARIANT_ANNOTATION = 'x-telegram-type-variant';
+
+/**
  * A Telegram object that a control response carries as the Bot API shows it, of the Telegram type
  * `telegramTypeName`. The contract checks only the fields of `shape` and lets every other field
  * through, as Telegram, not the control API, decides them.

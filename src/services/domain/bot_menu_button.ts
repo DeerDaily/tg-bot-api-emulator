@@ -26,7 +26,7 @@ type SetBotMenuButtonFailureReason =
   | 'menu_button_url_not_utf8'
   | 'web_app_url_invalid';
 
-export type SetBotMenuButtonResult =
+type SetBotMenuButtonResult =
   | { readonly set: true }
   | {
     readonly set: false;
@@ -39,7 +39,7 @@ export type SetBotMenuButtonResult =
     readonly urlError: string;
   };
 
-export type GetBotMenuButtonResult =
+type GetBotMenuButtonResult =
   | { readonly found: true; readonly menuButton: BotMenuButton }
   | { readonly found: false; readonly reason: 'bot_not_found' | 'user_not_found' };
 

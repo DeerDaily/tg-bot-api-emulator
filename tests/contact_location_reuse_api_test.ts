@@ -1,10 +1,10 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import { createAccount, createBot } from './support/http_fixtures.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
 import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
 import { Keyboard } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/keyboard.ts';
 import { webhookCallback } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/webhook.ts';
-import { createTestSession, requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
+import { requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
 
 interface TestContact {
   readonly phone_number: string;
@@ -45,13 +45,19 @@ interface TestMessage {
  */
 async function createReuseFixture() {
   await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const ada = await createAccount(api, sessionPath, 'Ada', { phone_number: '15550100' });
-  const grace = await createAccount(api, sessionPath, 'Grace');
-  const createdBot = await createBot(api, sessionPath, 'reuse_bot', { first_name: 'Reuse Bot' });
-  const { botApiPath } = createdBot;
-  const privateChat = { type: 'private', botId: createdBot.bot.id } as const;
-  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
+  const base = disposalOnFailure.use(
+    await createChatApiFixture({
+      ada: { phone_number: '15550100' },
+      bot: { first_name: 'Reuse Bot', username: 'reuse_bot' },
+      drainUpdates: false,
+    }),
+  );
+  const { api, accountPath, bot, privateChat, adaClient } = base;
+  const { result: ownContact } = await adaClient.shareOwnContact({ to: privateChat });
+  const { result: location } = await adaClient.sendLocation({
+    to: privateChat,
+    location: { latitude: 51.5007, longitude: -0.1246, horizontal_accuracy: 3 },
+  });
   const sendAccountMessage = async (accountId: number, body: Record<string, unknown>) => {
     const { status, body: responseBody } = await requestJson<{ message: TestMessage }>(
       api,
@@ -64,65 +70,23 @@ async function createReuseFixture() {
     }
     return responseBody.message;
   };
-  await sendAccountMessage(ada.id, { to: privateChat, text: '/start' });
-  const ownContact = await sendAccountMessage(ada.id, { to: privateChat, own_contact: true });
-  const location = await sendAccountMessage(ada.id, {
-    to: privateChat,
-    location: { latitude: 51.5007, longitude: -0.1246, horizontal_accuracy: 3 },
-  });
-
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath(ada.id)}/supergroups`,
-    { title: 'Team' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  const supergroupPath = (accountId: number) =>
-    `${accountPath(accountId)}/conversations/supergroup/${supergroup.id}`;
-  for (const memberId of [grace.id, createdBot.bot.id]) {
-    const response = await api.request(`${supergroupPath(ada.id)}/members/${memberId}`, {
-      method: 'PUT',
-    });
-    if (response.status !== 204) {
-      throw new Error(`Expected member ${memberId} to be added, received ${response.status}`);
-    }
-  }
-
-  const callBot = (method: string, parameters: Record<string, unknown>) =>
-    requestJson<{ ok: boolean; result?: unknown; description?: string }>(
-      api,
-      'POST',
-      `${botApiPath}/${method}`,
-      parameters,
-    );
-  const getHistory = async (accountId: number, chat: typeof privateChat | typeof supergroupChat) =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      chat.type === 'private'
-        ? `${accountPath(accountId)}/conversations/private/${chat.botId}/messages`
-        : `${supergroupPath(accountId)}/messages`,
-    )).body.messages;
-
-  const emulatorDisposal = disposalOnFailure.move();
+  const disposal = disposalOnFailure.move();
   return {
-    api,
-    sessionPath,
-    ada,
-    grace,
-    bot: createdBot.bot,
-    botToken: createdBot.token,
-    botApiPath,
-    privateChat,
-    supergroupChat,
-    supergroupPath,
+    ...base,
+    grace: base.grace!,
+    botToken: bot.token,
+    botApiPath: bot.botApiPath,
     ownContact,
     location,
     sendAccountMessage,
-    callBot,
-    getHistory,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+    callBot: (method: string, parameters: Record<string, unknown>) =>
+      requestJson<{ ok: boolean; result?: unknown; description?: string }>(
+        api,
+        'POST',
+        `${bot.botApiPath}/${method}`,
+        parameters,
+      ),
+    [Symbol.asyncDispose]: () => disposal.disposeAsync(),
   };
 }
 

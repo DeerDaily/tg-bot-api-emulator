@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from '@std/assert';
+import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 import type { BotApiWebhookInfo } from '../src/types/bot_api.ts';
 import type { EmulationSession } from '../src/session/emulation_session.ts';
 import { createTestSession } from './support/emulation_api.ts';
@@ -119,6 +119,190 @@ Deno.test('a session built for a test reaches no webhook over the network unless
     ["Can't connect to the webhook", 1, [WEBHOOK_URL]],
     "Expected the default transport to fail as an unreachable webhook, and the test's to be used",
   );
+});
+
+Deno.test('bot settings services reject an unknown bot ID', () => {
+  using session = buildSessionServices();
+  const unknownBotId = 999_999;
+
+  assertEquals(
+    [
+      session.botDescriptions.setBotDescription({
+        botId: unknownBotId,
+        kind: 'description',
+        languageCode: '',
+        text: 'Hello',
+      }),
+      session.botDefaultAdministratorRights.setDefaultAdministratorRights({
+        botId: unknownBotId,
+        kind: 'group',
+        requestedRights: [],
+      }),
+      session.botDefaultAdministratorRights.getDefaultAdministratorRights({
+        botId: unknownBotId,
+        kind: 'group',
+      }),
+    ],
+    [
+      { set: false, reason: 'bot_not_found' },
+      { set: false, reason: 'bot_not_found' },
+      { found: false, reason: 'bot_not_found' },
+    ],
+  );
+});
+
+Deno.test('BotMessageViewService rejects undated edited views and unnumbered messages', () => {
+  using session = buildSessionServices();
+  const adaId = createVirtualAccount(session.virtualUsers, { first_name: 'Ada' }).profile.id;
+  const botId = createVirtualBot(session.virtualUsers, {
+    first_name: 'Test Bot',
+    username: 'test_bot',
+  }).profile.id;
+  const sent = session.messageSending.sendAccountPrivateChatMessage({
+    fromAccountId: adaId,
+    chat: { type: 'private', peerId: botId },
+    content: { kind: 'text', text: 'Hello' },
+  });
+  if (!sent.sent) throw new Error(`Expected message to be sent, got ${sent.reason}`);
+
+  assertThrows(
+    () => session.botMessageViews.viewEditedMessageForBot(sent.message, botId),
+    Error,
+    'shows no edit date',
+  );
+  assertThrows(
+    () =>
+      session.botMessageViews.viewPrivateMessageForBot({
+        ...sent.message,
+        id: 'missing-from-box',
+      }),
+    Error,
+    'is not numbered in the message box of',
+  );
+});
+
+Deno.test('supergroup bot messages ignore synthetic viaBot and cross-supergroup reply targets', async () => {
+  using session = buildSessionServices();
+  const ownerId = createVirtualAccount(session.virtualUsers, { first_name: 'Ada' }).profile.id;
+  const senderBotId = createVirtualBot(session.virtualUsers, {
+    first_name: 'Sender Bot',
+    username: 'sender_bot',
+    enables_bot_to_bot_communication: true,
+  }).profile.id;
+  const inlineBotId = createVirtualBot(session.virtualUsers, {
+    first_name: 'Inline Bot',
+    username: 'inline_bot',
+    supports_inline_queries: true,
+  }).profile.id;
+  const team = session.sharedChatAdministration.createSupergroup({
+    creatorAccountId: ownerId,
+    title: 'Team',
+  });
+  const otherTeam = session.sharedChatAdministration.createSupergroup({
+    creatorAccountId: ownerId,
+    title: 'Other Team',
+  });
+  if (!team.created || !otherTeam.created) throw new Error('Expected supergroups to be created');
+  for (const chatId of [team.supergroup.id, otherTeam.supergroup.id]) {
+    for (const botId of [senderBotId, inlineBotId]) {
+      session.sharedChatAdministration.addChatMember({
+        chatId,
+        actorAccountId: ownerId,
+        memberId: botId,
+      });
+    }
+  }
+  const readMessageTextsFor = async (botId: number) => {
+    const polled = await session.botUpdateConsumers.getUpdates(botId, {
+      limit: 100,
+      timeoutSeconds: 0,
+    });
+    if (!polled.retrieved) throw new Error('Expected updates to be readable');
+    const last = polled.updates.at(-1);
+    if (last !== undefined) {
+      await session.botUpdateConsumers.getUpdates(botId, {
+        offset: last.update_id + 1,
+        limit: 100,
+        timeoutSeconds: 0,
+      });
+    }
+    return polled.updates.flatMap((update) =>
+      'message' in update && 'text' in update.message ? [update.message.text] : []
+    );
+  };
+  await readMessageTextsFor(inlineBotId);
+  await readMessageTextsFor(senderBotId);
+
+  const elsewhere = session.messageSending.sendChatMessage({
+    fromBotId: inlineBotId,
+    chat: { type: 'supergroup', chatId: otherTeam.supergroup.id },
+    content: { kind: 'text', text: 'Elsewhere' },
+  });
+  const baseTeamMessage = session.messageSending.sendChatMessage({
+    fromBotId: senderBotId,
+    chat: { type: 'supergroup', chatId: team.supergroup.id },
+    content: { kind: 'text', text: 'Base' },
+  });
+  if (
+    !elsewhere.sent || elsewhere.message.kind !== 'supergroup_message' ||
+    !baseTeamMessage.sent || baseTeamMessage.message.kind !== 'supergroup_message'
+  ) {
+    throw new Error('Expected supergroup bot messages to be sent');
+  }
+
+  // Synthetic bot message carrying viaBot or replying to another supergroup must not reach inlineBot.
+  session.transactions.emit({
+    type: 'message_created',
+    message: {
+      ...baseTeamMessage.message,
+      viaBot: { botId: inlineBotId, inlineMessageId: '1' },
+    },
+  });
+  session.transactions.emit({
+    type: 'message_created',
+    message: {
+      ...baseTeamMessage.message,
+      replyToMessageId: elsewhere.message.id,
+    },
+  });
+  assertEquals(await readMessageTextsFor(inlineBotId), []);
+
+  // A reply in the same supergroup does reach inlineBot.
+  const elsewhereMessageId = session.botMessageViews.viewSupergroupMessage(
+    elsewhere.message,
+    senderBotId,
+  ).message_id;
+  const sameGroupReply = session.messageSending.sendChatMessage({
+    fromBotId: senderBotId,
+    chat: { type: 'supergroup', chatId: otherTeam.supergroup.id },
+    content: { kind: 'text', text: 'Reply in same supergroup' },
+    replyTo: { messageId: elsewhereMessageId, allowSendingWithoutReply: false },
+  });
+  if (!sameGroupReply.sent) throw new Error('Expected same-group reply to be sent');
+  assertEquals(await readMessageTextsFor(inlineBotId), ['Reply in same supergroup']);
+
+  // An account message that both replies to senderBot and carries viaBot inlineBot reaches only senderBot.
+  const accountReply = session.messageSending.sendAccountSupergroupMessage({
+    fromAccountId: ownerId,
+    chat: { type: 'supergroup', chatId: team.supergroup.id },
+    content: { kind: 'text', text: 'Through inline to sender' },
+    replyToMessageId: session.botMessageViews.viewSupergroupMessage(
+      baseTeamMessage.message,
+      ownerId,
+    ).message_id,
+  });
+  if (!accountReply.sent) throw new Error('Expected account reply to be sent');
+  await readMessageTextsFor(senderBotId);
+  await readMessageTextsFor(inlineBotId);
+  session.transactions.emit({
+    type: 'message_created',
+    message: {
+      ...accountReply.message,
+      viaBot: { botId: inlineBotId, inlineMessageId: '2' },
+    },
+  });
+  assertEquals(await readMessageTextsFor(senderBotId), ['Through inline to sender']);
+  assertEquals(await readMessageTextsFor(inlineBotId), []);
 });
 
 /**

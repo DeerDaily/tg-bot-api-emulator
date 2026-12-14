@@ -4,7 +4,7 @@ import { type BotLanguageCode, isBotLanguageCode } from '../../types/bot_languag
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 
 /** Addresses one text of a bot's profile: a description or short description in a language. */
-export interface BotDescriptionTarget {
+interface BotDescriptionTarget {
   readonly botId: number;
   readonly kind: BotDescriptionKind;
   readonly languageCode: BotLanguageCode;
@@ -25,7 +25,7 @@ type SetBotDescriptionResult =
   | { readonly set: true }
   | { readonly set: false; readonly reason: SetBotDescriptionFailureReason };
 
-export type GetBotDescriptionResult =
+type GetBotDescriptionResult =
   | { readonly found: true; readonly text: string }
   | { readonly found: false; readonly reason: 'bot_not_found' | 'language_code_invalid' };
 

@@ -6,12 +6,7 @@ import {
 } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/keyboard.ts';
 import { GrammyError } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/core/error.ts';
 
-import {
-  createTestSession,
-  jsonRequest,
-  requestContractJson,
-  TEST_PUBLIC_ORIGIN,
-} from '../support/emulation_api.ts';
+import { createTestSession, jsonRequest, TEST_PUBLIC_ORIGIN } from '../support/emulation_api.ts';
 import { getPrivateMessageHistoryContract } from '../../src/api/contracts/account_messages.ts';
 import { assertEqualsInFieldOrder } from '../support/field_order_assertion.ts';
 import { expectSettlementWithin } from '../support/settlement.ts';
@@ -172,12 +167,12 @@ Deno.test('deleteMessage and deleteMessages follow Telegram checks', async () =>
     );
   };
   const expectHistoryTexts = async (expectedTexts: readonly string[]) => {
-    const historyBody = await requestContractJson(
-      api,
-      'GET',
+    const response = await api.request(
       `${sessionPath}/accounts/${accountId}/conversations/private/${createdBot.bot.id}/messages`,
-      200,
-      getPrivateMessageHistoryContract.success.body.schema,
+    );
+    assertEquals(response.status, 200);
+    const historyBody = getPrivateMessageHistoryContract.success.body.schema.parse(
+      await response.json(),
     );
     const texts = historyBody.messages.map((message) =>
       'text' in message ? message.text : undefined
@@ -745,6 +740,41 @@ Deno.test('sendMessage replies to messages of the chat and accepts Telegram mess
     updatedMessage,
     accountReplyBody.message,
     'Expected the bot to receive the account reply with the replied message',
+  );
+
+  // Editing the replied target updates reply_to_message (including edit_date); deleting omits it.
+  const editRes = await callBotApi(api, `${botApiPath}/editMessageText`, {
+    chat_id: accountId,
+    message_id: 2,
+    text: 'Answer edited',
+  });
+  assertEquals(editRes.status, 200);
+  const editedBotMessage = botApiResult(editRes.body) as { edit_date?: number };
+  const privateHistoryPath =
+    `${sessionPath}/accounts/${accountId}/conversations/private/${createdBot.bot.id}/messages`;
+  const afterEditHistory = await (await api.request(privateHistoryPath)).json() as {
+    messages: Array<{ reply_to_message?: { text?: string; edit_date?: number } }>;
+  };
+  const replyAfterEdit = afterEditHistory.messages.at(-1);
+  assertEquals(
+    [replyAfterEdit?.reply_to_message?.text, replyAfterEdit?.reply_to_message?.edit_date],
+    ['Answer edited', editedBotMessage.edit_date],
+    'Expected reply_to_message to show the edited text and edit_date',
+  );
+  assertEquals(typeof editedBotMessage.edit_date, 'number');
+
+  const deleteRes = await callBotApi(api, `${botApiPath}/deleteMessage`, {
+    chat_id: accountId,
+    message_id: 2,
+  });
+  assertEquals(deleteRes.status, 200);
+  const afterDeleteHistory = await (await api.request(privateHistoryPath)).json() as {
+    messages: Array<Record<string, unknown>>;
+  };
+  assertEquals(
+    'reply_to_message' in (afterDeleteHistory.messages.at(-1) ?? {}),
+    false,
+    'Expected deleting the replied message to omit reply_to_message',
   );
 });
 

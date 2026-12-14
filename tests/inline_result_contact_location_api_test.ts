@@ -1,15 +1,9 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import { createAccount as createSessionAccount, createBot } from './support/http_fixtures.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
 import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
 import { webhookCallback } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/convenience/webhook.ts';
-import {
-  createSession,
-  createTestSession,
-  requestJson,
-  TEST_PUBLIC_ORIGIN,
-} from './support/emulation_api.ts';
+import { createSession, requestJson, TEST_PUBLIC_ORIGIN } from './support/emulation_api.ts';
 
 interface TestMessage {
   readonly message_id: number;
@@ -30,90 +24,53 @@ interface TestInlineQuery {
  * inline bot, which receives chosen results.
  */
 async function createInlineContentFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const createAccount = (firstName: string) => createSessionAccount(api, sessionPath, firstName);
-  const ada = await createAccount('Ada');
-  const grace = await createAccount('Grace');
-  const createdBot = await createBot(api, sessionPath, 'places_bot', {
-    first_name: 'Places Bot',
-    supports_inline_queries: true,
-    receives_chosen_inline_results: true,
+  const base = await createChatApiFixture({
+    bot: {
+      first_name: 'Places Bot',
+      username: 'places_bot',
+      supports_inline_queries: true,
+      receives_chosen_inline_results: true,
+    },
+    addBotToSupergroup: false,
   });
-  const bot = createdBot.bot;
-  const { botApiPath } = createdBot;
-  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
-  const privateChat = { type: 'private', botId: bot.id } as const;
-  await requestJson(api, 'POST', `${accountPath(ada.id)}/messages`, {
-    to: privateChat,
-    text: '/start',
-  });
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath(ada.id)}/supergroups`,
-    { title: 'Team' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  await api.request(
-    `${accountPath(ada.id)}/conversations/supergroup/${supergroup.id}/members/${grace.id}`,
-    { method: 'PUT' },
-  );
-
+  const { api, accountPath, bot, privateChat, supergroupChat } = base;
   const callBot = (method: string, parameters: Record<string, unknown>) =>
     requestJson<{ ok: boolean; result?: unknown; description?: string }>(
       api,
       'POST',
-      `${botApiPath}/${method}`,
+      `${bot.botApiPath}/${method}`,
       parameters,
     );
-  const sendQuery = async (
-    accountId: number,
-    chat: typeof privateChat | typeof supergroupChat = privateChat,
-  ) =>
-    (await requestJson<{ inline_query: TestInlineQuery }>(
-      api,
-      'POST',
-      `${accountPath(accountId)}/inline-queries`,
-      { bot_id: bot.id, chat, query: `places ${crypto.randomUUID()}` },
-    )).body.inline_query;
-  const getInlineQuery = async (accountId: number, inlineQueryId: string) =>
-    (await requestJson<{ inline_query: TestInlineQuery }>(
-      api,
-      'GET',
-      `${accountPath(accountId)}/inline-queries/${inlineQueryId}`,
-    )).body.inline_query;
-  const answer = (inlineQueryId: string, results: readonly Record<string, unknown>[]) =>
-    callBot('answerInlineQuery', { inline_query_id: inlineQueryId, results });
-  const choose = (accountId: number, inlineQueryId: string, resultId: string) =>
-    requestJson<{ message: TestMessage } | undefined>(
-      api,
-      'POST',
-      `${accountPath(accountId)}/inline-queries/${inlineQueryId}/chosen-results`,
-      { result_id: resultId },
-    );
-  const readBotUpdates = createUpdateReader(api);
-  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(botApiPath));
-  await readUpdates();
-
-  const emulatorDisposal = disposalOnFailure.move();
   return {
-    api,
-    ada,
-    grace,
-    bot,
-    privateChat,
-    supergroupChat,
-    sessionPath,
-    botToken: createdBot.token,
-    accountPath,
+    ...base,
+    grace: base.grace!,
+    botToken: bot.token,
     callBot,
-    sendQuery,
-    getInlineQuery,
-    answer,
-    choose,
-    readUpdates,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+    sendQuery: async (
+      accountId: number,
+      chat: typeof privateChat | typeof supergroupChat = privateChat,
+    ) =>
+      (await requestJson<{ inline_query: TestInlineQuery }>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/inline-queries`,
+        { bot_id: bot.id, chat, query: `places ${crypto.randomUUID()}` },
+      )).body.inline_query,
+    getInlineQuery: async (accountId: number, inlineQueryId: string) =>
+      (await requestJson<{ inline_query: TestInlineQuery }>(
+        api,
+        'GET',
+        `${accountPath(accountId)}/inline-queries/${inlineQueryId}`,
+      )).body.inline_query,
+    answer: (inlineQueryId: string, results: readonly Record<string, unknown>[]) =>
+      callBot('answerInlineQuery', { inline_query_id: inlineQueryId, results }),
+    choose: (accountId: number, inlineQueryId: string, resultId: string) =>
+      requestJson<{ message: TestMessage } | undefined>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/inline-queries/${inlineQueryId}/chosen-results`,
+        { result_id: resultId },
+      ),
   };
 }
 

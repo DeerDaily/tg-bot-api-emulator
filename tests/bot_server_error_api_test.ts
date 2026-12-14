@@ -123,6 +123,35 @@ Deno.test('queued server errors answer the next matching calls before they run',
   );
 });
 
+Deno.test('queued 500 and 503 answers conform to OpenAPI on invite link and reaction methods', async () => {
+  await using fixture = await createFixture();
+  const { api, sessionPath, botApiPath, bot } = fixture;
+  const serverErrorsPath = `${sessionPath}/bots/${bot.id}/server-error-responses`;
+
+  for (
+    const method of ['editChatInviteLink', 'revokeChatInviteLink', 'setMessageReaction'] as const
+  ) {
+    for (
+      const [errorCode, description] of [
+        [500, 'Internal Server Error'],
+        [503, 'Service Unavailable'],
+      ] as const
+    ) {
+      const queued = await requestJson(api, 'POST', serverErrorsPath, {
+        method,
+        error_code: errorCode,
+      });
+      assertEquals(queued.status, 201, `Expected ${method} ${errorCode} to queue`);
+      const response = await requestJson<BotApiBody>(api, 'POST', `${botApiPath}/${method}`, {});
+      assertEquals(
+        response,
+        { status: errorCode, body: { ok: false, error_code: errorCode, description } },
+        `Expected ${method} to answer ${errorCode} conforming to OpenAPI`,
+      );
+    }
+  }
+});
+
 Deno.test('rejected server error queue requests leave the queued answers intact', async () => {
   await using fixture = await createFixture();
   const { api, sessionPath, bot, account } = fixture;

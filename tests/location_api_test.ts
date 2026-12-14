@@ -1,8 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import { createAccount as createSessionAccount, createBot } from './support/http_fixtures.ts';
-import { createUpdateReader, withoutUpdateIds } from './support/bot_api_requests.ts';
-import { createTestSession, requestJson } from './support/emulation_api.ts';
+import { createChatApiFixture } from './support/http_fixtures.ts';
+import { requestJson } from './support/emulation_api.ts';
 
 interface TestLocation {
   readonly latitude: number;
@@ -22,79 +21,34 @@ interface TestMessage {
  * what privacy mode lets it, and has started a private chat with the bot.
  */
 async function createLocationFixture() {
-  await using disposalOnFailure = new AsyncDisposableStack();
-  const { api, sessionPath } = disposalOnFailure.use(await createTestSession());
-  const createAccount = (firstName: string) => createSessionAccount(api, sessionPath, firstName);
-  const ada = await createAccount('Ada');
-  const grace = await createAccount('Grace');
-  const createdBot = await createBot(api, sessionPath, 'location_bot', {
-    first_name: 'Location Bot',
+  const base = await createChatApiFixture({
+    bot: { first_name: 'Location Bot', username: 'location_bot' },
   });
-  const { botApiPath } = createdBot;
-  const privateChat = { type: 'private', botId: createdBot.bot.id } as const;
-  const accountPath = (accountId: number) => `${sessionPath}/accounts/${accountId}`;
-  const sendAccountMessage = (accountId: number, body: Record<string, unknown>) =>
-    requestJson<{ message: TestMessage }>(api, 'POST', `${accountPath(accountId)}/messages`, body);
-  await sendAccountMessage(ada.id, { to: privateChat, text: '/start' });
-
-  const { body: { supergroup } } = await requestJson<{ supergroup: { id: number } }>(
-    api,
-    'POST',
-    `${accountPath(ada.id)}/supergroups`,
-    { title: 'Team' },
-  );
-  const supergroupChat = { type: 'supergroup', chatId: supergroup.id } as const;
-  const supergroupPath = (accountId: number) =>
-    `${accountPath(accountId)}/conversations/supergroup/${supergroup.id}`;
-  for (const memberId of [grace.id, createdBot.bot.id]) {
-    const response = await api.request(`${supergroupPath(ada.id)}/members/${memberId}`, {
-      method: 'PUT',
-    });
-    if (response.status !== 204) {
-      throw new Error(`Expected member ${memberId} to be added, received ${response.status}`);
-    }
-  }
-
-  const callBot = (method: string, parameters: Record<string, unknown>) =>
-    requestJson<{ ok: boolean; result?: unknown; description?: string }>(
-      api,
-      'POST',
-      `${botApiPath}/${method}`,
-      parameters,
-    );
-  const pressButton = (accountId: number, body: Record<string, unknown>) =>
-    requestJson<{ message: TestMessage }>(
-      api,
-      'POST',
-      `${accountPath(accountId)}/reply-keyboard-presses`,
-      body,
-    );
-  const getHistory = async (accountId: number, chat: typeof privateChat | typeof supergroupChat) =>
-    (await requestJson<{ messages: TestMessage[] }>(
-      api,
-      'GET',
-      chat.type === 'private'
-        ? `${accountPath(accountId)}/conversations/private/${chat.botId}/messages`
-        : `${supergroupPath(accountId)}/messages`,
-    )).body.messages;
-  const readBotUpdates = createUpdateReader(api);
-  const readUpdates = async () => withoutUpdateIds(await readBotUpdates(botApiPath));
-  await readUpdates();
-
-  const emulatorDisposal = disposalOnFailure.move();
+  const { api, accountPath, bot } = base;
   return {
-    api,
-    ada,
-    grace,
-    privateChat,
-    supergroupChat,
-    supergroupPath,
-    sendAccountMessage,
-    callBot,
-    pressButton,
-    getHistory,
-    readUpdates,
-    [Symbol.asyncDispose]: () => emulatorDisposal.disposeAsync(),
+    ...base,
+    grace: base.grace!,
+    sendAccountMessage: (accountId: number, body: Record<string, unknown>) =>
+      requestJson<{ message: TestMessage }>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/messages`,
+        body,
+      ),
+    callBot: (method: string, parameters: Record<string, unknown>) =>
+      requestJson<{ ok: boolean; result?: unknown; description?: string }>(
+        api,
+        'POST',
+        `${bot.botApiPath}/${method}`,
+        parameters,
+      ),
+    pressButton: (accountId: number, body: Record<string, unknown>) =>
+      requestJson<{ message: TestMessage }>(
+        api,
+        'POST',
+        `${accountPath(accountId)}/reply-keyboard-presses`,
+        body,
+      ),
   };
 }
 
