@@ -3,8 +3,13 @@
  * with the client: relative links lead to existing files and headings, the guide's fixture listing
  * is the fixture file, and the API index matches every public client operation, property, helper,
  * and error bidirectionally by owner.
+ *
+ * Inherited `VirtualAccountProfile` data fields (such as `account.id` and `account.first_name`)
+ * belong to the profile snapshot type rather than the operation index; session properties from
+ * `EmulationSession` (`id`, `botApiRoot`, `uploadProfile`) and every member declared directly on
+ * the client classes and interfaces are tracked explicitly.
  */
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import * as inProcessModule from '../clients/typescript/in_process/mod.ts';
 import * as clientModule from '../clients/typescript/mod.ts';
 import { createSessionContract } from '../src/api/contracts/sessions.ts';
@@ -17,6 +22,11 @@ interface ClientApiInventory {
   readonly requiredEntries: ReadonlySet<string>;
   /** Authoritative error class names (`error:<Name>`) allowed as topical references too. */
   readonly errorNames: ReadonlySet<string>;
+}
+
+interface ExtractedMembers {
+  readonly methods: readonly string[];
+  readonly properties: readonly string[];
 }
 
 interface ParsedApiIndex {
@@ -73,7 +83,62 @@ Deno.test('the client guide API index matches every public client operation, exp
   }
 });
 
-Deno.test('API-index parity checker detects missing, stale, misowned, duplicate, fenced, and topical-only mutations', () => {
+Deno.test('AST member extractor classifies class methods, callable fields, accessors, static members, and interface members', () => {
+  const classSource = [
+    'export class SampleClient {',
+    '  #secret = 1;',
+    '  private hidden = 2;',
+    '  protected internal = 3;',
+    '  readonly tag = "v1";',
+    '  readonly ping = () => Promise.resolve(true);',
+    '  constructor() {}',
+    '  get status(): string { return "ok"; }',
+    '  async createSession(): Promise<void> {}',
+    '  createSession_2(): void {}',
+    '  private helper(): void {}',
+    '  #privateMethod(): void {}',
+    '}',
+  ].join('\n');
+
+  assertEquals(
+    extractExportedMembersFromSource('sample.ts', classSource, 'class', 'SampleClient'),
+    {
+      methods: ['createSession', 'createSession_2', 'ping'],
+      properties: ['status', 'tag'],
+    },
+  );
+
+  // Static public methods are rejected instead of masquerading as instance operations.
+  const staticClassSource = [
+    'export class StaticClient {',
+    '  static createSession(): void {}',
+    '}',
+  ].join('\n');
+  assertThrows(
+    () => extractExportedMembersFromSource('static.ts', staticClassSource, 'class', 'StaticClient'),
+    Error,
+    'Unsupported static public member',
+  );
+
+  // Interfaces distinguish methods/callable properties from data properties and deduplicate overloads.
+  const interfaceSource = [
+    'export interface SampleSession {',
+    '  readonly id: string;',
+    '  readonly run: () => Promise<void>;',
+    '  fetch(id: number): Promise<void>;',
+    '  fetch(id: string): Promise<void>;',
+    '}',
+  ].join('\n');
+  assertEquals(
+    extractExportedMembersFromSource('iface.ts', interfaceSource, 'interface', 'SampleSession'),
+    {
+      methods: ['fetch', 'run'],
+      properties: ['id'],
+    },
+  );
+});
+
+Deno.test('API-index parity checker detects missing, stale, hidden, misowned, duplicate, and malformed table mutations', () => {
   const inventory: ClientApiInventory = {
     requiredEntries: new Set([
       'class:TelegramEmulationClient',
@@ -143,18 +208,99 @@ Deno.test('API-index parity checker detects missing, stale, misowned, duplicate,
 
   assertEquals(checkApiIndexParity(validIndex, inventory), []);
 
-  // 1. Removing createInProcessEmulator row fails even if mentioned in prose or inside a fenced fake table.
-  const missingFactoryWithProseAndFence = validIndex.replace(
+  // 1. Removing createInProcessEmulator row fails even when mentioned in prose and inside a fenced table IN its real section.
+  const fencedInRealSection = validIndex.replace(
     '| `createInProcessEmulator()` | Runs in process with `a \\| b` pipe | [G](g.md) |\n',
     '',
-  ) +
-    '\nSee `createInProcessEmulator` in prose.\n\n```md\n| Operation | Purpose | Guide |\n| --- | --- | --- |\n| `createInProcessEmulator()` | Fake | [G](g.md) |\n```\n';
+  ).replace(
+    '## Bot activity',
+    [
+      'See `createInProcessEmulator` in prose.',
+      '',
+      '````md',
+      '```ts',
+      'const example = 1;',
+      '```',
+      '| Operation | Purpose | Guide |',
+      '| --- | --- | --- |',
+      '| `createInProcessEmulator()` | Hidden inside 4-backtick outer fence | [G](g.md) |',
+      '````',
+      '',
+      '## Bot activity',
+    ].join('\n'),
+  );
   assertEquals(
-    checkApiIndexParity(missingFactoryWithProseAndFence, inventory),
+    checkApiIndexParity(fencedInRealSection, inventory),
     ['Missing from api-index.md: in-process:createInProcessEmulator'],
   );
 
-  // 2. Stale second code span in a multi-span cell fails.
+  // 2. Wrapping the helpers table in HTML comments hides it and fails parity.
+  const helpersTableBlock = [
+    '| Operation | Purpose | Guide |',
+    '| --- | --- | --- |',
+    '| `latest(...positions)` | Latest position | [G](g.md) |',
+    '| `CONTROL_REFUSAL_REASONS` | Reasons | [G](g.md) |',
+  ].join('\n');
+  const htmlCommentedHelpers = validIndex.replace(
+    helpersTableBlock,
+    `<!--\n${helpersTableBlock}\n-->`,
+  );
+  assertEquals(
+    checkApiIndexParity(htmlCommentedHelpers, inventory).some((msg) =>
+      msg.includes('Missing dedicated "## Helpers and constants" table')
+    ),
+    true,
+  );
+
+  // 3. Indenting the helpers table by 4 spaces makes it a code block and fails parity.
+  const indentedHelpers = validIndex.replace(
+    helpersTableBlock,
+    helpersTableBlock.split('\n').map((line) => `    ${line}`).join('\n'),
+  );
+  assertEquals(
+    checkApiIndexParity(indentedHelpers, inventory).some((msg) =>
+      msg.includes('Missing dedicated "## Helpers and constants" table')
+    ),
+    true,
+  );
+
+  // 4. Wrapping the helpers table in a tilde fence hides it and fails parity.
+  const tildeFencedHelpers = validIndex.replace(
+    helpersTableBlock,
+    `~~~\n${helpersTableBlock}\n~~~`,
+  );
+  assertEquals(
+    checkApiIndexParity(tildeFencedHelpers, inventory).some((msg) =>
+      msg.includes('Missing dedicated "## Helpers and constants" table')
+    ),
+    true,
+  );
+
+  // 5. A 2-cell delimiter under a 3-cell header does not qualify as a valid table.
+  const mismatchedDelimiter = validIndex.replace(
+    helpersTableBlock,
+    helpersTableBlock.replace('| --- | --- | --- |', '| --- | --- |'),
+  );
+  assertEquals(
+    checkApiIndexParity(mismatchedDelimiter, inventory).some((msg) =>
+      msg.includes('Missing dedicated "## Helpers and constants" table')
+    ),
+    true,
+  );
+
+  // 6. A stale final row lacking its trailing pipe is still parsed and flagged.
+  const staleNoTrailingPipe = validIndex.replace(
+    '| `pinMessage` | Pins | [G](g.md) |',
+    '| `pinMessage` | Pins | [G](g.md) |\n| `ghostMethod` | Stale | [G](g.md)',
+  );
+  assertEquals(
+    checkApiIndexParity(staleNoTrailingPipe, inventory).some((msg) =>
+      msg.includes('account.ghostMethod')
+    ),
+    true,
+  );
+
+  // 7. Stale second code span in a multi-span cell fails.
   const staleSecondSpan = validIndex.replace(
     '| `pinMessage` | Pins | [G](g.md) |',
     '| `pinMessage`, `ghostMethod` | Pins | [G](g.md) |',
@@ -166,25 +312,23 @@ Deno.test('API-index parity checker detects missing, stale, misowned, duplicate,
     true,
   );
 
-  // 3. Wrong receiver prefix fails (both stale misowned entry and missing real entry).
-  const wrongReceiver = validIndex.replace(
-    '| `session.end()` | Ends session | [G](g.md) |',
-    '| `client.end()` | Ends session | [G](g.md) |',
-  );
+  // 8. Wrong receiver prefix and colliding owner names fail.
+  const wrongReceiver = validIndex
+    .replace(
+      '| `session.end()` | Ends session | [G](g.md) |',
+      '| `client.end()` | Ends | [G](g.md) |',
+    )
+    .replace(
+      '| `activity.position()` | Latest position | [G](g.md) |',
+      '| `session.position()` | Latest position | [G](g.md) |',
+    );
   const wrongReceiverDrift = checkApiIndexParity(wrongReceiver, inventory);
   assertEquals(wrongReceiverDrift.some((msg) => msg.includes('client.end')), true);
   assertEquals(wrongReceiverDrift.some((msg) => msg.includes('session.end')), true);
+  assertEquals(wrongReceiverDrift.some((msg) => msg.includes('session.position')), true);
+  assertEquals(wrongReceiverDrift.some((msg) => msg.includes('activity.position')), true);
 
-  // 4. Colliding names across owners cannot mask each other (`session.position()` != `activity.position()`).
-  const collidingOwner = validIndex.replace(
-    '| `activity.position()` | Latest position | [G](g.md) |',
-    '| `session.position()` | Latest position | [G](g.md) |',
-  );
-  const collidingDrift = checkApiIndexParity(collidingOwner, inventory);
-  assertEquals(collidingDrift.some((msg) => msg.includes('session.position')), true);
-  assertEquals(collidingDrift.some((msg) => msg.includes('activity.position')), true);
-
-  // 5. Removing an error from `## Errors` still fails even when referenced in `## Bot activity`.
+  // 9. Removing an error from `## Errors` still fails even when referenced in `## Bot activity`.
   const removedErrorRow = validIndex.replace(
     '| `BotActivityTimeoutError` | Timeout | [G](g.md) |\n',
     '',
@@ -194,7 +338,7 @@ Deno.test('API-index parity checker detects missing, stale, misowned, duplicate,
     ['Missing from api-index.md: error:BotActivityTimeoutError'],
   );
 
-  // 6. Duplicate entry within the same role fails.
+  // 10. Duplicate entry within the same role fails.
   const duplicateRow = validIndex.replace(
     '| `pinMessage` | Pins | [G](g.md) |',
     '| `pinMessage` | Pins | [G](g.md) |\n| `pinMessage` | Duplicate | [G](g.md) |',
@@ -223,55 +367,67 @@ async function deriveClientApiInventory(): Promise<ClientApiInventory> {
     requiredEntries.add(`in-process:${name}`);
   }
 
-  for (
-    const method of await extractPublicMethodNames(
+  const addOwnerMembers = (
+    owner: string,
+    propPrefix: string,
+    members: ExtractedMembers,
+  ): void => {
+    for (const method of members.methods) {
+      requiredEntries.add(`${owner}.${method}`);
+    }
+    for (const prop of members.properties) {
+      requiredEntries.add(`${propPrefix}:${prop}`);
+    }
+  };
+
+  addOwnerMembers(
+    'client',
+    'client-prop',
+    await extractExportedMembers(
       'clients/typescript/telegram_emulation_client.ts',
       'class',
       'TelegramEmulationClient',
-    )
-  ) {
-    requiredEntries.add(`client.${method}`);
-  }
+    ),
+  );
   for (const prop of Object.keys(createSessionContract.success.body.schema.shape)) {
     requiredEntries.add(`session-prop:${prop}`);
   }
-  for (
-    const method of await extractPublicMethodNames(
+  addOwnerMembers(
+    'session',
+    'session-prop',
+    await extractExportedMembers(
       'clients/typescript/emulation_session_client.ts',
       'interface',
       'EmulationSessionClient',
-    )
-  ) {
-    requiredEntries.add(`session.${method}`);
-  }
-  for (
-    const method of await extractPublicMethodNames(
+    ),
+  );
+  addOwnerMembers(
+    'account',
+    'account-prop',
+    await extractExportedMembers(
       'clients/typescript/types.ts',
       'interface',
       'VirtualAccountClient',
-    )
-  ) {
-    requiredEntries.add(`account.${method}`);
-  }
-  for (
-    const method of await extractPublicMethodNames(
+    ),
+  );
+  addOwnerMembers(
+    'activity',
+    'activity-prop',
+    await extractExportedMembers(
       'clients/typescript/types.ts',
       'interface',
       'BotActivityLog',
-    )
-  ) {
-    requiredEntries.add(`activity.${method}`);
-  }
-  const cursorMembers = await extractInterfaceMembers(
-    'clients/typescript/types.ts',
-    'BotActivityCursor',
+    ),
   );
-  for (const method of cursorMembers.methods) {
-    requiredEntries.add(`cursor.${method}`);
-  }
-  for (const prop of cursorMembers.properties) {
-    requiredEntries.add(`cursor-prop:${prop}`);
-  }
+  addOwnerMembers(
+    'cursor',
+    'cursor-prop',
+    await extractExportedMembers(
+      'clients/typescript/types.ts',
+      'interface',
+      'BotActivityCursor',
+    ),
+  );
 
   return { requiredEntries, errorNames };
 }
@@ -304,9 +460,10 @@ function checkApiIndexParity(markdown: string, inventory: ClientApiInventory): s
 }
 
 /**
- * Parses unfenced Markdown tables in `api-index.md`, classifying every code span in the first
- * column strictly by heading section and syntactic receiver prefix (independent of the TypeScript
- * source inventory).
+ * Parses visible Markdown tables in `api-index.md`, ignoring fenced code blocks (tracking fence
+ * character and opening length for both backticks and tildes), HTML comments, and 4-space/tab
+ * indented code blocks. Classifies every code span in column 1 strictly by heading section and
+ * receiver prefix, independent of the TypeScript source inventory.
  */
 function parseApiIndexTables(markdown: string): ParsedApiIndex {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
@@ -314,31 +471,75 @@ function parseApiIndexTables(markdown: string): ParsedApiIndex {
   const topicalErrorReferences: { readonly name: string; readonly line: number }[] = [];
   const issues: string[] = [];
 
-  let inFence = false;
+  let openFence: { readonly char: '`' | '~'; readonly length: number } | undefined;
+  let inHtmlComment = false;
   let currentSection = '';
   let sawErrorsTable = false;
   let sawHelpersTable = false;
 
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index] ?? '';
-    if (/^```/.test(line.trimStart())) {
-      inFence = !inFence;
+    const rawLine = lines[index] ?? '';
+
+    if (openFence !== undefined) {
+      const closingFence = new RegExp(`^ {0,3}${openFence.char}{${openFence.length},}\\s*$`);
+      if (closingFence.test(rawLine)) {
+        openFence = undefined;
+      }
       continue;
     }
-    if (inFence) continue;
 
-    const headingMatch = /^## (.+)$/.exec(line);
+    if (inHtmlComment) {
+      const closeIndex = rawLine.indexOf('-->');
+      if (closeIndex !== -1) {
+        inHtmlComment = false;
+      }
+      continue;
+    }
+
+    // 4-space or tab indented lines are Markdown indented code blocks, never visible tables.
+    if (/^(?: {4}|\t)/.test(rawLine)) {
+      continue;
+    }
+
+    const fenceOpenMatch = /^ {0,3}(`{3,}|~{3,})/.exec(rawLine);
+    if (fenceOpenMatch !== null && fenceOpenMatch[1] !== undefined) {
+      const marker = fenceOpenMatch[1];
+      const fenceChar = marker[0] === '~' ? '~' : '`';
+      // Backtick info strings cannot contain backticks (otherwise it is inline code).
+      if (fenceChar === '`' && rawLine.slice(fenceOpenMatch[0].length).includes('`')) {
+        // Inline code line, not a fence opener.
+      } else {
+        openFence = { char: fenceChar, length: marker.length };
+        continue;
+      }
+    }
+
+    const commentState = stripHtmlCommentsFromLine(rawLine);
+    if (commentState.opensMultilineComment) {
+      inHtmlComment = true;
+    }
+    const line = commentState.visibleText;
+    if (line.trim().length === 0) continue;
+
+    const headingMatch = /^ {0,3}## (.+)$/.exec(line);
     if (headingMatch !== null) {
       currentSection = (headingMatch[1] ?? '').trim();
       continue;
     }
 
-    const nextLine = lines[index + 1];
-    if (!isTableRow(line) || nextLine === undefined || !isTableSeparatorRow(nextLine)) {
+    const nextRawLine = lines[index + 1];
+    if (
+      nextRawLine === undefined ||
+      /^(?: {4}|\t)/.test(nextRawLine) ||
+      !isTableCandidateRow(line)
+    ) {
+      continue;
+    }
+    const headerCells = splitTableRow(line);
+    if (!isMatchingTableSeparatorRow(nextRawLine, headerCells.length)) {
       continue;
     }
 
-    const headerCells = splitTableRow(line);
     const firstHeader = headerCells[0];
     if (firstHeader !== 'Operation' && firstHeader !== 'Error') {
       issues.push(
@@ -349,16 +550,21 @@ function parseApiIndexTables(markdown: string): ParsedApiIndex {
     if (currentSection === 'Errors') sawErrorsTable = true;
     if (currentSection === 'Helpers and constants') sawHelpersTable = true;
 
-    // Advance past header and separator row to consume contiguous table body rows.
+    // Advance past header and delimiter row to consume contiguous visible table body rows.
     index += 2;
     for (; index < lines.length; index++) {
-      const rowLine = lines[index] ?? '';
-      if (!isTableRow(rowLine)) {
+      const bodyRawLine = lines[index] ?? '';
+      if (
+        bodyRawLine.trim().length === 0 ||
+        /^(?: {4}|\t)/.test(bodyRawLine) ||
+        /^ {0,3}(?:`{3,}|~{3,}|<!--|#{1,6} )/.test(bodyRawLine) ||
+        !isTableCandidateRow(bodyRawLine)
+      ) {
         index--;
         break;
       }
       const lineNumber = index + 1;
-      const cells = splitTableRow(rowLine);
+      const cells = splitTableRow(bodyRawLine);
       if (cells.length !== headerCells.length) {
         issues.push(
           `Malformed table row at line ${lineNumber}: expected ${headerCells.length} columns, found ${cells.length}`,
@@ -388,6 +594,27 @@ function parseApiIndexTables(markdown: string): ParsedApiIndex {
   }
 
   return { authoritativeEntries, topicalErrorReferences, issues };
+}
+
+function stripHtmlCommentsFromLine(
+  line: string,
+): { readonly visibleText: string; readonly opensMultilineComment: boolean } {
+  let remaining = line;
+  let visible = '';
+  while (remaining.length > 0) {
+    const start = remaining.indexOf('<!--');
+    if (start === -1) {
+      visible += remaining;
+      return { visibleText: visible, opensMultilineComment: false };
+    }
+    visible += remaining.slice(0, start);
+    const end = remaining.indexOf('-->', start + 4);
+    if (end === -1) {
+      return { visibleText: visible, opensMultilineComment: true };
+    }
+    remaining = remaining.slice(end + 3);
+  }
+  return { visibleText: visible, opensMultilineComment: false };
 }
 
 function classifyIndexCodeSpan(
@@ -442,14 +669,10 @@ function classifyIndexCodeSpan(
       const receiver = receiverMatch[1];
       const member = receiverMatch[2];
       const isCall = receiverMatch[3] !== undefined;
-      if (receiver === 'session' && !isCall) {
-        recordAuthoritative(`session-prop:${member}`);
-      } else if (isCall) {
+      if (isCall) {
         recordAuthoritative(`${receiver}.${member}`);
       } else {
-        issues.push(
-          `Unexpected property syntax ${JSON.stringify(span)} on ${receiver} at line ${lineNumber}`,
-        );
+        recordAuthoritative(`${receiver}-prop:${member}`);
       }
       return;
     }
@@ -472,14 +695,10 @@ function classifyIndexCodeSpan(
       const receiver = receiverMatch[1];
       const member = receiverMatch[2];
       const isCall = receiverMatch[3] !== undefined;
-      if (receiver === 'cursor' && !isCall) {
-        recordAuthoritative(`cursor-prop:${member}`);
-      } else if (isCall) {
+      if (isCall) {
         recordAuthoritative(`${receiver}.${member}`);
       } else {
-        issues.push(
-          `Unexpected property syntax ${JSON.stringify(span)} on ${receiver} at line ${lineNumber}`,
-        );
+        recordAuthoritative(`${receiver}-prop:${member}`);
       }
       return;
     }
@@ -510,25 +729,43 @@ function classifyIndexCodeSpan(
   issues.push(`Unexpected table in unrecognized section "${section}" at line ${lineNumber}`);
 }
 
-function isTableRow(line: string): boolean {
+/** Returns true when a trimmed line contains at least one unescaped `|` pipe. */
+function isTableCandidateRow(line: string): boolean {
   const trimmed = line.trim();
-  return trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.length >= 2;
+  for (let index = 0; index < trimmed.length; index++) {
+    if (trimmed[index] === '\\' && trimmed[index + 1] === '|') {
+      index++;
+      continue;
+    }
+    if (trimmed[index] === '|') return true;
+  }
+  return false;
 }
 
-function isTableSeparatorRow(line: string): boolean {
-  if (!isTableRow(line)) return false;
+function isMatchingTableSeparatorRow(line: string, expectedColumnCount: number): boolean {
+  if (!isTableCandidateRow(line)) return false;
   const cells = splitTableRow(line);
-  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+  return cells.length === expectedColumnCount &&
+    cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
-/** Splits a Markdown table row into trimmed cell contents, honoring escaped `\|` pipes. */
+/**
+ * Splits a GFM Markdown table row into trimmed cell contents, handling optional leading/trailing
+ * outer pipes and escaped `\|` pipes.
+ */
 function splitTableRow(line: string): string[] {
-  const trimmed = line.trim().slice(1, -1);
+  let content = line.trim();
+  if (content.startsWith('|')) {
+    content = content.slice(1);
+  }
+  if (content.endsWith('|') && !content.endsWith('\\|')) {
+    content = content.slice(0, -1);
+  }
   const cells: string[] = [];
   let current = '';
-  for (let index = 0; index < trimmed.length; index++) {
-    const ch = trimmed[index];
-    if (ch === '\\' && trimmed[index + 1] === '|') {
+  for (let index = 0; index < content.length; index++) {
+    const ch = content[index];
+    if (ch === '\\' && content[index + 1] === '|') {
       current += '|';
       index++;
       continue;
@@ -580,102 +817,73 @@ function extractCompleteCodeSpans(
   return spans;
 }
 
-/**
- * Extracts public method names of one exported class or interface in `sourcePath` using Deno's
- * TypeScript AST parser (`Deno.lint.runPlugin`), scoped by file, declaration kind, and name.
- */
-async function extractPublicMethodNames(
+async function extractExportedMembers(
   sourcePath: string,
   declarationKind: 'interface' | 'class',
   declarationName: string,
-): Promise<readonly string[]> {
-  if (declarationKind === 'interface') {
-    return (await extractInterfaceMembers(sourcePath, declarationName)).methods;
-  }
-
+): Promise<ExtractedMembers> {
   const source = await Deno.readTextFile(new URL(sourcePath, REPOSITORY_ROOT));
-  const methods = new Set<string>();
-  let foundDeclaration = false;
-
-  Deno.lint.runPlugin(
-    {
-      name: 'client-api-class-methods',
-      rules: {
-        'collect-class-methods': {
-          create(_context) {
-            return {
-              ExportNamedDeclaration(exportDecl) {
-                const declaration = exportDecl.declaration;
-                if (
-                  declaration?.type !== 'ClassDeclaration' ||
-                  declaration.id?.name !== declarationName
-                ) {
-                  return;
-                }
-                foundDeclaration = true;
-                for (const member of declaration.body.body) {
-                  if (member.type !== 'MethodDefinition') continue;
-                  if (member.kind === 'constructor') continue;
-                  if (member.accessibility === 'private' || member.accessibility === 'protected') {
-                    continue;
-                  }
-                  if (member.key.type === 'Identifier') {
-                    methods.add(member.key.name);
-                  }
-                }
-              },
-            };
-          },
-        },
-      },
-    },
-    sourcePath,
-    source,
-  );
-
-  if (!foundDeclaration) {
-    throw new Error(`No exported class ${declarationName} in ${sourcePath}`);
-  }
-  return [...methods].sort();
+  return extractExportedMembersFromSource(sourcePath, source, declarationKind, declarationName);
 }
 
 /**
- * Extracts method and property member names of one exported interface in `sourcePath` using Deno's
- * TypeScript AST parser (`Deno.lint.runPlugin`).
+ * Extracts public methods (including callable fields) and data/accessor properties of one exported
+ * class or interface using Deno's TypeScript AST parser (`Deno.lint.runPlugin`), scoped by file,
+ * declaration kind, and name. Throws loudly on unsupported public declaration forms (such as static
+ * or computed public members) so no public surface can silently evade the inventory.
  */
-async function extractInterfaceMembers(
+function extractExportedMembersFromSource(
   sourcePath: string,
+  source: string,
+  declarationKind: 'interface' | 'class',
   declarationName: string,
-): Promise<{ readonly methods: readonly string[]; readonly properties: readonly string[] }> {
-  const source = await Deno.readTextFile(new URL(sourcePath, REPOSITORY_ROOT));
+): ExtractedMembers {
   const methods = new Set<string>();
   const properties = new Set<string>();
+  const errors: string[] = [];
   let foundDeclaration = false;
 
   Deno.lint.runPlugin(
     {
-      name: 'client-api-interface-members',
+      name: 'client-api-members',
       rules: {
-        'collect-interface-members': {
+        'collect-members': {
           create(_context) {
             return {
               ExportNamedDeclaration(exportDecl) {
                 const declaration = exportDecl.declaration;
-                if (
-                  declaration?.type !== 'TSInterfaceDeclaration' ||
-                  declaration.id.name !== declarationName
-                ) {
-                  return;
-                }
-                foundDeclaration = true;
-                for (const member of declaration.body.body) {
-                  if (member.type === 'TSMethodSignature' && member.key.type === 'Identifier') {
-                    methods.add(member.key.name);
-                  } else if (
-                    member.type === 'TSPropertySignature' && member.key.type === 'Identifier'
+                if (declarationKind === 'class') {
+                  if (
+                    declaration?.type !== 'ClassDeclaration' ||
+                    declaration.id?.name !== declarationName
                   ) {
-                    properties.add(member.key.name);
+                    return;
                   }
+                  foundDeclaration = true;
+                  collectClassMembers(
+                    declaration,
+                    sourcePath,
+                    declarationName,
+                    methods,
+                    properties,
+                    errors,
+                  );
+                } else {
+                  if (
+                    declaration?.type !== 'TSInterfaceDeclaration' ||
+                    declaration.id.name !== declarationName
+                  ) {
+                    return;
+                  }
+                  foundDeclaration = true;
+                  collectInterfaceMembers(
+                    declaration,
+                    sourcePath,
+                    declarationName,
+                    methods,
+                    properties,
+                    errors,
+                  );
                 }
               },
             };
@@ -687,10 +895,119 @@ async function extractInterfaceMembers(
     source,
   );
 
+  if (errors.length > 0) {
+    throw new Error(errors.join('\n'));
+  }
   if (!foundDeclaration) {
-    throw new Error(`No exported interface ${declarationName} in ${sourcePath}`);
+    throw new Error(`No exported ${declarationKind} ${declarationName} in ${sourcePath}`);
   }
   return { methods: [...methods].sort(), properties: [...properties].sort() };
+}
+
+function collectClassMembers(
+  declaration: Deno.lint.ClassDeclaration,
+  sourcePath: string,
+  declarationName: string,
+  methods: Set<string>,
+  properties: Set<string>,
+  errors: string[],
+): void {
+  for (const member of declaration.body.body) {
+    if (member.type === 'StaticBlock') continue;
+
+    if (member.type === 'MethodDefinition') {
+      if (member.kind === 'constructor') continue;
+      if (
+        member.accessibility === 'private' ||
+        member.accessibility === 'protected' ||
+        member.key.type === 'PrivateIdentifier'
+      ) {
+        continue;
+      }
+      if (member.static) {
+        errors.push(`Unsupported static public member on ${declarationName} in ${sourcePath}`);
+        continue;
+      }
+      if (member.computed || member.key.type !== 'Identifier') {
+        errors.push(`Unsupported computed public method on ${declarationName} in ${sourcePath}`);
+        continue;
+      }
+      if (member.kind === 'method') {
+        methods.add(member.key.name);
+      } else {
+        properties.add(member.key.name);
+      }
+      continue;
+    }
+
+    if (member.type === 'PropertyDefinition') {
+      if (
+        member.accessibility === 'private' ||
+        member.accessibility === 'protected' ||
+        member.key.type === 'PrivateIdentifier'
+      ) {
+        continue;
+      }
+      if (member.static) {
+        errors.push(`Unsupported static public property on ${declarationName} in ${sourcePath}`);
+        continue;
+      }
+      if (member.computed || member.key.type !== 'Identifier') {
+        errors.push(`Unsupported computed public property on ${declarationName} in ${sourcePath}`);
+        continue;
+      }
+      const isCallableField = member.value?.type === 'ArrowFunctionExpression' ||
+        member.value?.type === 'FunctionExpression' ||
+        member.typeAnnotation?.typeAnnotation.type === 'TSFunctionType';
+      if (isCallableField) {
+        methods.add(member.key.name);
+      } else {
+        properties.add(member.key.name);
+      }
+      continue;
+    }
+
+    errors.push(
+      `Unsupported public class member kind ${member.type} on ${declarationName} in ${sourcePath}`,
+    );
+  }
+}
+
+function collectInterfaceMembers(
+  declaration: Deno.lint.TSInterfaceDeclaration,
+  sourcePath: string,
+  declarationName: string,
+  methods: Set<string>,
+  properties: Set<string>,
+  errors: string[],
+): void {
+  for (const member of declaration.body.body) {
+    if (member.type === 'TSMethodSignature') {
+      if (member.computed || member.key.type !== 'Identifier') {
+        errors.push(`Unsupported computed method signature on ${declarationName} in ${sourcePath}`);
+        continue;
+      }
+      methods.add(member.key.name);
+      continue;
+    }
+    if (member.type === 'TSPropertySignature') {
+      if (member.computed || member.key.type !== 'Identifier') {
+        errors.push(
+          `Unsupported computed property signature on ${declarationName} in ${sourcePath}`,
+        );
+        continue;
+      }
+      if (member.typeAnnotation?.typeAnnotation.type === 'TSFunctionType') {
+        methods.add(member.key.name);
+      } else {
+        properties.add(member.key.name);
+      }
+      continue;
+    }
+    errors.push(
+      `Unsupported interface member kind ${member.type} on ${declarationName} in ${sourcePath}`,
+    );
+  }
 }
 
 async function listDocumentationPaths(): Promise<string[]> {

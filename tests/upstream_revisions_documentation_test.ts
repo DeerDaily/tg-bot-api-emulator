@@ -34,7 +34,7 @@ const MANIFEST_DECLARATION_PATTERN =
   /\*\*\[`([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)` at `([0-9a-fA-F]{40})`\]\(https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/commit\/([0-9a-fA-F]{40})\)\*\*/g;
 
 const GITHUB_SHA_URL_PATTERN =
-  /https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(?:commit|blob|tree)\/([0-9a-fA-F]{40})(?=$|[/?#)\]>'"\s,;:.])/g;
+  /https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(?:commit|blob|tree)\/([0-9a-fA-F]{40})(?=$|[/?#)\]>'"`|\s,;:.])/g;
 
 const MANIFEST_GRAMMY_TYPES_PATTERN =
   /\[`grammyjs\/types` v([^\]]+)\]\(https:\/\/github\.com\/grammyjs\/types\/tree\/v([^)\s]+)\)/g;
@@ -96,21 +96,43 @@ Deno.test('upstream revision parser and comparator catch mismatched repos, extra
   const declared = parseManifestDeclarations(manifest);
   assertEquals(declared.length, 2);
 
-  // Matching citations ignore 39-digit, 41-digit, and tag URLs.
+  // Matching citations recognize backticks, template literals, and Markdown table pipes, while
+  // ignoring 39-digit, 41-digit, longer ref names, and tag URLs.
   const citations = [
     ...scanGithubRevisionCitations(
       'docs/a.md',
       [
-        `${gh}tdlib/td/blob/${shaA.toUpperCase()}/file.cpp#L1`,
-        `${gh}DrKLO/Telegram/commit/${shaB}`,
+        `See \`${gh}tdlib/td/commit/${shaA.toUpperCase()}\`.`,
+        `|${gh}DrKLO/Telegram/commit/${shaB}|`,
         `${gh}tdlib/td/blob/${sha39}/too-short.cpp`,
         `${gh}tdlib/td/blob/${sha41}/too-long.cpp`,
+        `${gh}tdlib/td/commit/${shaA}extra`,
         `${gh}grammyjs/types/tree/v5.0.0`,
       ].join('\n'),
     ),
   ];
   assertEquals(citations.length, 2);
   assertEquals(compareUpstreamRevisions(declared, citations), []);
+
+  // Undeclared SHA inside inline code backticks or a Markdown table pipe is caught.
+  const shaE = 'e'.repeat(40);
+  const inlineCodeUndeclared = scanGithubRevisionCitations(
+    'docs/inline.md',
+    `See \`${gh}tdlib/td/commit/${shaE}\` and |${gh}tdlib/td/commit/${shaE}|.`,
+  );
+  assertEquals(inlineCodeUndeclared.length, 2);
+  assertEquals(
+    compareUpstreamRevisions(declared, [...citations, ...inlineCodeUndeclared]).length,
+    2,
+  );
+
+  // Sole surviving citation inside a template literal satisfies a declared revision.
+  const templateOnly = scanGithubRevisionCitations(
+    'tests/tpl.ts',
+    `const url = \`${gh}tdlib/td/commit/${shaA}\`; const other = \`${gh}DrKLO/Telegram/commit/${shaB}\`;`,
+  );
+  assertEquals(templateOnly.length, 2);
+  assertEquals(compareUpstreamRevisions(declared, templateOnly), []);
 
   // Same SHA cited under the wrong repository fails.
   const wrongRepoCitations = scanGithubRevisionCitations(

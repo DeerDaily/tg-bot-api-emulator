@@ -11,8 +11,9 @@ import { encodeRelativePathToUrl, listTypeScriptFiles } from './support/ratchets
 const REPO_ROOT_URL = new URL('../', import.meta.url);
 const SCAN_ROOTS = ['src', 'clients', 'tests'] as const;
 
-const RAW_GRAMMY_CDN_PATTERN = /^https?:\/\/cdn\.jsdelivr\.net\/gh\/grammyjs\/grammY(?:[@/]|$)/i;
-const RAW_STD_ASSERT_PATTERN = /^jsr:@std\/assert(?:[@/]|$)/;
+const RAW_GRAMMY_PATH_PATTERN = /^\/gh\/grammyjs\/grammy(?:[@/]|$)/i;
+const RAW_JSR_SCHEME_PATTERN = /^jsr:\/*/i;
+const RAW_STD_ASSERT_PACKAGE_PATTERN = /^@std\/assert(?:[@/]|$)/;
 
 interface ForbiddenImportSpecifier {
   readonly filePath: string;
@@ -107,6 +108,24 @@ Deno.test('import-map guard detects static, re-export, dynamic, and TSImportType
       source:
         `export type U = import('https://cdn.jsdelivr.net/gh/grammyjs/grammY@1.0.0/src/types.ts').User;`,
     },
+    {
+      label: 'explicit default port :443 on grammY CDN',
+      source:
+        `import { Bot } from 'https://cdn.jsdelivr.net:443/gh/grammyjs/grammY@^1.0.0/src/bot.ts'; void Bot;`,
+    },
+    {
+      label: 'dot-segment /./gh/ path on grammY CDN',
+      source:
+        `import { Bot } from 'https://cdn.jsdelivr.net/./gh/grammyjs/grammY@^1.0.0/src/bot.ts'; void Bot;`,
+    },
+    {
+      label: 'leading slash jsr:/@std/assert variant',
+      source: `import { assertEquals } from 'jsr:/@std/assert@1.0.19'; void assertEquals;`,
+    },
+    {
+      label: 'uppercase JSR:@std/assert scheme variant',
+      source: `import { assertEquals } from 'JSR:@std/assert@1.0.19'; void assertEquals;`,
+    },
   ];
 
   for (const { label, source } of forbiddenCases) {
@@ -136,13 +155,13 @@ function findForbiddenImportSpecifiers(
 
   const checkSpecifier = (specifier: string | undefined): void => {
     if (specifier === undefined) return;
-    if (RAW_GRAMMY_CDN_PATTERN.test(specifier)) {
+    if (isRawGrammyCdnSpecifier(specifier)) {
       violations.push({
         filePath,
         specifier,
         guidance: 'import via `grammy/...` (mapped in `deno.json`) instead of a raw grammY CDN URL',
       });
-    } else if (RAW_STD_ASSERT_PATTERN.test(specifier)) {
+    } else if (isRawStdAssertSpecifier(specifier)) {
       violations.push({
         filePath,
         specifier,
@@ -192,6 +211,23 @@ function findForbiddenImportSpecifiers(
   );
 
   return violations;
+}
+
+function isRawGrammyCdnSpecifier(specifier: string): boolean {
+  if (!/^https?:\/\//i.test(specifier)) return false;
+  try {
+    const parsed = new URL(specifier);
+    return parsed.hostname.toLowerCase() === 'cdn.jsdelivr.net' &&
+      RAW_GRAMMY_PATH_PATTERN.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isRawStdAssertSpecifier(specifier: string): boolean {
+  if (!RAW_JSR_SCHEME_PATTERN.test(specifier)) return false;
+  const remainder = specifier.replace(RAW_JSR_SCHEME_PATTERN, '');
+  return RAW_STD_ASSERT_PACKAGE_PATTERN.test(remainder);
 }
 
 function readStaticStringExpression(expression: Deno.lint.Expression): string | undefined {

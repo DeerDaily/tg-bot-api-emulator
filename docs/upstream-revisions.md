@@ -20,7 +20,7 @@ committed 2026-08-25, Bot API 10.3. It is the server the
   - the methods the server implements and how it reads their parameters, which
     `src/api/sessions/bot_api/` follows;
   - the error descriptions the server writes, which the error catalogue in
-    `src/api/sessions/bot_api/errors/` links to;
+    `src/api/sessions/bot_api/errors/` follows;
   - how the server writes Bot API objects, which `src/projections/` and the wire types in
     `src/types/bot_api*.ts` follow, and which the evidence of the deviations in
     `tests/bot_api_type_conformance_test.ts` cites;
@@ -29,10 +29,10 @@ committed 2026-08-25, Bot API 10.3. It is the server the
 - `telegram-bot-api/Query.cpp` and `Query.h`: how answers and errors, with `retry_after`, are
   written.
 - Feature pages: every page in [`docs/features/`](features/README.md) cites it.
-- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts` notes this commit
-  for error-catalogue provenance, and `tests/bot_api_type_conformance_test.ts`,
+- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts`,
+  `src/types/bot_api.ts`, `tests/bot_api_type_conformance_test.ts`,
   `tests/bot_api_invalid_parameters_test.ts`, `tests/http/inline_mode_test.ts`,
-  `tests/http/keyboard_check_order_test.ts`, and `tests/http/rich_messages_test.ts` link to it.
+  `tests/http/keyboard_check_order_test.ts`, and `tests/http/rich_messages_test.ts`.
 
 ## TDLib
 
@@ -75,10 +75,9 @@ functions it follows.
 - `td/generate/scheme/td_api.tl`: the TDLib API's own descriptions of fields and limits.
 - Feature pages: every page in [`docs/features/`](features/README.md), the index included, except
   `bot-activity.md`.
-- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts` notes this commit
-  for error-catalogue provenance; `tests/bot_api_type_conformance_test.ts`,
-  `tests/http/rich_messages_test.ts`, `tests/fixtures/tdlib_detected_entity_cases.ts`, and
-  `tests/fixtures/tdlib_markup_cases.ts` cite it.
+- Code and tests citing it: `src/api/sessions/bot_api/errors/error_template.ts`,
+  `tests/bot_api_type_conformance_test.ts`, `tests/http/rich_messages_test.ts`,
+  `tests/fixtures/tdlib_detected_entity_cases.ts`, and `tests/fixtures/tdlib_markup_cases.ts`.
 
 **[`tdlib/td` at `ea97bcdd3a15523c58ddfe772b4547187cf5bbeb`](https://github.com/tdlib/td/commit/ea97bcdd3a15523c58ddfe772b4547187cf5bbeb)**,
 committed 2026-09-21: the tests that the text-handling fixtures were ported from.
