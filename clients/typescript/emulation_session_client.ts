@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 
+import { INVITE_LINK_PREFIX } from '../../src/protocol/chat_invite_link.ts';
+
 import {
   deleteAccountMessageContract,
   deleteSupergroupAccountMessageContract,
@@ -1508,9 +1510,6 @@ function sentAlbumResponseSchemaFor<Target extends MessageTarget>(chat: Target) 
     },
   );
 }
-
-/** The prefix of every invite link, after which its hash follows. */
-const INVITE_LINK_PREFIX = 'https://t.me/+';
 
 /** The hash that names an invite link in the emulation API. */
 function getInviteLinkHash(inviteLink: string): string {

@@ -1,3 +1,4 @@
+import { SHOWN_CHAT_ACTIONS } from '../../../../protocol/chat_actions.ts';
 import { MAX_HORIZONTAL_ACCURACY_METERS } from '../../../../protocol/message_limits.ts';
 import { z } from 'zod';
 
@@ -106,20 +107,10 @@ import { resolveRequestedInputFile, toWaitResult } from '../web_file_parameter.t
 /** Chat actions by the lowercase names Telegram reads, including its older aliases. */
 const CHAT_ACTIONS_BY_NAME: ReadonlyMap<string, ChatAction> = new Map([
   ['cancel', 'cancel'],
-  ['typing', 'typing'],
-  ['record_video', 'record_video'],
-  ['upload_video', 'upload_video'],
-  ['record_voice', 'record_voice'],
+  ...SHOWN_CHAT_ACTIONS.map((action): readonly [string, ChatAction] => [action, action]),
   ['record_audio', 'record_voice'],
-  ['upload_voice', 'upload_voice'],
   ['upload_audio', 'upload_voice'],
-  ['upload_photo', 'upload_photo'],
-  ['upload_document', 'upload_document'],
-  ['choose_sticker', 'choose_sticker'],
-  ['find_location', 'find_location'],
   ['pick_up_location', 'find_location'],
-  ['record_video_note', 'record_video_note'],
-  ['upload_video_note', 'upload_video_note'],
 ]);
 
 // Telegram treats a missing parameter as empty text.

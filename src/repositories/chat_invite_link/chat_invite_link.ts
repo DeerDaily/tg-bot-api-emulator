@@ -1,3 +1,4 @@
+import { INVITE_LINK_PREFIX } from '../../protocol/chat_invite_link.ts';
 import type { ChangeStaging } from '../../transactions/staging/change_staging.ts';
 import {
   TransactionalMap,
@@ -7,7 +8,6 @@ import {
   type ChatInviteLink,
   type ChatInviteLinkSettings,
   createInviteLinkHash,
-  INVITE_LINK_PREFIX,
 } from '../../types/chat_invite_link.ts';
 
 /** A new additional invite link, before the repository issues its URL. */

@@ -10,6 +10,7 @@ import { TelegramEmulationClient } from './telegram_emulation_client.ts';
 import {
   TEST_ACTION_RECEIPT,
   TEST_ACTION_RECEIPT_HEADERS,
+  TEST_SESSION_CREATION_RECEIPT_HEADERS,
 } from './test_support/action_receipt_headers.ts';
 import type {
   ActionOutcome,
@@ -123,7 +124,10 @@ async function createAccountAnsweringWith(
         uploadProfile: 'cloud',
       }, {
         status: 201,
-        headers: { ...TEST_ACTION_RECEIPT_HEADERS, Location: `/sessions/${SESSION_ID}` },
+        headers: {
+          ...TEST_SESSION_CREATION_RECEIPT_HEADERS,
+          Location: `/sessions/${SESSION_ID}`,
+        },
       }));
     }
     if (pathname === `/sessions/${SESSION_ID}/accounts`) {

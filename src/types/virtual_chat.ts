@@ -1,3 +1,4 @@
+import type { ShownChatActionType } from '../protocol/chat_actions.ts';
 import type { ChatPermissions } from './chat_permissions.ts';
 import { isUserId } from './telegram_identity.ts';
 
@@ -133,28 +134,13 @@ export function getBotChatActionChatKey(botId: number, address: ChatAddress): Ch
  * What a bot shows it is doing in a chat, such as typing, by the Bot API names. `cancel` stops
  * showing an action.
  */
-export type ChatAction =
-  | 'cancel'
-  | 'typing'
-  | 'record_video'
-  | 'upload_video'
-  | 'record_voice'
-  | 'upload_voice'
-  | 'upload_photo'
-  | 'upload_document'
-  | 'choose_sticker'
-  | 'find_location'
-  | 'record_video_note'
-  | 'upload_video_note';
+export type ChatAction = 'cancel' | ShownChatActionType;
 
 /**
  * A chat in which accounts' clients show the chat actions of bots: a bot's private chat with an
  * account, or a supergroup. A bot-to-bot conversation has no account to show them to.
  */
 export type ChatActionChatKey = PrivateChatKey | SupergroupChatKey;
-
-/** A chat action a bot shows, which `cancel` is not. */
-export type ShownChatActionType = Exclude<ChatAction, 'cancel'>;
 
 /** A chat action an account's client shows: which bot shows it, and what the bot is doing. */
 export interface VisibleChatAction {

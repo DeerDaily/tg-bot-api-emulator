@@ -1,35 +1,67 @@
-type: object
-additionalProperties: false
 description: >-
   An update the bot confirmed: by a `getUpdates` offset beyond it, or by its webhook's complete
   successful answer to it, recorded when the answer arrives, before any method it names runs.
-required:
-  - position
-  - kind
-  - bot_id
-  - via
-  - update_id
-properties:
-  position:
-    $ref: ./BotActivityPosition.yaml
-  kind:
-    type: string
-    const: update_confirmed
-  bot_id:
-    $ref: ./TelegramUserId.yaml
-  via:
-    $ref: ./BotUpdateTransport.yaml
-  update_id:
-    type: integer
-  chat_id:
-    type: integer
-    description: The chat the update happened in; omitted for updates without one.
-  user_id:
-    type: integer
-    description: >-
-      The user whose action caused the update; omitted for a poll's new state and a stopped
-      message generation, which name no user.
-  webhook_attempt_id:
-    type: integer
-    minimum: 1
-    description: The webhook attempt the webhook accepted; present exactly when `via` is `webhook`.
+oneOf:
+  - type: object
+    additionalProperties: false
+    required:
+      - position
+      - kind
+      - bot_id
+      - via
+      - update_id
+    properties:
+      position:
+        $ref: ./BotActivityPosition.yaml
+      kind:
+        type: string
+        const: update_confirmed
+      bot_id:
+        $ref: ./TelegramUserId.yaml
+      via:
+        type: string
+        const: polling
+      update_id:
+        type: integer
+      chat_id:
+        type: integer
+        description: The chat the update happened in; omitted for updates without one.
+      user_id:
+        type: integer
+        description: >-
+          The user whose action caused the update; omitted for a poll's new state and a stopped
+          message generation, which name no user.
+  - type: object
+    additionalProperties: false
+    required:
+      - position
+      - kind
+      - bot_id
+      - via
+      - update_id
+      - webhook_attempt_id
+    properties:
+      position:
+        $ref: ./BotActivityPosition.yaml
+      kind:
+        type: string
+        const: update_confirmed
+      bot_id:
+        $ref: ./TelegramUserId.yaml
+      via:
+        type: string
+        const: webhook
+      update_id:
+        type: integer
+      chat_id:
+        type: integer
+        description: The chat the update happened in; omitted for updates without one.
+      user_id:
+        type: integer
+        description: >-
+          The user whose action caused the update; omitted for a poll's new state and a stopped
+          message generation, which name no user.
+      webhook_attempt_id:
+        type: integer
+        minimum: 1
+        description: The webhook attempt the webhook accepted.

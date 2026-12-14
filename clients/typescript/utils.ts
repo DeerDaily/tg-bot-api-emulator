@@ -27,6 +27,11 @@ interface JsonRequest<Schema extends z.ZodType> extends SerializableRequest, Abo
   readonly responseSchema: Schema;
 }
 
+interface JsonActionRequest<Schema extends z.ZodType> extends JsonRequest<Schema> {
+  /** Returns an error description when the receipt does not match the action that ran. */
+  readonly verifyReceipt: (receipt: ActionReceipt, body: z.output<Schema>) => string | undefined;
+}
+
 /** A request, optionally with a JSON body, whose success response is bytes, such as a file's. */
 interface BytesRequest extends SerializableRequest {
   readonly expectedStatus: number;
@@ -41,6 +46,11 @@ interface SerializableRequest extends RequestDetails {
 /** A request, optionally with a JSON body, whose success response has no content. */
 interface EmptyResponseRequest extends SerializableRequest {
   readonly expectedStatus: number;
+}
+
+interface EmptyActionRequest extends EmptyResponseRequest {
+  /** Returns an error description when the receipt does not match the action that ran. */
+  readonly verifyReceipt: (receipt: ActionReceipt) => string | undefined;
 }
 
 /** Requests JSON, such as a read's, and returns the response's body once its contract accepts it. */
@@ -58,19 +68,24 @@ export async function requestJson<Schema extends z.ZodType>(
  */
 export async function requestJsonAction<Schema extends z.ZodType>(
   fetchImplementation: typeof globalThis.fetch,
-  request: JsonRequest<Schema>,
+  request: JsonActionRequest<Schema>,
 ): Promise<ActionOutcome<z.output<Schema>>> {
   const { body, headers } = await receiveJson(fetchImplementation, request);
-  return { result: body, receipt: readResponseActionReceipt(headers, request) };
+  const receipt = readResponseActionReceipt(
+    headers,
+    request,
+    (candidate) => request.verifyReceipt(candidate, body),
+  );
+  return { result: body, receipt };
 }
 
 /** Requests an action whose success response has no content, and returns its action receipt. */
 export async function requestEmptyAction(
   fetchImplementation: typeof globalThis.fetch,
-  request: EmptyResponseRequest,
+  request: EmptyActionRequest,
 ): Promise<ActionReceipt> {
   const headers = await receiveEmptyResponse(fetchImplementation, request);
-  return readResponseActionReceipt(headers, request);
+  return readResponseActionReceipt(headers, request, request.verifyReceipt);
 }
 
 async function receiveJson<Schema extends z.ZodType>(
@@ -108,13 +123,25 @@ async function receiveJson<Schema extends z.ZodType>(
 /**
  * The action receipt of a successful action's response.
  *
- * @throws {EmulationClientError} when the response's headers carry no well-formed receipt.
+ * @throws {EmulationClientError} when the response's headers carry no well-formed receipt or the
+ * receipt does not match the action that ran.
  */
-function readResponseActionReceipt(headers: Headers, request: RequestDetails): ActionReceipt {
+function readResponseActionReceipt(
+  headers: Headers,
+  request: RequestDetails,
+  verifyReceipt: (receipt: ActionReceipt) => string | undefined,
+): ActionReceipt {
   const reading = readActionReceipt(headers);
   if (!reading.found) {
     throw new EmulationClientError(
       `${formatRequest(request)} succeeded with ${reading.problem}`,
+      request,
+    );
+  }
+  const mismatch = verifyReceipt(reading.receipt);
+  if (mismatch !== undefined) {
+    throw new EmulationClientError(
+      `${formatRequest(request)} succeeded with ${mismatch}`,
       request,
     );
   }

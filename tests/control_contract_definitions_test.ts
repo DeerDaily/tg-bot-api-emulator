@@ -4,19 +4,22 @@
  */
 import { assertEquals } from '@std/assert';
 import { editAccountMessageContract } from '../src/api/contracts/account_messages.ts';
-import { SHOWN_CHAT_ACTIONS } from '../src/api/contracts/chat_actions.ts';
-import { PLAIN_MESSAGE_ENTITY_TYPES } from '../src/api/contracts/message_entities.ts';
+import { readBotActivityContract } from '../src/api/contracts/bot_activity.ts';
 import { expirePollContract } from '../src/api/contracts/polls.ts';
 import {
   getSupergroupAdministratorsContract,
   setSupergroupCustomTitleContract,
 } from '../src/api/contracts/supergroup_administration.ts';
-import { expireChatInviteLinkContract } from '../src/api/contracts/supergroups.ts';
+import {
+  expireChatInviteLinkContract,
+  getSupergroupInviteLinksContract,
+} from '../src/api/contracts/supergroups.ts';
 import { listWebhookAttemptsContract } from '../src/api/contracts/webhook_attempts.ts';
 import { supergroupChatIdSchema, telegramUserIdSchema } from '../src/api/contracts/wire_fields.ts';
+import { SHOWN_CHAT_ACTIONS } from '../src/protocol/chat_actions.ts';
+import { INVITE_LINK_PREFIX } from '../src/protocol/chat_invite_link.ts';
+import { PLAIN_MESSAGE_ENTITY_TYPES } from '../src/protocol/message_entities.ts';
 import { createInviteLinkHash } from '../src/types/chat_invite_link.ts';
-import type { ShownChatActionType } from '../src/types/virtual_chat.ts';
-import type { PlainTextEntityType } from '../src/types/virtual_message.ts';
 
 Deno.test('The contracts accept exactly Telegram user IDs (1..2^40 - 1)', () => {
   assertEquals(
@@ -50,6 +53,9 @@ Deno.test('The contracts accept exactly Telegram supergroup chat IDs', () => {
 
 Deno.test('The invite link hash contract accepts 16-character base64url hashes and generated hashes', () => {
   const inviteLinkHashSchema = expireChatInviteLinkContract.params.shape.inviteLinkHash;
+  const inviteLinkUrlSchema =
+    getSupergroupInviteLinksContract.success.body.schema.shape.invite_links.element.shape
+      .invite_link;
   const accepted = [
     ...Array.from({ length: 20 }, () => createInviteLinkHash()),
     'ABCDEFGHIJKLMNOP',
@@ -78,9 +84,19 @@ Deno.test('The invite link hash contract accepts 16-character base64url hashes a
     'Expected valid 16-character base64url hashes accepted',
   );
   assertEquals(
+    accepted.map((hash) => inviteLinkUrlSchema.safeParse(`${INVITE_LINK_PREFIX}${hash}`).success),
+    accepted.map(() => true),
+    'Expected valid invite link URLs with generated and punctuated hashes accepted',
+  );
+  assertEquals(
     refused.map((text) => inviteLinkHashSchema.safeParse(text).success),
     refused.map(() => false),
     'Expected invalid lengths, non-base64url characters, newlines, and astral text refused',
+  );
+  assertEquals(
+    refused.map((text) => inviteLinkUrlSchema.safeParse(`${INVITE_LINK_PREFIX}${text}`).success),
+    refused.map(() => false),
+    'Expected invalid invite link URLs refused',
   );
 });
 
@@ -103,19 +119,7 @@ Deno.test('The contracts enforce the 16-code-point custom title limit', () => {
   );
 });
 
-/** Whether two unions have exactly the same members. */
-type HaveSameMembers<Left, Right> = [Exclude<Left, Right>, Exclude<Right, Left>] extends
-  [never, never] ? true : false;
-
-Deno.test('The contracts name each plain entity type and shown chat action once', () => {
-  const _sameEntityTypes: HaveSameMembers<
-    typeof PLAIN_MESSAGE_ENTITY_TYPES[number],
-    PlainTextEntityType
-  > = true;
-  const _sameChatActions: HaveSameMembers<
-    typeof SHOWN_CHAT_ACTIONS[number],
-    ShownChatActionType
-  > = true;
+Deno.test('The protocol vocabularies name each plain entity type and shown chat action once', () => {
   assertEquals(
     [
       new Set(PLAIN_MESSAGE_ENTITY_TYPES).size,
@@ -223,5 +227,46 @@ Deno.test('The contracts enforce poll entity exclusivity, option count, and expl
     ],
     [[true, true], invalid.map(() => false)],
     'Expected poll entity exclusivity, option count, and explanation code-point limits enforced',
+  );
+});
+
+Deno.test('The bot-activity contract couples webhook_attempt_id to webhook transport on update entries', () => {
+  const pageSchema = readBotActivityContract.success.body.schema;
+  const accepts = (entry: unknown) =>
+    pageSchema.safeParse({ entries: [entry], head_position: 1 }).success;
+
+  const deliveredBase = {
+    position: 1,
+    kind: 'update_delivered',
+    bot_id: 1,
+    update: { update_id: 1 },
+  };
+  const confirmedBase = { position: 1, kind: 'update_confirmed', bot_id: 1, update_id: 1 };
+
+  const valid = [
+    { ...deliveredBase, via: 'polling' },
+    { ...deliveredBase, via: 'webhook', webhook_attempt_id: 1 },
+    { ...confirmedBase, via: 'polling' },
+    { ...confirmedBase, via: 'webhook', webhook_attempt_id: 2 },
+  ];
+  const invalid = [
+    { ...deliveredBase, via: 'webhook' },
+    { ...deliveredBase, via: 'polling', webhook_attempt_id: 1 },
+    { ...deliveredBase, via: 'webhook', webhook_attempt_id: 0 },
+    { ...deliveredBase, via: 'webhook', webhook_attempt_id: -1 },
+    { ...deliveredBase, via: 'webhook', webhook_attempt_id: 1.5 },
+    { ...deliveredBase, via: 'http' },
+    { ...confirmedBase, via: 'webhook' },
+    { ...confirmedBase, via: 'polling', webhook_attempt_id: 1 },
+    { ...confirmedBase, via: 'webhook', webhook_attempt_id: 0 },
+    { ...confirmedBase, via: 'webhook', webhook_attempt_id: -1 },
+    { ...confirmedBase, via: 'webhook', webhook_attempt_id: 1.5 },
+    { ...confirmedBase, via: 'http' },
+  ];
+
+  assertEquals(
+    [valid.map(accepts), invalid.map(accepts)],
+    [valid.map(() => true), invalid.map(() => false)],
+    'Expected polling entries to forbid webhook_attempt_id and webhook entries to require a positive integer',
   );
 });

@@ -4,27 +4,9 @@
  */
 import { z } from 'zod';
 
+import { PLAIN_MESSAGE_ENTITY_TYPES } from '../../protocol/message_entities.ts';
 import { accountProfileSchema } from './accounts.ts';
 import { messageSenderBotSchema } from './bots.ts';
-
-/** The kinds of entity that mark a span without saying more about it. */
-export const PLAIN_MESSAGE_ENTITY_TYPES = [
-  'mention',
-  'hashtag',
-  'cashtag',
-  'bot_command',
-  'url',
-  'email',
-  'bank_card_number',
-  'bold',
-  'italic',
-  'underline',
-  'strikethrough',
-  'spoiler',
-  'code',
-  'blockquote',
-  'expandable_blockquote',
-] as const;
 
 /** Where an entity's span is, in UTF-16 code units, as the Bot API counts them. */
 const messageEntitySpanShape = {

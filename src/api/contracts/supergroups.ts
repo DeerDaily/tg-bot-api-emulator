@@ -6,6 +6,12 @@
  */
 import { z } from 'zod';
 
+import {
+  INVITE_LINK_HASH_PATTERN,
+  INVITE_LINK_URL_PATTERN,
+  MAX_INVITE_LINK_MEMBER_LIMIT,
+  MAX_INVITE_LINK_NAME_LENGTH,
+} from '../../protocol/chat_invite_link.ts';
 import { accountPathSchema, messageIdParameterSchema } from './accounts.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
@@ -20,7 +26,7 @@ import {
  * The hash of an invite link, which follows `https://t.me/+` in the link: 16 characters of the
  * `base64url` alphabet, as TDLib's `is_base64url_characters` accepts them.
  */
-const inviteLinkHashSchema = z.string().regex(/^[A-Za-z0-9_-]{16}$/);
+const inviteLinkHashSchema = z.string().regex(INVITE_LINK_HASH_PATTERN);
 
 /** The path parameters of a supergroup as an account addresses it. */
 export const accountSupergroupPathSchema = accountPathSchema.extend({
@@ -173,7 +179,7 @@ export const joinChatByInviteLinkContract = defineControlOperation({
 });
 
 /** An invite link of a supergroup, as Telegram shows it to its creator. */
-const inviteLinkUrlSchema = z.string().regex(/^https:\/\/t\.me\/\+[A-Za-z0-9_-]{16}$/);
+const inviteLinkUrlSchema = z.string().regex(INVITE_LINK_URL_PATTERN);
 
 /**
  * An invite link of a supergroup as its owner inspects it: the whole link, its settings by the Bot
@@ -183,13 +189,13 @@ const supergroupInviteLinkSchema = z.strictObject({
   /** The whole link, `https://t.me/+` and its hash. */
   invite_link: inviteLinkUrlSchema,
   /** The link's name; omitted for none. */
-  name: z.string().min(1).max(32).optional(),
+  name: z.string().min(1).max(MAX_INVITE_LINK_NAME_LENGTH).optional(),
   /** The administrator bot that created the link. */
   creator_user_id: telegramUserIdSchema,
   /** When the link stops working, as a Unix time in seconds; omitted for no expiry date. */
   expire_date: z.int().min(1).optional(),
   /** How many users that joined through the link may be members at once; omitted for no limit. */
-  member_limit: z.int().min(1).max(99_999).optional(),
+  member_limit: z.int().min(1).max(MAX_INVITE_LINK_MEMBER_LIMIT).optional(),
   /** How many members joined through the link and still are, which its member limit counts. */
   member_count: z.int().min(0),
   /** How many pending join requests were sent through the link. */

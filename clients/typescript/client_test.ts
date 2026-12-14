@@ -12,6 +12,7 @@ import {
 import {
   TEST_ACTION_RECEIPT,
   TEST_ACTION_RECEIPT_HEADERS,
+  TEST_SESSION_CREATION_RECEIPT_HEADERS,
 } from './test_support/action_receipt_headers.ts';
 
 Deno.test('TypeScript client manages all currently implemented session resources', async () => {
@@ -2069,7 +2070,10 @@ Deno.test('TypeScript client rejects successful action and read responses that v
             },
             {
               status: 201,
-              headers: { ...TEST_ACTION_RECEIPT_HEADERS, Location: `/sessions/${sessionId}` },
+              headers: {
+                ...TEST_SESSION_CREATION_RECEIPT_HEADERS,
+                Location: `/sessions/${sessionId}`,
+              },
             },
           ),
         );

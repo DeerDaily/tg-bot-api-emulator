@@ -5,26 +5,12 @@
  */
 import { z } from 'zod';
 
+import { SHOWN_CHAT_ACTIONS } from '../../protocol/chat_actions.ts';
 import { accountPrivateChatPathSchema } from './accounts.ts';
 import { controlRefusalSchema, controlValidationErrorSchema } from './control_errors.ts';
 import { defineControlOperation } from './operation_contract.ts';
 import { accountSupergroupPathSchema } from './supergroups.ts';
 import { telegramUserIdSchema } from './wire_fields.ts';
-
-/** The actions a bot shows, by their lowercase Bot API names; `cancel` shows none. */
-export const SHOWN_CHAT_ACTIONS = [
-  'typing',
-  'record_video',
-  'upload_video',
-  'record_voice',
-  'upload_voice',
-  'upload_photo',
-  'upload_document',
-  'choose_sticker',
-  'find_location',
-  'record_video_note',
-  'upload_video_note',
-] as const;
 
 /** What a bot shows it is doing in a chat, by the Bot API's lowercase action name. */
 const chatActionSchema = z.strictObject({

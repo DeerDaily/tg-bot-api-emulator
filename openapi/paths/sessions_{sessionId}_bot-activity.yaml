@@ -127,13 +127,12 @@ get:
     - name: wait_ms
       in: query
       description: >-
-        How long, in milliseconds, a read that finds no matching entry is held. Not allowed with
-        `before`.
+        How long, in milliseconds, a read that finds no matching entry is held; omitted does not
+        wait. Not allowed with `before`.
       schema:
         type: integer
         minimum: 0
         maximum: 600000
-        default: 0
   responses:
     '200':
       description: The matching entries, oldest first, and the latest position.

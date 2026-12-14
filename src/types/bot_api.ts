@@ -13,7 +13,7 @@ import {
 } from './invoice.ts';
 import type { ReactionEmoji } from './message_reaction.ts';
 import type { VirtualAccountProfile } from './virtual_account.ts';
-import type { PlainTextEntityType } from './virtual_message.ts';
+import type { PlainTextEntityType } from '../protocol/message_entities.ts';
 
 export interface BotApiPrivateChat {
   readonly id: number;

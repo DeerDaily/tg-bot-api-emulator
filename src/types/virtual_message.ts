@@ -1,3 +1,4 @@
+import type { PlainTextEntityType } from '../protocol/message_entities.ts';
 import type { Contact } from './contact.ts';
 import type { GeoLocation } from './geo_location.ts';
 import type { InlineKeyboard } from './inline_keyboard.ts';
@@ -72,27 +73,6 @@ interface TextSpan {
   readonly offset: number;
   readonly length: number;
 }
-
-/**
- * Entity types that carry nothing beyond their span. Telegram detects mentions, hashtags,
- * cashtags, bot commands, URLs, email addresses and bank card numbers in text by itself.
- */
-export type PlainTextEntityType =
-  | 'mention'
-  | 'hashtag'
-  | 'cashtag'
-  | 'bot_command'
-  | 'url'
-  | 'email'
-  | 'bank_card_number'
-  | 'bold'
-  | 'italic'
-  | 'underline'
-  | 'strikethrough'
-  | 'spoiler'
-  | 'code'
-  | 'blockquote'
-  | 'expandable_blockquote';
 
 interface PlainTextEntity extends TextSpan {
   readonly type: PlainTextEntityType;

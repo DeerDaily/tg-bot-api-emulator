@@ -1,6 +1,7 @@
 import {
   CHAT_PERMISSIONS,
   SUPERGROUP_ADMINISTRATOR_RIGHTS,
+  type SupergroupAdministratorRight,
 } from '../../../protocol/supergroup_rights.ts';
 
 import type {
@@ -8,6 +9,7 @@ import type {
   ControlOperationResult,
 } from '../../contracts/operation_contract.ts';
 import {
+  administratorRightsSchema,
   changeSupergroupDescriptionContract,
   changeSupergroupTitleContract,
   demoteSupergroupMemberContract,
@@ -423,21 +425,12 @@ function presentCustomTitle(customTitle: string | undefined) {
 }
 
 /** Every supergroup right by its Bot API name, held or not, in the Bot API's order. */
-function presentAdministratorRights(rights: ReadonlySet<string>) {
-  return {
-    can_manage_chat: rights.has('can_manage_chat'),
-    can_change_info: rights.has('can_change_info'),
-    can_delete_messages: rights.has('can_delete_messages'),
-    can_invite_users: rights.has('can_invite_users'),
-    can_restrict_members: rights.has('can_restrict_members'),
-    can_pin_messages: rights.has('can_pin_messages'),
-    can_manage_topics: rights.has('can_manage_topics'),
-    can_promote_members: rights.has('can_promote_members'),
-    can_manage_video_chats: rights.has('can_manage_video_chats'),
-    can_post_stories: rights.has('can_post_stories'),
-    can_edit_stories: rights.has('can_edit_stories'),
-    can_delete_stories: rights.has('can_delete_stories'),
-    can_manage_tags: rights.has('can_manage_tags'),
-    can_send_welcome_messages: rights.has('can_send_welcome_messages'),
-  };
+function presentAdministratorRights(
+  rights: ReadonlySet<SupergroupAdministratorRight>,
+): Record<SupergroupAdministratorRight, boolean> {
+  const presented: Partial<Record<SupergroupAdministratorRight, boolean>> = {};
+  for (const right of SUPERGROUP_ADMINISTRATOR_RIGHTS) {
+    presented[right] = rights.has(right);
+  }
+  return administratorRightsSchema.parse(presented);
 }

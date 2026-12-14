@@ -90,7 +90,7 @@ Deno.test('the next update of a queue is delivered while the previous reply is s
   }
 });
 
-Deno.test("an accepted update's reply is started before its confirmation is recorded", async () => {
+Deno.test("an accepted update's reply starts before a reader observes its confirmation", async () => {
   const fixture = createAcceptanceFixture(() => new Response(REPLY_BODY));
   const { botId, botUpdates, updateConsumers, publications, endSession } = fixture;
 
@@ -527,8 +527,8 @@ class HeldReplies {
 
 /**
  * Creates a webhook service for one bot, whose webhook requests `respond` answers in place of the
- * network, whose replies are held, and which records whether each accepted update's reply started
- * before its confirmation was recorded.
+ * network, whose replies are held, and which records whether each accepted update's reply starts
+ * before an activity log reader observes its confirmation.
  */
 function createAcceptanceFixture(
   respond: (request: Request) => Response | Promise<Response>,

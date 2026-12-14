@@ -312,6 +312,8 @@ Deno.test('GET bot-activity rejects malformed queries and positions beyond the h
     'after=1',
     'before=2',
     'after=0&before=0',
+    'before=1&wait_ms=0',
+    'before=1&wait_ms=0&limit=0',
     'before=1&wait_ms=10',
     'wait_ms=600001',
     'limit=1001',
@@ -326,9 +328,64 @@ Deno.test('GET bot-activity rejects malformed queries and positions beyond the h
       throw new Error(`Expected ${query} to be rejected, received ${response.status}`);
     }
   }
+  const boundedZeroWait = await api.request(`${activityPath}?before=1&wait_ms=0`);
+  assertEquals(
+    [boundedZeroWait.status, await boundedZeroWait.json()],
+    [
+      400,
+      {
+        reason: 'invalid_request',
+        issues: [{
+          source: 'query',
+          path: ['wait_ms'],
+          code: 'invalid_value',
+          message: 'A read of a range that ends does not wait',
+        }],
+      },
+    ],
+  );
+  const badBoundsAndWait = await api.request(`${activityPath}?after=0&before=0&wait_ms=0`);
+  assertEquals(
+    [
+      badBoundsAndWait.status,
+      (await badBoundsAndWait.json()).issues.map((
+        { source, path, code }: { source: string; path: (string | number)[]; code: string },
+      ) => [source, path, code]),
+    ],
+    [
+      400,
+      [
+        ['query', ['before'], 'too_small'],
+      ],
+    ],
+  );
+  const invertedBoundsAndWait = await api.request(`${activityPath}?after=1&before=1&wait_ms=0`);
+  assertEquals(
+    [
+      invertedBoundsAndWait.status,
+      (await invertedBoundsAndWait.json()).issues.map((
+        { source, path, code }: { source: string; path: (string | number)[]; code: string },
+      ) => [source, path, code]),
+    ],
+    [
+      400,
+      [
+        ['query', ['before'], 'invalid_value'],
+        ['query', ['wait_ms'], 'invalid_value'],
+      ],
+    ],
+  );
   const emptyRange = await api.request(`${activityPath}?after=0&before=1`);
   if (emptyRange.status !== 200) {
     throw new Error('Expected a range ending just after the head to be read');
+  }
+  const unboundedZeroWait = await api.request(`${activityPath}?after=0&wait_ms=0`);
+  if (unboundedZeroWait.status !== 200) {
+    throw new Error('Expected an unbounded read with wait_ms=0 to succeed');
+  }
+  const omittedWait = await api.request(`${activityPath}?after=0`);
+  if (omittedWait.status !== 200) {
+    throw new Error('Expected an unbounded read without wait_ms to succeed');
   }
 });
 

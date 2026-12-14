@@ -1,4 +1,5 @@
-import type { PlainTextEntityType, TextEntity } from '../types/virtual_message.ts';
+import type { PlainTextEntityType } from '../protocol/message_entities.ts';
+import type { TextEntity } from '../types/virtual_message.ts';
 import { findBotCommandEntities } from './bot_command.ts';
 import { COMMON_TOP_LEVEL_DOMAINS } from './common_top_level_domains.ts';
 import { compareTextEntities } from './text_entity_order.ts';

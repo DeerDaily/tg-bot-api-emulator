@@ -19,3 +19,10 @@ export const TEST_ACTION_RECEIPT_HEADERS: Readonly<Record<string, string>> = Obj
   [ACTION_RECEIPT_SESSION_ID_HEADER]: TEST_ACTION_RECEIPT.sessionId,
   [ACTION_RECEIPT_ACTIVITY_POSITION_HEADER]: String(TEST_ACTION_RECEIPT.activityPosition),
 });
+
+/** Response headers for creating session {@link TEST_ACTION_RECEIPT.sessionId} at position 0. */
+export const TEST_SESSION_CREATION_RECEIPT_HEADERS: Readonly<Record<string, string>> = Object
+  .freeze({
+    [ACTION_RECEIPT_SESSION_ID_HEADER]: TEST_ACTION_RECEIPT.sessionId,
+    [ACTION_RECEIPT_ACTIVITY_POSITION_HEADER]: '0',
+  });

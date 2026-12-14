@@ -15,16 +15,14 @@ import type {
   createBotContract,
   messageSenderBotSchema,
 } from '../../src/api/contracts/bots.ts';
-import type {
-  messageEntitySchema,
-  PLAIN_MESSAGE_ENTITY_TYPES,
-} from '../../src/api/contracts/message_entities.ts';
+import type { messageEntitySchema } from '../../src/api/contracts/message_entities.ts';
 import type { pollSchema } from '../../src/api/contracts/polls.ts';
 import type {
   QUEUEABLE_SERVER_ERROR_CODES,
   UploadProfile,
   WebhookScheduling,
 } from '../../src/protocol/bot_control.ts';
+import type { PlainTextEntityType } from '../../src/protocol/message_entities.ts';
 import type {
   ChatPermission,
   SupergroupAdministratorRight,
@@ -981,7 +979,7 @@ interface MessageEntitySpan {
  * Entity types that carry nothing beyond their span. Telegram detects mentions, hashtags,
  * cashtags, bot commands, URLs, email addresses and bank card numbers in text by itself.
  */
-export type PlainMessageEntityType = typeof PLAIN_MESSAGE_ENTITY_TYPES[number];
+export type PlainMessageEntityType = PlainTextEntityType;
 
 /** An entity Telegram detected in a message's text, or formatting its sender applied. */
 export type MessageEntity = ReadonlySnapshot<z.output<typeof messageEntitySchema>>;
@@ -1750,8 +1748,9 @@ export type UpdateDeliveredEntry = ReadonlySnapshot<z.output<typeof updateDelive
 export type BotApiUpdate = ReadonlySnapshot<UpdateDeliveredEntry['update']>;
 
 /**
- * An update the bot confirmed: by a `getUpdates` offset beyond it, or by its webhook's successful
- * answer to it, after any method the answer names has run.
+ * An update the bot confirmed: by a `getUpdates` offset beyond it, or by a complete successful
+ * webhook response before any method that response names runs. When a webhook reply method's
+ * outcome matters, wait for that method's own `bot_api_call` entry.
  */
 export type UpdateConfirmedEntry = ReadonlySnapshot<z.output<typeof updateConfirmedEntrySchema>>;
 
@@ -1966,6 +1965,10 @@ export interface BotActivityCursor {
   /**
    * Waits for the first matching entry after the cursor, as `waitFor` does, and moves the cursor
    * to it. A wait that fails or is cancelled leaves the cursor where it was.
+   *
+   * Only one `next()` call may be in flight on a cursor at a time; overlapping calls reject
+   * immediately with a `TypeError`. Await `next()` calls sequentially, or use separate `cursor()`
+   * instances or `waitFor()` for concurrent waits.
    */
   next<const Criteria extends BotActivityCriteria>(
     filter: BotActivityFilterFor<Criteria>,

@@ -18,17 +18,14 @@ import {
 /** The most entries one read answers with. */
 const MAX_READ_LIMIT = 1_000;
 const DEFAULT_READ_LIMIT = 100;
-/** Longer than any sensible test waits, so that a client's wait takes a single request. */
-const MAX_WAIT_MILLISECONDS = 600_000;
+/** The longest time, in milliseconds, the server holds a single bot-activity read. */
+export const MAX_BOT_ACTIVITY_WAIT_MS = 600_000;
 
 /**
  * Where an entry stands in the log. The first entry has position 1, and each later entry's position
  * is 1 greater than the one before it.
  */
 const botActivityPositionSchema = z.int().min(1);
-
-/** Whether a bot receives updates through `getUpdates` or through its webhook. */
-const botUpdateTransportSchema = z.enum(['polling', 'webhook']);
 
 /** A file a call uploaded, described without its content. */
 const uploadedFileDescriptionSchema = z.strictObject({
@@ -92,15 +89,10 @@ export const botApiCallEntrySchema = z.strictObject({
 /** A Bot API update, as the Bot API delivers it; its fields other than `update_id` are Telegram's. */
 const botApiUpdateSchema = telegramObjectSchema('Update', { update_id: z.int() });
 
-/**
- * An update handed to a bot, in a `getUpdates` answer or in a request to its webhook; an update
- * handed over again is recorded each time.
- */
-export const updateDeliveredEntrySchema = z.strictObject({
+const updateDeliveredCommonShape = {
   position: botActivityPositionSchema,
   kind: z.literal('update_delivered'),
   bot_id: telegramUserIdSchema,
-  via: botUpdateTransportSchema,
   update: botApiUpdateSchema,
   /** The chat the update happened in, as grammY's `ctx.chat` finds it; omitted when it has none. */
   chat_id: z.int().optional(),
@@ -109,26 +101,51 @@ export const updateDeliveredEntrySchema = z.strictObject({
    * poll's new state and a stopped message generation, which name no user.
    */
   user_id: z.int().optional(),
-  /** The webhook attempt that handed the update over; present exactly when `via` is `webhook`. */
-  webhook_attempt_id: webhookAttemptIdSchema.optional(),
-});
+};
+
+/**
+ * An update handed to a bot, in a `getUpdates` answer or in a request to its webhook; an update
+ * handed over again is recorded each time.
+ */
+export const updateDeliveredEntrySchema = z.discriminatedUnion('via', [
+  z.strictObject({
+    ...updateDeliveredCommonShape,
+    via: z.literal('polling'),
+  }),
+  z.strictObject({
+    ...updateDeliveredCommonShape,
+    via: z.literal('webhook'),
+    /** The webhook attempt that handed the update over. */
+    webhook_attempt_id: webhookAttemptIdSchema,
+  }),
+]);
+
+const updateConfirmedCommonShape = {
+  position: botActivityPositionSchema,
+  kind: z.literal('update_confirmed'),
+  bot_id: telegramUserIdSchema,
+  update_id: z.int(),
+  chat_id: z.int().optional(),
+  /** As `UpdateDeliveredEntry` describes it. */
+  user_id: z.int().optional(),
+};
 
 /**
  * An update the bot confirmed: by a `getUpdates` offset beyond it, or by its webhook's complete
  * successful answer to it, recorded when the answer arrives, before any method it names runs.
  */
-export const updateConfirmedEntrySchema = z.strictObject({
-  position: botActivityPositionSchema,
-  kind: z.literal('update_confirmed'),
-  bot_id: telegramUserIdSchema,
-  via: botUpdateTransportSchema,
-  update_id: z.int(),
-  chat_id: z.int().optional(),
-  /** As `UpdateDeliveredEntry` describes it. */
-  user_id: z.int().optional(),
-  /** The webhook attempt the webhook accepted; present exactly when `via` is `webhook`. */
-  webhook_attempt_id: webhookAttemptIdSchema.optional(),
-});
+export const updateConfirmedEntrySchema = z.discriminatedUnion('via', [
+  z.strictObject({
+    ...updateConfirmedCommonShape,
+    via: z.literal('polling'),
+  }),
+  z.strictObject({
+    ...updateConfirmedCommonShape,
+    via: z.literal('webhook'),
+    /** The webhook attempt the webhook accepted. */
+    webhook_attempt_id: webhookAttemptIdSchema,
+  }),
+]);
 
 /**
  * A failed attempt to deliver an update to a webhook, which leaves the update pending until the
@@ -201,8 +218,8 @@ const readBotActivityQuerySchema = z.strictObject({
   ).optional(),
   /** The most entries to answer with; 0 answers only with the head position. */
   limit: z.int().min(0).max(MAX_READ_LIMIT).default(DEFAULT_READ_LIMIT),
-  /** How long, in milliseconds, a read that finds no matching entry is held. */
-  wait_ms: z.int().min(0).max(MAX_WAIT_MILLISECONDS).default(0),
+  /** How long, in milliseconds, a read that finds no matching entry is held; omitted does not wait. */
+  wait_ms: z.int().min(0).max(MAX_BOT_ACTIVITY_WAIT_MS).optional(),
 });
 
 const botActivityPageSchema = z.strictObject({
