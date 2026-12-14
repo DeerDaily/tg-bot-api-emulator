@@ -7,7 +7,7 @@ import {
   type LegacyBotApiMethodName,
   listLegacyBotApiMethodNames,
 } from '../src/protocol/bot_api_method_name.ts';
-import { assertEquals } from 'jsr:@std/assert@^1.0.19';
+import { assertEquals } from '@std/assert';
 import {
   findBotApiMethod,
   listBotApiMethodNames,

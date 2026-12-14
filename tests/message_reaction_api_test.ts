@@ -1,7 +1,7 @@
 import { REACTION_EMOJIS } from '../src/protocol/message_reactions.ts';
 import { assertEquals } from '@std/assert';
 import { assertEqualsInFieldOrder } from './support/field_order_assertion.ts';
-import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
+import { Bot } from 'grammy/bot.ts';
 import { run } from '@grammyjs/runner/runner.ts';
 import { parse as parseYaml } from '@std/yaml';
 import { z } from 'zod';

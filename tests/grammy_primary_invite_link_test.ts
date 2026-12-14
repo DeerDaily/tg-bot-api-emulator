@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
+import { Bot } from 'grammy/bot.ts';
 
 import { EmulationClientError } from '../clients/typescript/mod.ts';
 import { createTestInProcessEmulator } from './support/emulation_api.ts';

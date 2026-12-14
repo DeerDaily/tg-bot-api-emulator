@@ -1,4 +1,4 @@
-import { Bot } from 'https://cdn.jsdelivr.net/gh/grammyjs/grammY@^1.48.0/src/bot.ts';
+import { Bot } from 'grammy/bot.ts';
 
 import { createTestInProcessEmulator } from './support/emulation_api.ts';
 
