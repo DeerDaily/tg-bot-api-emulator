@@ -1,5 +1,3 @@
-import { Hono } from 'hono';
-
 import { INVALID_REQUEST_REASON } from '../../contracts/control_errors.ts';
 import {
   expirePrivateMessageDraftContract,
@@ -9,11 +7,7 @@ import {
 import type { ControlOperationRefusal } from '../../contracts/operation_contract.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import { isInt64DecimalText } from '../../../types/telegram_int64.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 
 type MessageDrafts = EmulationSession['messageDrafts'];
 
@@ -34,15 +28,11 @@ type DraftStopFailureReason = Extract<
  * presses its Stop button, and through which a test expires it, as Telegram's clients remove a
  * draft 30 seconds after the bot's last write.
  */
-export function createMessageDraftRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerMessageDraftRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerRead(
     getPrivateMessageDraftContract,
-    ({ params: { accountId, botId } }, context) => {
-      const { messageDrafts, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, botId } }, session) => {
+      const { messageDrafts, botMessageViews } = session;
       const result = messageDrafts.getPrivateMessageDraft({ accountId, botId });
       if (!result.found) {
         return { status: 404, body: { reason: result.reason } };
@@ -68,15 +58,13 @@ export function createMessageDraftRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     expirePrivateMessageDraftContract,
-    ({ params: { accountId, botId }, body: { draft_id: expectedDraftId } }, context) => {
+    ({ params: { accountId, botId }, body: { draft_id: expectedDraftId } }, session) => {
       if (expectedDraftId !== undefined && !isInt64DecimalText(expectedDraftId)) {
         return refuseDraftIdOutOfRange();
       }
-      const result = context.get('emulationSession').messageDrafts.expirePrivateMessageDraft({
+      const result = session.messageDrafts.expirePrivateMessageDraft({
         accountId,
         botId,
         expectedDraftId,
@@ -88,15 +76,13 @@ export function createMessageDraftRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     stopPrivateMessageDraftContract,
-    ({ params: { accountId, botId }, body: { draft_id: expectedDraftId } }, context) => {
+    ({ params: { accountId, botId }, body: { draft_id: expectedDraftId } }, session) => {
       if (expectedDraftId !== undefined && !isInt64DecimalText(expectedDraftId)) {
         return refuseDraftIdOutOfRange();
       }
-      const result = context.get('emulationSession').messageDrafts.stopPrivateMessageDraft({
+      const result = session.messageDrafts.stopPrivateMessageDraft({
         accountId,
         botId,
         expectedDraftId,
@@ -104,8 +90,6 @@ export function createMessageDraftRoutes(): Hono<SessionRouteContextTypes> {
       return result.stopped ? { status: 204 } : refuseDraftStop(result.reason);
     },
   );
-
-  return accountRoutes;
 }
 
 /**

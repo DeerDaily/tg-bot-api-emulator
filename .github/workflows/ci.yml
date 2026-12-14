@@ -27,6 +27,8 @@ jobs:
             task: openapi:coverage
           - task_name: architecture:check
             task: architecture:check
+          - task_name: dead-code:check
+            task: dead-code:check
     steps:
       - name: Checkout
         uses: actions/checkout@v4

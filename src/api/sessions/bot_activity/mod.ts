@@ -1,5 +1,4 @@
 import { toCurrentBotApiMethodName } from '../../../protocol/bot_api_method_name.ts';
-import { Hono } from 'hono';
 import type { z } from 'zod';
 
 import { readBotActivityContract } from '../../contracts/bot_activity.ts';
@@ -13,24 +12,16 @@ import type {
 } from '../../contracts/operation_contract.ts';
 import type { BotActivityEntry, BotActivityFilter } from '../../../types/bot_activity.ts';
 import type { JsonStructure } from '../../../types/json_pattern.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { presentWebhookAttemptFailure } from '../webhook_attempt_presentation.ts';
-
-/** Where the bot activity routes are mounted within the server, as a contract path template. */
-const BOT_ACTIVITY_MOUNT_PATH = '/sessions/{sessionId}/bot-activity';
 
 type ReadBotActivityQuery = DecodedControlRequest<typeof readBotActivityContract>['query'];
 type ReadBotActivityResponse = ControlOperationResponse<typeof readBotActivityContract>;
 
-export function createBotActivityRoutes(): Hono<SessionRouteContextTypes> {
-  const botActivityRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    botActivityRoutes,
-    BOT_ACTIVITY_MOUNT_PATH,
+export function registerBotActivityRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerRead(
     readBotActivityContract,
-    async ({ query }, context): Promise<ReadBotActivityResponse> => {
+    async ({ query }, session, context): Promise<ReadBotActivityResponse> => {
       const [firstBoundIssue, ...otherBoundIssues] = findReadBoundIssues(query);
       if (firstBoundIssue !== undefined) {
         return {
@@ -38,7 +29,7 @@ export function createBotActivityRoutes(): Hono<SessionRouteContextTypes> {
           body: { reason: INVALID_REQUEST_REASON, issues: [firstBoundIssue, ...otherBoundIssues] },
         };
       }
-      const result = await context.get('emulationSession').botActivity.readEntries({
+      const result = await session.botActivity.readEntries({
         after: query.after,
         before: query.before,
         filter: toBotActivityFilter(query),
@@ -58,8 +49,6 @@ export function createBotActivityRoutes(): Hono<SessionRouteContextTypes> {
       };
     },
   );
-
-  return botActivityRoutes;
 }
 
 /**

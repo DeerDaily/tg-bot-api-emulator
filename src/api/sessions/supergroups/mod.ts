@@ -1,32 +1,22 @@
-import { Hono } from 'hono';
-
 import { expireSupergroupMemberRestrictionContract } from '../../contracts/supergroup_administration.ts';
 import {
   expireChatInviteLinkContract,
   expireJoinRequesterContactContract,
 } from '../../contracts/supergroups.ts';
 import { INVITE_LINK_PREFIX } from '../../../types/chat_invite_link.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { presentChatInviteLinkUsage, presentChatJoinRequest } from '../invite_link_presentation.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-
-/** Where the supergroup routes are mounted within the server, as a contract path template. */
-const SUPERGROUP_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/supergroups';
 
 /**
  * Routes that control supergroups' time, which the emulator does not let pass by itself: a test
  * makes a temporary restriction's end, an invite link's expiry date, or the end of a join
  * request's contact window arrive when it chooses.
  */
-export function createSupergroupRoutes(): Hono<SessionRouteContextTypes> {
-  const supergroupRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    supergroupRoutes,
-    SUPERGROUP_COLLECTION_MOUNT_PATH,
+export function registerSupergroupRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     expireSupergroupMemberRestrictionContract,
-    ({ params: { chatId, userId } }, context) => {
-      const { sharedChatAdministration, botMessageViews } = context.get('emulationSession');
+    ({ params: { chatId, userId } }, session) => {
+      const { sharedChatAdministration, botMessageViews } = session;
       const result = sharedChatAdministration.expireRestriction({ chatId, memberId: userId });
       if (!result.expired) {
         return result.reason === 'restriction_not_temporary'
@@ -50,12 +40,10 @@ export function createSupergroupRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    supergroupRoutes,
-    SUPERGROUP_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     expireChatInviteLinkContract,
-    ({ params: { chatId, inviteLinkHash } }, context) => {
-      const result = context.get('emulationSession').chatAdmission.expireInviteLink({
+    ({ params: { chatId, inviteLinkHash } }, session) => {
+      const result = session.chatAdmission.expireInviteLink({
         chatId,
         inviteLinkUrl: `${INVITE_LINK_PREFIX}${inviteLinkHash}`,
       });
@@ -68,15 +56,10 @@ export function createSupergroupRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    supergroupRoutes,
-    SUPERGROUP_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     expireJoinRequesterContactContract,
-    ({ params: { chatId, userId } }, context) => {
-      const result = context.get('emulationSession').chatAdmission.expireJoinRequesterContact({
-        chatId,
-        userId,
-      });
+    ({ params: { chatId, userId } }, session) => {
+      const result = session.chatAdmission.expireJoinRequesterContact({ chatId, userId });
       if (result.expired) {
         return { status: 200, body: { join_request: presentChatJoinRequest(result.request) } };
       }
@@ -85,6 +68,4 @@ export function createSupergroupRoutes(): Hono<SessionRouteContextTypes> {
         : { status: 404, body: { reason: result.reason } };
     },
   );
-
-  return supergroupRoutes;
 }

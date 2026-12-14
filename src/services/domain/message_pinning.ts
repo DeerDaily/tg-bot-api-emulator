@@ -20,6 +20,7 @@ import {
   type SupergroupAccessPredicates,
   type SupergroupIdentityPolicy,
 } from '../../types/chat_policy.ts';
+import type { TransactionalRunner } from '../../transactions/session/session_transactions.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type {
@@ -324,10 +325,7 @@ type SupergroupPinningPolicy =
   & ChatMessageLookup<SupergroupChatKey, SupergroupMessage>;
 
 /** The session's transactions, in which each change of a chat's pins runs. */
-interface MessagePinningTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-}
+type MessagePinningTransactions = TransactionalRunner;
 
 interface MessagePinningServiceDependencies {
   readonly accounts: AccountLookup;

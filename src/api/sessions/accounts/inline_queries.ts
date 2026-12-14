@@ -1,5 +1,4 @@
 import { viewPrivateChatMessageForBot } from './chat_message_view.ts';
-import { Hono } from 'hono';
 import { basePath } from 'hono/route';
 
 import {
@@ -19,28 +18,19 @@ import type {
   InlineQueryResult,
   InlineQueryResultsButton,
 } from '../../../types/inline_query.ts';
-import { SESSION_NOT_FOUND_REASON } from '../../control_error_response.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 
 type SendInlineQueryBody = DecodedControlRequest<typeof sendInlineQueryContract>['body'];
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
 
 /**
  * Routes through which an account sends inline queries to inline bots, reads them with the bot's
  * answer, and sends a result it chooses.
  */
-export function createInlineQueryRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerInlineQueryRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     sendInlineQueryContract,
-    ({ params: { accountId }, body }, context) => {
-      const result = context.get('emulationSession').inlineQueries.sendInlineQuery({
+    ({ params: { accountId }, body }, session, context) => {
+      const result = session.inlineQueries.sendInlineQuery({
         fromAccountId: accountId,
         botId: body.bot_id,
         chat: body.chat,
@@ -54,19 +44,19 @@ export function createInlineQueryRoutes(): Hono<SessionRouteContextTypes> {
       return {
         status: 201,
         headers: {
-          Location: `${basePath(context)}/${accountId}/inline-queries/${result.inlineQuery.id}`,
+          Location: `${
+            basePath(context)
+          }/${session.id}/accounts/${accountId}/inline-queries/${result.inlineQuery.id}`,
         },
         body: { inline_query: presentInlineQueryForAccount(result.inlineQuery) },
       };
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerRead(
     getInlineQueryContract,
-    ({ params: { accountId, inlineQueryId } }, context) => {
-      const inlineQuery = context.get('emulationSession').inlineQueries.getAccountInlineQuery({
+    ({ params: { accountId, inlineQueryId } }, session) => {
+      const inlineQuery = session.inlineQueries.getAccountInlineQuery({
         accountId,
         inlineQueryId,
       });
@@ -76,18 +66,23 @@ export function createInlineQueryRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
-    chooseInlineQueryResultContract,
-    async ({ params: { accountId, inlineQueryId }, body: { result_id } }, context) => {
-      const { inlineQueries, botMessageViews } = context.get('emulationSession');
-      const result = await inlineQueries.chooseInlineQueryResult({
+  registrar.registerPreparedAction(chooseInlineQueryResultContract, {
+    prepare: async (
+      { params: { accountId, inlineQueryId }, body: { result_id } },
+      session,
+      _context,
+      signal,
+    ) => ({
+      accountId,
+      choice: await session.inlineQueries.prepareInlineQueryResultChoice({
         accountId,
         inlineQueryId,
         resultId: result_id,
-        signal: context.req.raw.signal,
-      });
+        signal,
+      }),
+    }),
+    execute: ({ accountId, choice }, { inlineQueries, botMessageViews }) => {
+      const result = inlineQueries.commitInlineQueryResultChoice(choice);
       if (!result.chosen) {
         return refuseInlineQueryResultChoice(result.reason);
       }
@@ -102,9 +97,7 @@ export function createInlineQueryRoutes(): Hono<SessionRouteContextTypes> {
           body: { message: viewPrivateChatMessageForBot(botMessageViews, message) },
         };
     },
-  );
-
-  return accountRoutes;
+  });
 }
 
 /**
@@ -150,18 +143,15 @@ function refuseInlineQuerySending(
  * no longer a member of the supergroup, or one that may not use inline bots or send the result's
  * content there, is forbidden; a query without an answer, or a bot the account blocks, conflicts
  * with sending it; and media the result names by URL that the emulated web does not serve fails as
- * a bad gateway, while media it serves that is not of the result's kind cannot be processed. A
- * session that ended during the download answers as one that does not exist.
+ * a bad gateway, while media it serves that is not of the result's kind cannot be processed.
  */
 function refuseInlineQueryResultChoice(
   reason: Extract<
-    Awaited<ReturnType<EmulationSession['inlineQueries']['chooseInlineQueryResult']>>,
+    ReturnType<EmulationSession['inlineQueries']['commitInlineQueryResultChoice']>,
     { readonly chosen: false }
   >['reason'],
 ): ControlOperationRefusal<typeof chooseInlineQueryResultContract> {
   switch (reason) {
-    case 'session_ended':
-      return { status: 404, body: { reason: SESSION_NOT_FOUND_REASON } };
     case 'inline_query_not_found':
       return { status: 404, body: { reason } };
     case 'result_not_found':

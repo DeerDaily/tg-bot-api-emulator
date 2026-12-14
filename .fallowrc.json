@@ -3,6 +3,7 @@
   "entry": [
     "clients/typescript/in_process/mod.ts",
     "clients/typescript/mod.ts",
+    "docs/clients/typescript/bot_fixture.ts",
     "src/main.ts",
     "tests/domain_service_boundary_types.ts",
     "tests/support/openapi_conformance/coverage_report.ts"
@@ -193,6 +194,18 @@
         "patterns": [
           "clients/typescript/**/*.ts"
         ]
+      },
+      {
+        "name": "repository-tests",
+        "patterns": [
+          "tests/**/*.ts"
+        ]
+      },
+      {
+        "name": "docs-examples",
+        "patterns": [
+          "docs/**/*.ts"
+        ]
       }
     ],
     "rules": [
@@ -339,7 +352,8 @@
           "repositories/shared_chat",
           "repositories/chat_invite_link",
           "repositories/telegram_identity",
-          "session-timing"
+          "session-timing",
+          "session-transactions"
         ]
       },
       {
@@ -361,7 +375,8 @@
           "domain"
         ],
         "allowTypeOnly": [
-          "session-timing"
+          "session-timing",
+          "session-transactions"
         ]
       },
       {
@@ -371,6 +386,7 @@
         ],
         "allowTypeOnly": [
           "session-timing",
+          "session-transactions",
           "protocol"
         ]
       },
@@ -380,6 +396,7 @@
           "domain"
         ],
         "allowTypeOnly": [
+          "session-transactions",
           "update-polling",
           "webhook-delivery"
         ]
@@ -495,14 +512,18 @@
           "transport",
           "typescript-client"
         ]
+      },
+      {
+        "from": "docs-examples",
+        "allow": [
+          "typescript-client",
+          "in-process-emulator"
+        ]
       }
     ],
     "coverage": {
       "requireAllFiles": true,
-      "allowUnmatched": [
-        "tests/**",
-        "docs/**"
-      ]
+      "allowUnmatched": []
     }
   }
 }

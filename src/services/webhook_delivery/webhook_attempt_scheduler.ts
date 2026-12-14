@@ -9,6 +9,7 @@ import {
 } from '../../types/bot_webhook.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
 import type { Scheduler } from '../../timing/session/session_timing.ts';
+import type { PublicationEffectTransactions } from '../../transactions/session/session_transactions.ts';
 
 /**
  * How long a webhook may take to answer an update under automatic scheduling. Telegram's webhook
@@ -35,15 +36,10 @@ interface WebhookAttemptStore {
   clearPendingExpiry(attemptId: number): void;
 }
 
-interface WebhookAttemptTransactions {
-  /** Runs an irreversible delivery trigger only after the enclosing transaction publishes. */
-  runAfterPublication(effect: () => void): void;
-}
-
 interface WebhookAttemptSchedulerDependencies {
   readonly bots: BotLookup;
   readonly attempts: WebhookAttemptStore;
-  readonly transactions: WebhookAttemptTransactions;
+  readonly transactions: PublicationEffectTransactions;
   /**
    * How long an automatically scheduled attempt may take before its deadline arrives, which is
    * `WEBHOOK_ATTEMPT_TIMEOUT_MILLISECONDS` outside tests.
@@ -153,7 +149,7 @@ interface OpenWebhookAttempt {
 export class WebhookAttemptScheduler {
   readonly #bots: BotLookup;
   readonly #attempts: WebhookAttemptStore;
-  readonly #transactions: WebhookAttemptTransactions;
+  readonly #transactions: PublicationEffectTransactions;
   readonly #attemptTimeoutMilliseconds: number;
   readonly #scheduler: Scheduler;
   readonly #openAttemptsById = new Map<number, OpenWebhookAttempt>();

@@ -1,30 +1,25 @@
-import { Hono } from 'hono';
 import { basePath } from 'hono/route';
 
 import { createAccountContract } from '../../contracts/accounts.ts';
 import type { ControlOperationResponse } from '../../contracts/operation_contract.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
 import type { VirtualAccountProfile } from '../../../types/virtual_account.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
-import { createBlockedBotRoutes } from './blocked_bots.ts';
-import { createCallbackQueryRoutes } from './callback_queries.ts';
-import { createChatActionRoutes } from './chat_actions.ts';
-import { createCheckoutRoutes } from './checkouts.ts';
-import { createConversationReadRoutes } from './conversation_reads.ts';
-import { createInlineQueryRoutes } from './inline_queries.ts';
-import { createMessageDraftRoutes } from './message_drafts.ts';
-import { createMessageReactionRoutes } from './message_reactions.ts';
-import { createMessageRoutes } from './messages.ts';
-import { createPinnedMessageRoutes } from './pinned_messages.ts';
-import { createPollAnswerRoutes } from './poll_answers.ts';
-import { createPollClosureRoutes } from './poll_closures.ts';
-import { createReplyKeyboardPressRoutes } from './reply_keyboard_presses.ts';
-import { createSupergroupAdministrationRoutes } from './supergroup_administration.ts';
-import { createSupergroupMembershipRoutes } from './supergroup_membership.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
+import { registerBlockedBotRoutes } from './blocked_bots.ts';
+import { registerCallbackQueryRoutes } from './callback_queries.ts';
+import { registerChatActionRoutes } from './chat_actions.ts';
+import { registerCheckoutRoutes } from './checkouts.ts';
+import { registerConversationReadRoutes } from './conversation_reads.ts';
+import { registerInlineQueryRoutes } from './inline_queries.ts';
+import { registerMessageDraftRoutes } from './message_drafts.ts';
+import { registerMessageReactionRoutes } from './message_reactions.ts';
+import { registerMessageRoutes } from './messages.ts';
+import { registerPinnedMessageRoutes } from './pinned_messages.ts';
+import { registerPollAnswerRoutes } from './poll_answers.ts';
+import { registerPollClosureRoutes } from './poll_closures.ts';
+import { registerReplyKeyboardPressRoutes } from './reply_keyboard_presses.ts';
+import { registerSupergroupAdministrationRoutes } from './supergroup_administration.ts';
+import { registerSupergroupMembershipRoutes } from './supergroup_membership.ts';
 
 type AccountCreationResponse = ControlOperationResponse<typeof createAccountContract>;
 
@@ -34,15 +29,11 @@ type AccountCreationResponse = ControlOperationResponse<typeof createAccountCont
  * sees them, which differs from what other members see only in the `file_id` of a file and the
  * legacy `new_chat_member` of a service message.
  */
-export function createAccountRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerAccountRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     createAccountContract,
-    ({ body }, context) => {
-      const result = context.get('emulationSession').virtualUsers.createAccount({
+    ({ body }, session, context) => {
+      const result = session.virtualUsers.createAccount({
         first_name: body.first_name,
         ...(body.last_name === undefined ? {} : { last_name: body.last_name }),
         ...(body.username === undefined ? {} : { username: body.username }),
@@ -55,29 +46,29 @@ export function createAccountRoutes(): Hono<SessionRouteContextTypes> {
       }
       return {
         status: 201,
-        headers: { Location: `${basePath(context)}/${result.account.profile.id}` },
+        headers: {
+          Location: `${basePath(context)}/${session.id}/accounts/${result.account.profile.id}`,
+        },
         body: { account: presentAccountProfile(result.account.profile) },
       };
     },
   );
 
-  accountRoutes.route('/', createMessageRoutes());
-  accountRoutes.route('/', createSupergroupMembershipRoutes());
-  accountRoutes.route('/', createSupergroupAdministrationRoutes());
-  accountRoutes.route('/', createConversationReadRoutes());
-  accountRoutes.route('/', createChatActionRoutes());
-  accountRoutes.route('/', createMessageDraftRoutes());
-  accountRoutes.route('/', createPinnedMessageRoutes());
-  accountRoutes.route('/', createBlockedBotRoutes());
-  accountRoutes.route('/', createReplyKeyboardPressRoutes());
-  accountRoutes.route('/', createCallbackQueryRoutes());
-  accountRoutes.route('/', createPollAnswerRoutes());
-  accountRoutes.route('/', createPollClosureRoutes());
-  accountRoutes.route('/', createMessageReactionRoutes());
-  accountRoutes.route('/', createInlineQueryRoutes());
-  accountRoutes.route('/', createCheckoutRoutes());
-
-  return accountRoutes;
+  registerMessageRoutes(registrar);
+  registerSupergroupMembershipRoutes(registrar);
+  registerSupergroupAdministrationRoutes(registrar);
+  registerConversationReadRoutes(registrar);
+  registerChatActionRoutes(registrar);
+  registerMessageDraftRoutes(registrar);
+  registerPinnedMessageRoutes(registrar);
+  registerBlockedBotRoutes(registrar);
+  registerReplyKeyboardPressRoutes(registrar);
+  registerCallbackQueryRoutes(registrar);
+  registerPollAnswerRoutes(registrar);
+  registerPollClosureRoutes(registrar);
+  registerMessageReactionRoutes(registrar);
+  registerInlineQueryRoutes(registrar);
+  registerCheckoutRoutes(registrar);
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import {
   checkPollAnswer,
   getVoterAnswer,
@@ -89,11 +89,7 @@ interface PollStore {
 }
 
 /** The session's transactions: each command runs in one, and emits its event into it. */
-interface PollTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type PollTransactions = EventEmittingTransactions;
 
 interface PollServiceDependencies {
   readonly accountChatMessages: AccountChatMessageReader;

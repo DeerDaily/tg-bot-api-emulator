@@ -16,6 +16,7 @@ import {
   defineControlOperation,
 } from '../src/api/contracts/operation_contract.ts';
 import { createSessionContract, deleteSessionContract } from '../src/api/contracts/sessions.ts';
+import { composeEmulationApi } from '../src/api/mod.ts';
 import { listBotApiMethodNames } from '../src/api/sessions/bot_api/method_catalogue.ts';
 import { QUEUEABLE_SERVER_ERROR_CODES } from '../src/protocol/bot_control.ts';
 import { findContractDrift } from './support/control_contract_consistency/contract_drift.ts';
@@ -52,6 +53,90 @@ Deno.test('Discovered control contracts match every documented control operation
     documentedControlOps.map(summarizeDocumented).sort(),
     'Expected src/api/contracts/*.ts to declare the exact set of OpenAPI control operations',
   );
+});
+
+Deno.test('Composed emulation API mounts every discovered control contract and routes each session path to requireSession', async () => {
+  const { api, registeredOperations } = composeEmulationApi({
+    sessionLifecycle: {
+      createSession: () => {
+        throw new Error('The reachability probe creates no session');
+      },
+      endSession: () => false,
+      getSessionById: () => undefined,
+    },
+    publicOrigin: 'http://emulator.test',
+  });
+  const summarizeContract = (contract: ControlOperationContract) =>
+    `${contract.operationId} (${contract.method} ${contract.path})`;
+
+  assertEquals(
+    registeredOperations.map(summarizeContract).sort(),
+    CONTROL_OPERATION_CONTRACTS.map(summarizeContract).sort(),
+    'Expected composeEmulationApi() to mount the exact set of discovered control contracts',
+  );
+
+  // Every session-scoped contract must reach requireSession (404 session_not_found), never 404 route_not_found.
+  const sessionContracts = CONTROL_OPERATION_CONTRACTS.filter((contract) =>
+    contract.path.startsWith('/sessions/{sessionId}/')
+  );
+  const reachabilityProblems: string[] = [];
+  for (const contract of sessionContracts) {
+    const concretePath = contract.path
+      .replace('{sessionId}', 'missing-session')
+      .replace(/\{[^{}]+\}/g, '1');
+    const response = await api.request(concretePath, { method: contract.method });
+    const rawBody = await response.text();
+    let parsedReason: unknown;
+    try {
+      parsedReason = (JSON.parse(rawBody) as { readonly reason?: unknown }).reason;
+    } catch {
+      reachabilityProblems.push(
+        `${contract.operationId} (${contract.method} ${concretePath}): expected JSON 404 session_not_found, got ${response.status} non-JSON body ${
+          JSON.stringify(rawBody)
+        }`,
+      );
+      continue;
+    }
+    if (response.status !== 404 || parsedReason !== 'session_not_found') {
+      reachabilityProblems.push(
+        `${contract.operationId} (${contract.method} ${concretePath}): expected 404 session_not_found, got ${response.status} ${rawBody}`,
+      );
+    }
+  }
+  assertEquals(
+    reachabilityProblems,
+    [],
+    `Unreachable session control routes:\n${reachabilityProblems.join('\n')}`,
+  );
+
+  // Root routes are mounted and distinct from unmounted paths / wrong methods / trailing slashes.
+  const createSessionBadBody = await api.request('/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upload_profile: 'invalid' }),
+  });
+  assertEquals(createSessionBadBody.status, 400);
+  assertEquals((await createSessionBadBody.json()).reason, 'invalid_request');
+
+  const deleteMissingSession = await api.request('/sessions/missing-session', { method: 'DELETE' });
+  assertEquals(deleteMissingSession.status, 404);
+  assertEquals(await deleteMissingSession.json(), { reason: 'session_not_found' });
+
+  for (
+    const [method, path] of [
+      ['DELETE', '/sessions'],
+      ['GET', '/sessions/missing-session/nonexistent'],
+      ['GET', '/sessions/missing-session/accounts/1/unknown'],
+      ['POST', '/sessions/missing-session/accounts/'],
+    ] as const
+  ) {
+    const response = await api.request(path, { method });
+    assertEquals(
+      [response.status, await response.json()],
+      [404, { reason: 'route_not_found' }],
+      `Expected ${method} ${path} to answer 404 route_not_found`,
+    );
+  }
 });
 
 Deno.test('Every implemented Bot API method has a POST OpenAPI entry documenting 429 and all queueable server errors', () => {

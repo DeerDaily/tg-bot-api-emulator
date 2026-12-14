@@ -1,4 +1,4 @@
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import type { MessageDraft, WrittenMessageDraft } from '../../types/message_draft.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
@@ -58,11 +58,7 @@ interface MessageDraftStore {
 }
 
 /** The session's transactions: stopping a draft runs in one, and emits its event into it. */
-interface MessageDraftTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type MessageDraftTransactions = EventEmittingTransactions;
 
 interface MessageDraftServiceDependencies {
   readonly accounts: AccountLookup;

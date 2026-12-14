@@ -21,6 +21,10 @@ export const CHAT_PERMISSIONS = [
   'can_manage_topics',
 ] as const;
 
+/**
+ * A permission a supergroup grants its members, by the Bot API's `ChatPermissions` name.
+ * `can_send_media_messages`, which the Bot API derives from the media permissions, is none.
+ */
 export type ChatPermission = typeof CHAT_PERMISSIONS[number];
 
 /**
@@ -44,6 +48,10 @@ export const SUPERGROUP_ADMINISTRATOR_RIGHTS = [
   'can_send_welcome_messages',
 ] as const;
 
+/**
+ * A supergroup administrator right, by the Bot API's name. Any right includes `can_manage_chat`,
+ * as on Telegram.
+ */
 export type SupergroupAdministratorRight = typeof SUPERGROUP_ADMINISTRATOR_RIGHTS[number];
 
 /** The most characters of an administrator's custom title, counted by code point. */

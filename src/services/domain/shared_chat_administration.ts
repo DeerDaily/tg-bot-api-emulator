@@ -18,7 +18,7 @@ import {
   cleanName,
   stripEmptyCharacters,
 } from '../../text_entities/input_string.ts';
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import type { ChatInviteLink } from '../../types/chat_invite_link.ts';
 import {
   type AdministratorMembership,
@@ -717,11 +717,7 @@ type SharedChatStore =
  * The session's transactions: each command of chat administration runs in one, and emits its
  * events into it.
  */
-interface SharedChatAdministrationTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type SharedChatAdministrationTransactions = EventEmittingTransactions;
 
 interface SupergroupServiceMessageRecorder {
   recordSupergroupServiceMessage(input: {

@@ -529,6 +529,29 @@ Deno.test('a grammY bot approves a checkout in its webhook response', async () =
   }
 });
 
+Deno.test('submitting a checkout returns a Location pointing to the created attempt', async () => {
+  await using fixture = await createCheckoutFixture();
+  const { emulator, session, ada, shopChat, invoiceMessageId } = fixture;
+
+  const response = await emulator.request(
+    `/sessions/${session.id}/accounts/${ada.id}/checkout-attempts`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat: shopChat, message_id: invoiceMessageId }),
+    },
+  );
+  assertEquals(response.status, 201);
+  const { checkout_attempt: attempt } = await response.json();
+  const expectedLocation =
+    `/sessions/${session.id}/accounts/${ada.id}/checkout-attempts/${attempt.id}`;
+  assertEquals(response.headers.get('Location'), expectedLocation);
+
+  const fetched = await emulator.request(expectedLocation);
+  assertEquals(fetched.status, 200);
+  assertEquals(await fetched.json(), { checkout_attempt: attempt });
+});
+
 /** Waits for the bot's answer to the query, which its handler sends after the checkout. */
 function waitForAnswer(
   session: EmulationSessionClient,

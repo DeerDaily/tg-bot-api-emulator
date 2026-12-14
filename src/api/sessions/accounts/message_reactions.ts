@@ -1,18 +1,12 @@
-import { Hono } from 'hono';
-
 import {
   getSupergroupMessageReactionsContract,
   removeSupergroupAccountMessageReactionContract,
   setSupergroupAccountMessageReactionContract,
 } from '../../contracts/message_reactions.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { refuseSupergroupRequest } from './chat_access_refusals.ts';
 import { viewSupergroupChatMessageForAccount } from './chat_message_view.ts';
-
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
 
 type MessageReactions = EmulationSession['messageReactions'];
 
@@ -20,15 +14,11 @@ type MessageReactions = EmulationSession['messageReactions'];
  * Routes through which an account reads the reactions to a supergroup message, and sets or removes
  * its own reactions to it.
  */
-export function createMessageReactionRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerMessageReactionRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerRead(
     getSupergroupMessageReactionsContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const { messageReactions, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId, messageId } }, session) => {
+      const { messageReactions, botMessageViews } = session;
       const result = messageReactions.getAccountMessageReactions({ accountId, chatId, messageId });
       if (!result.found) {
         return refuseSupergroupRequest(result.reason);
@@ -40,12 +30,10 @@ export function createMessageReactionRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     setSupergroupAccountMessageReactionContract,
-    ({ params: { accountId, chatId, messageId }, body: { reaction } }, context) => {
-      const { messageReactions, botMessageViews } = context.get('emulationSession');
+    ({ params: { accountId, chatId, messageId }, body: { reaction } }, session) => {
+      const { messageReactions, botMessageViews } = session;
       const result = messageReactions.setAccountMessageReaction({
         accountId,
         chatId,
@@ -62,12 +50,10 @@ export function createMessageReactionRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     removeSupergroupAccountMessageReactionContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const result = context.get('emulationSession').messageReactions.setAccountMessageReaction({
+    ({ params: { accountId, chatId, messageId } }, session) => {
+      const result = session.messageReactions.setAccountMessageReaction({
         accountId,
         chatId,
         messageId,
@@ -84,8 +70,6 @@ export function createMessageReactionRoutes(): Hono<SessionRouteContextTypes> {
       return refusal;
     },
   );
-
-  return accountRoutes;
 }
 
 /** A message's reactions, with the message that holds them. */

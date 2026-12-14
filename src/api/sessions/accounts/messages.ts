@@ -1,5 +1,4 @@
 import { viewPrivateChatMessageForBot } from './chat_message_view.ts';
-import { Hono } from 'hono';
 
 import {
   deleteAccountMessageContract,
@@ -17,8 +16,7 @@ import type {
   DecodedControlRequest,
 } from '../../contracts/operation_contract.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import {
   type AccountMessageEntitiesReading,
   readAccountMessageEntities,
@@ -31,26 +29,19 @@ import {
   readAccountMessageDraft,
 } from './account_message_input.ts';
 
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
-
 type MessageSending = EmulationSession['messageSending'];
 
 /**
  * Routes through which an account sends messages and albums to its chats, forwards messages, and
  * edits and deletes its messages.
  */
-export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerMessageRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     sendAccountMessageContract,
-    ({ params: { accountId }, body }, context) => {
-      const { messageSending, messageForwarding, botMessageViews, mediaFiles } = context.get(
-        'emulationSession',
-      );
+    (
+      { params: { accountId }, body },
+      { messageSending, messageForwarding, botMessageViews, mediaFiles },
+    ) => {
       if ('forward' in body) {
         const { to, forward } = body;
         const result = messageForwarding.forwardAccountMessage({
@@ -115,12 +106,9 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     sendAccountMediaGroupContract,
-    ({ params: { accountId }, body }, context) => {
-      const { messageSending, botMessageViews, mediaFiles } = context.get('emulationSession');
+    ({ params: { accountId }, body }, { messageSending, botMessageViews, mediaFiles }) => {
       const draftsReading = readAccountAlbumDrafts(body);
       if (!draftsReading.read) {
         return {
@@ -174,11 +162,9 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     editSupergroupAccountMessageContract,
-    ({ params: { accountId, chatId, messageId }, body }, context) => {
+    ({ params: { accountId, chatId, messageId }, body }, { messageEditing, botMessageViews }) => {
       const editReading = readMessageEditRequest(body);
       if (!editReading.read) {
         return {
@@ -186,7 +172,6 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
           body: { reason: INVALID_REQUEST_REASON, issues: [editReading.issue] },
         };
       }
-      const { messageEditing, botMessageViews } = context.get('emulationSession');
       const result = messageEditing.editAccountSupergroupMessage({
         fromAccountId: accountId,
         chat: { type: 'supergroup', chatId },
@@ -204,12 +189,10 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
   );
 
   // The account deletes the message for every member, as Telegram's clients do.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     deleteSupergroupAccountMessageContract,
-    ({ params: { accountId, chatId, messageId } }, context) => {
-      const result = context.get('emulationSession').messageDeletion
+    ({ params: { accountId, chatId, messageId } }, session) => {
+      const result = session.messageDeletion
         .deleteAccountSupergroupMessage({
           fromAccountId: accountId,
           chat: { type: 'supergroup', chatId },
@@ -228,11 +211,9 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
     },
   );
 
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     editAccountMessageContract,
-    ({ params: { accountId, botId, messageId }, body }, context) => {
+    ({ params: { accountId, botId, messageId }, body }, { messageEditing, botMessageViews }) => {
       const editReading = readMessageEditRequest(body);
       if (!editReading.read) {
         return {
@@ -240,7 +221,6 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
           body: { reason: INVALID_REQUEST_REASON, issues: [editReading.issue] },
         };
       }
-      const { messageEditing, botMessageViews } = context.get('emulationSession');
       const result = messageEditing.editAccountPrivateChatMessage({
         fromAccountId: accountId,
         chat: { type: 'private', peerId: botId },
@@ -258,12 +238,10 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
   );
 
   // The account deletes the message for both participants, as Telegram's clients can.
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+  registrar.registerAction(
     deleteAccountMessageContract,
-    ({ params: { accountId, botId, messageId } }, context) => {
-      const result = context.get('emulationSession').messageDeletion
+    ({ params: { accountId, botId, messageId } }, session) => {
+      const result = session.messageDeletion
         .deleteAccountPrivateChatMessage({
           fromAccountId: accountId,
           chat: { type: 'private', peerId: botId },
@@ -272,8 +250,6 @@ export function createMessageRoutes(): Hono<SessionRouteContextTypes> {
       return result.deleted ? { status: 204 } : { status: 404, body: { reason: result.reason } };
     },
   );
-
-  return accountRoutes;
 }
 
 type AccountMessageEdit = Parameters<

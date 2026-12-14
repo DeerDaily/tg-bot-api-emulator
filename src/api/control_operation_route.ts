@@ -1,12 +1,14 @@
 /**
  * Registers control routes from their operations' contracts: the route's method and path come from
  * the contract, the request is decoded by its wire schemas, the handler's response is typed by the
- * responses it declares, and a success carries the action receipt the contract declares.
+ * responses it declares, and each action's execution lifecycle is declared explicitly rather than
+ * inferred from whether a handler happens to be `async`.
  */
-import type { Context, Hono } from 'hono';
+import type { Context, Hono, MiddlewareHandler } from 'hono';
 
 import {
   type ControlOperationContract,
+  type ControlOperationRefusal,
   type ControlOperationResponse,
   type DecodedControlRequest,
   readPathPlaceholders,
@@ -33,15 +35,71 @@ import type { ControlRequestInputReading } from './sessions/control_request_inpu
 import { readJsonRequestBody } from './sessions/json_request_body.ts';
 import type { SessionRouteContextTypes } from './sessions/session_route_context_types.ts';
 
-/**
- * Answers a decoded request with one of the responses its operation declares. A route answers
- * the refusals that other parts of the server give, such as a missing session's, only when it
- * finds them itself.
- */
-type ControlOperationHandler<Contract extends ControlOperationContract> = (
+/** A control operation served outside a session (e.g. session creation or deletion). */
+type RootControlOperationContract = ControlOperationContract & {
+  readonly success: { readonly actionReceipt?: 'session_creation' | undefined };
+};
+
+/** A read-only session control operation (`GET` without an action receipt). */
+type SessionReadContract = ControlOperationContract & {
+  readonly method: 'GET';
+  readonly success: { readonly actionReceipt?: undefined };
+};
+
+/** A session-scoped acting control operation whose success carries a `before_action` receipt. */
+type SessionActionContract = ControlOperationContract & {
+  readonly success: { readonly actionReceipt: 'before_action' };
+};
+
+type RootControlOperationHandler<Contract extends RootControlOperationContract> = (
   request: DecodedControlRequest<Contract>,
+  context: Context,
+) => ControlOperationResponse<Contract> | Promise<ControlOperationResponse<Contract>>;
+
+type SessionReadHandler<Contract extends SessionReadContract> = (
+  request: DecodedControlRequest<Contract>,
+  session: EmulationSession,
   context: Context<SessionRouteContextTypes>,
 ) => ControlOperationResponse<Contract> | Promise<ControlOperationResponse<Contract>>;
+
+/** Synchronous acting handler executed inside `session.transactions.execute`. */
+type SessionSyncActionHandler<Contract extends SessionActionContract> = (
+  request: DecodedControlRequest<Contract>,
+  session: EmulationSession,
+  context: Context<SessionRouteContextTypes>,
+) => ControlOperationResponse<Contract>;
+
+/**
+ * Two-phase acting operation whose async read-only `prepare` runs before the commit transaction,
+ * followed by synchronous `execute` inside one `session.transactions.execute` commit boundary.
+ */
+interface SessionPreparedAction<Contract extends SessionActionContract, Prepared> {
+  readonly prepare: (
+    request: DecodedControlRequest<Contract>,
+    session: EmulationSession,
+    context: Context<SessionRouteContextTypes>,
+    signal: AbortSignal,
+  ) => Promise<Prepared>;
+  readonly execute: (
+    prepared: NoInfer<Prepared>,
+    session: EmulationSession,
+    context: Context<SessionRouteContextTypes>,
+  ) => ControlOperationResponse<Contract>;
+}
+
+/**
+ * Outcome of a synchronously admitted settling action: an immediate refusal (carrying no receipt
+ * and skipping settlement), or a read-only `settle` callback awaited strictly after publication.
+ */
+type SessionSettlingActionOutcome<Contract extends SessionActionContract> =
+  | ControlOperationRefusal<Contract>
+  | { readonly settle: () => Promise<ControlOperationResponse<Contract>> };
+
+type SessionSettlingActionHandler<Contract extends SessionActionContract> = (
+  request: DecodedControlRequest<Contract>,
+  session: EmulationSession,
+  context: Context<SessionRouteContextTypes>,
+) => SessionSettlingActionOutcome<Contract>;
 
 /** A response as the route serializes it, whichever operation's it is. */
 interface SerializableResponse {
@@ -51,78 +109,246 @@ interface SerializableResponse {
   readonly mediaType?: string;
   /** The session a success created, which its receipt names when the contract says so. */
   readonly createdSessionId?: string;
+  readonly then?: never;
 }
+
+type SerializableSettlingOutcome =
+  | SerializableResponse
+  | {
+    readonly settle: () => Promise<SerializableResponse>;
+    readonly then?: never;
+  };
 
 /** The media type of a JSON body, as control routes answer with it. */
 const JSON_MEDIA_TYPE = 'application/json';
 
 /**
- * Registers `contract`'s operation on `routes`, which serve the path template `mountPath` within
- * the server, such as `/sessions/{sessionId}/bots`. A request whose path parameters, query, or
- * body break the contract is answered with `400` and its issues, before `handle` is called.
- *
- * A receipt captured `before_action` is the head of the request's session's bot activity log just
- * before `handle` is called, in the same synchronous step, so a handler that executes its action
- * before it first waits gives its effects no chance to be recorded before the receipt. A handler
- * that waits first still answers with a receipt that its effects follow, only an earlier one.
- *
- * Such an acting operation's handler executes as a command of its session at its commit boundary:
- * in the same synchronous step as the session's commit gate is checked, so a session that ended
- * while the request was decoded refuses it, changes nothing, and answers as one that does not
- * exist. Its changes, and the views of them its answer shows, are one transaction published once
- * the handler returns; a handler that awaits executes only up to its first wait inside it, and
- * checks the session's commit gate itself before committing after a wait.
- *
- * @throws {Error} when the contract's path is not within `mountPath`, or a path or query parameter
- * takes a value that no parameter text writes.
+ * Tracks every control operation registered on an API instance, rejecting duplicate `operationId`s
+ * and duplicate `METHOD path` templates (including templates differing only in placeholder names).
  */
-export function registerControlOperation<Contract extends ControlOperationContract>(
+export class ControlRouteRegistry {
+  readonly #contracts: ControlOperationContract[] = [];
+  readonly #seenOperationIds = new Set<string>();
+  readonly #seenNormalizedRoutes = new Set<string>();
+
+  record(contract: ControlOperationContract): void {
+    if (this.#seenOperationIds.has(contract.operationId)) {
+      throw new Error(`Duplicate control operationId ${contract.operationId}`);
+    }
+    const routeKey = `${contract.method} ${normalizeRouteTemplate(contract.path)}`;
+    if (this.#seenNormalizedRoutes.has(routeKey)) {
+      throw new Error(
+        `Duplicate control route ${contract.method} ${contract.path} (${contract.operationId})`,
+      );
+    }
+    this.#seenOperationIds.add(contract.operationId);
+    this.#seenNormalizedRoutes.add(routeKey);
+    this.#contracts.push(contract);
+  }
+
+  listRegisteredOperations(): readonly ControlOperationContract[] {
+    return [...this.#contracts];
+  }
+}
+
+/** Registers root-level control operations served outside a session. */
+interface RootControlRegistrar {
+  register<Contract extends RootControlOperationContract>(
+    contract: Contract,
+    handle: NoInfer<RootControlOperationHandler<Contract>>,
+  ): void;
+}
+
+/**
+ * Registers session-scoped control operations with session-lookup middleware attached to each
+ * route and an explicit execution lifecycle for reads, synchronous actions, prepared actions, and
+ * settling actions.
+ */
+export interface SessionControlRegistrar {
+  registerRead<Contract extends SessionReadContract>(
+    contract: Contract,
+    handle: NoInfer<SessionReadHandler<Contract>>,
+  ): void;
+  registerAction<Contract extends SessionActionContract>(
+    contract: Contract,
+    handle: NoInfer<SessionSyncActionHandler<Contract>>,
+  ): void;
+  registerPreparedAction<Contract extends SessionActionContract, Prepared>(
+    contract: Contract,
+    action: SessionPreparedAction<Contract, Prepared>,
+  ): void;
+  registerSettlingAction<Contract extends SessionActionContract>(
+    contract: Contract,
+    handle: NoInfer<SessionSettlingActionHandler<Contract>>,
+  ): void;
+}
+
+/**
+ * Creates a registrar for root-level control operations mounted under `mountPath`, rejecting
+ * `before_action` contracts at compile time and duplicate operations at registration time.
+ */
+export function createRootControlRegistrar(
   routes: Hono<SessionRouteContextTypes>,
   mountPath: string,
-  contract: Contract,
-  handle: NoInfer<ControlOperationHandler<Contract>>,
-): void {
-  const parameterReaders: ParameterReaders = {
+  registry: ControlRouteRegistry = new ControlRouteRegistry(),
+): RootControlRegistrar {
+  return {
+    register<Contract extends RootControlOperationContract>(
+      contract: Contract,
+      handle: NoInfer<RootControlOperationHandler<Contract>>,
+    ): void {
+      assertRootOperationReceipt(contract);
+      const routePath = toRoutePath(contract, mountPath);
+      const parameterReaders = createParameterReaders(contract);
+      registry.record(contract);
+      routes.on(contract.method, routePath, async (context) => {
+        const request = await decodeControlRequest(contract, parameterReaders, context);
+        if (!request.valid) {
+          return invalidControlRequestResponse(context, request.issues);
+        }
+        const response: SerializableResponse = await handle(request.value, context);
+        return serializeControlResponse(contract, response, undefined);
+      });
+    },
+  };
+}
+
+/**
+ * Creates a registrar for session-scoped control operations mounted under `mountPath`. Every route
+ * registered through it runs `requireSession` before decoding and receives the resolved
+ * `EmulationSession` directly.
+ */
+export function createSessionControlRegistrar(
+  routes: Hono<SessionRouteContextTypes>,
+  mountPath: string,
+  requireSession: MiddlewareHandler<SessionRouteContextTypes>,
+  registry: ControlRouteRegistry = new ControlRouteRegistry(),
+): SessionControlRegistrar {
+  function registerSessionRoute<Contract extends ControlOperationContract>(
+    contract: Contract,
+    run: (
+      request: DecodedControlRequest<Contract>,
+      session: EmulationSession,
+      context: Context<SessionRouteContextTypes>,
+    ) => Response | Promise<Response>,
+  ): void {
+    const routePath = toRoutePath(contract, mountPath);
+    const parameterReaders = createParameterReaders(contract);
+    registry.record(contract);
+    routes.on(contract.method, routePath, requireSession, async (context) => {
+      const request = await decodeControlRequest(contract, parameterReaders, context);
+      if (!request.valid) {
+        return invalidControlRequestResponse(context, request.issues);
+      }
+      const session = readBoundSession(contract, context);
+      return await run(request.value, session, context);
+    });
+  }
+
+  return {
+    registerRead<Contract extends SessionReadContract>(
+      contract: Contract,
+      handle: NoInfer<SessionReadHandler<Contract>>,
+    ): void {
+      registerSessionRoute(contract, async (request, session, context) => {
+        const response: SerializableResponse = await handle(request, session, context);
+        return serializeControlResponse(contract, response, undefined);
+      });
+    },
+
+    registerAction<Contract extends SessionActionContract>(
+      contract: Contract,
+      handle: NoInfer<SessionSyncActionHandler<Contract>>,
+    ): void {
+      registerSessionRoute(contract, (request, session, context) => {
+        const receiptBeforeAction = captureActionReceipt(session);
+        const execution = session.transactions.execute(
+          (): SerializableResponse => handle(request, session, context),
+        );
+        if (!execution.executed) {
+          return sessionNotFoundResponse(context);
+        }
+        return serializeControlResponse(contract, execution.result, receiptBeforeAction);
+      });
+    },
+
+    registerPreparedAction<Contract extends SessionActionContract, Prepared>(
+      contract: Contract,
+      action: SessionPreparedAction<Contract, Prepared>,
+    ): void {
+      registerSessionRoute(contract, async (request, session, context) => {
+        if (!session.lifetime.admitsCommits) {
+          return sessionNotFoundResponse(context);
+        }
+        const receiptBeforeAction = captureActionReceipt(session);
+        const prepared = await action.prepare(
+          request,
+          session,
+          context,
+          session.lifetime.bind(context.req.raw.signal),
+        );
+        const execution = session.transactions.execute(
+          (): SerializableResponse => action.execute(prepared, session, context),
+        );
+        if (!execution.executed) {
+          return sessionNotFoundResponse(context);
+        }
+        return serializeControlResponse(contract, execution.result, receiptBeforeAction);
+      });
+    },
+
+    registerSettlingAction<Contract extends SessionActionContract>(
+      contract: Contract,
+      handle: NoInfer<SessionSettlingActionHandler<Contract>>,
+    ): void {
+      registerSessionRoute(contract, async (request, session, context) => {
+        const receiptBeforeAction = captureActionReceipt(session);
+        const execution = session.transactions.execute(
+          (): SerializableSettlingOutcome => handle(request, session, context),
+        );
+        if (!execution.executed) {
+          return sessionNotFoundResponse(context);
+        }
+        const response = 'settle' in execution.result
+          ? await execution.result.settle()
+          : execution.result;
+        return serializeControlResponse(contract, response, receiptBeforeAction);
+      });
+    },
+  };
+}
+
+function assertRootOperationReceipt(contract: ControlOperationContract): void {
+  if (contract.success.actionReceipt === 'before_action') {
+    throw new Error(`${contract.operationId} captures a receipt outside a session`);
+  }
+}
+
+function createParameterReaders(contract: ControlOperationContract): ParameterReaders {
+  return {
     path: contract.params === undefined
       ? undefined
       : createPathParameterReader(contract, contract.params),
     query: contract.query === undefined ? undefined : createQueryReader(contract, contract.query),
   };
-  routes.on(contract.method, toRoutePath(contract, mountPath), async (context) => {
-    const request = await decodeControlRequest(contract, parameterReaders, context);
-    if (!request.valid) {
-      return invalidControlRequestResponse(context, request.issues);
-    }
-    if (contract.success.actionReceipt !== 'before_action') {
-      const response: SerializableResponse = await handle(request.value, context);
-      return serializeControlResponse(contract, response, undefined);
-    }
-    const session = readActionSession(contract, context);
-    const receiptBeforeAction = captureActionReceipt(session);
-    const action = session.transactions.execute(() => handle(request.value, context));
-    if (!action.executed) {
-      return sessionNotFoundResponse(context);
-    }
-    const response: SerializableResponse = await action.result;
-    return serializeControlResponse(contract, response, receiptBeforeAction);
-  });
+}
+
+function normalizeRouteTemplate(path: string): string {
+  return path.replace(/\{[^{}]+\}/g, '{}');
 }
 
 /**
- * The session the request names, whose log a receipt captured before the action is in.
+ * The session bound by `requireSession` for a session-scoped route.
  *
- * @throws {Error} when the route is not served within a session, which only a contract that
- * declares such a receipt for a route outside one can make.
+ * @throws {Error} when `requireSession` did not bind a session on the route context.
  */
-function readActionSession(
+function readBoundSession(
   contract: ControlOperationContract,
   context: Context<SessionRouteContextTypes>,
 ): EmulationSession {
-  // The session routes' middleware sets the session for every route within one; Hono's types
-  // cannot tell that a route outside one, such as the session collection's, has none.
   const session: EmulationSession | undefined = context.get('emulationSession');
   if (session === undefined) {
-    throw new Error(`${contract.operationId} captures a receipt outside a session`);
+    throw new Error(`${contract.operationId} ran without a bound session`);
   }
   return session;
 }

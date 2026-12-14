@@ -1,5 +1,3 @@
-import { Hono } from 'hono';
-
 import { INVALID_REQUEST_REASON } from '../../contracts/control_errors.ts';
 import type {
   ControlOperationRefusal,
@@ -11,30 +9,22 @@ import {
   isSendableWebAppData,
   type ReplyKeyboardRequestAnswer,
 } from '../../../types/reply_interface.ts';
-import { registerControlOperation } from '../../control_operation_route.ts';
-import type { SessionRouteContextTypes } from '../session_route_context_types.ts';
+import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import {
   type AccountInputReading,
   readAccountLocation,
   readAccountPoll,
 } from './account_message_input.ts';
 
-/** Where the account routes are mounted within the server, as a contract path template. */
-const ACCOUNT_COLLECTION_MOUNT_PATH = '/sessions/{sessionId}/accounts';
-
 type ReplyInterfaces = EmulationSession['replyInterfaces'];
 type PressRequest = DecodedControlRequest<typeof pressReplyKeyboardButtonContract>['body'];
 type PressRefusal = ControlOperationRefusal<typeof pressReplyKeyboardButtonContract>;
 
 /** Routes through which an account presses the buttons of the reply keyboard a bot shows it. */
-export function createReplyKeyboardPressRoutes(): Hono<SessionRouteContextTypes> {
-  const accountRoutes = new Hono<SessionRouteContextTypes>();
-
-  registerControlOperation(
-    accountRoutes,
-    ACCOUNT_COLLECTION_MOUNT_PATH,
+export function registerReplyKeyboardPressRoutes(registrar: SessionControlRegistrar): void {
+  registrar.registerAction(
     pressReplyKeyboardButtonContract,
-    ({ params: { accountId }, body }, context) => {
+    ({ params: { accountId }, body }, { replyInterfaces, botMessageViews }) => {
       const answerReading = readPressAnswer(body);
       if (!answerReading.read) {
         return {
@@ -44,7 +34,6 @@ export function createReplyKeyboardPressRoutes(): Hono<SessionRouteContextTypes>
       }
       const answer = answerReading.value;
       const { chat, text } = body;
-      const { replyInterfaces, botMessageViews } = context.get('emulationSession');
       if (chat.type === 'supergroup') {
         // Only private chats show buttons with a request, so no supergroup button takes an answer.
         if (answer !== undefined) {
@@ -76,8 +65,6 @@ export function createReplyKeyboardPressRoutes(): Hono<SessionRouteContextTypes>
         : refusePrivatePress(result.reason);
     },
   );
-
-  return accountRoutes;
 }
 
 /**

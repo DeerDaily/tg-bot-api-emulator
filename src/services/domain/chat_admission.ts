@@ -1,3 +1,4 @@
+import type { EventEmittingTransactions } from '../../transactions/session/session_transactions.ts';
 import type {
   NewChatInviteLink,
   NewPrimaryChatInviteLink,
@@ -17,7 +18,6 @@ import {
   type SupergroupBotAccessFailureReason,
   type SupergroupMembershipLookup,
 } from '../../types/chat_membership.ts';
-import type { ChatDomainEvent } from '../../types/chat_domain_event.ts';
 import type { ChatJoinRequest, JoinRequesterContact } from '../../types/chat_join_request.ts';
 import type { VirtualAccount } from '../../types/virtual_account.ts';
 import type { VirtualBot } from '../../types/virtual_bot.ts';
@@ -394,11 +394,7 @@ interface ChatAdmissionStore extends SupergroupMembershipLookup {
  * The session's transactions: each command of chat admission runs in one, and emits its events
  * into it.
  */
-interface ChatAdmissionTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-  emit(event: ChatDomainEvent): void;
-}
+type ChatAdmissionTransactions = EventEmittingTransactions;
 
 interface ChatInviteLinkStore {
   createInviteLink(newLink: NewChatInviteLink): ChatInviteLink;

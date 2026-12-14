@@ -29,6 +29,7 @@ import {
   getContentSendPermissions,
   type PermissionGovernedContent,
 } from '../../types/chat_permissions.ts';
+import type { TransactionalRunner } from '../../transactions/session/session_transactions.ts';
 import type { InlineKeyboard } from '../../types/inline_keyboard.ts';
 import type { InvoiceRefusal } from '../../types/invoice.ts';
 import { normalizeStarsInvoice, type SpecifiedStarsInvoice } from './invoice_normalization.ts';
@@ -689,10 +690,7 @@ type SupergroupSendingPolicy =
   & ChatMessageLookup<SupergroupChatKey, SupergroupMessage>;
 
 /** The session's transactions, in which each send runs. */
-interface MessageSendingTransactions {
-  /** Runs a command in the transaction of the command executing, or in one of its own. */
-  withinTransaction<Result>(command: () => Result): Result;
-}
+type MessageSendingTransactions = TransactionalRunner;
 
 interface MessageSendingServiceDependencies {
   readonly accounts: AccountLookup;

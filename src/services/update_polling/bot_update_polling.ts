@@ -1,5 +1,6 @@
 import type { BotApiUpdate } from '../../types/bot_api.ts';
 import type { Deadline, Scheduler } from '../../timing/session/session_timing.ts';
+import type { CommandTransactions } from '../../transactions/session/session_transactions.ts';
 
 /** A bot's request for its pending updates, which may wait up to `timeoutSeconds` for one. */
 export interface UpdatePollRequest {
@@ -59,16 +60,6 @@ interface SessionEnd {
   readonly endSignal: AbortSignal;
 }
 
-/** How a command of the session's transactions ended: executed, or refused once the session ended. */
-type CommandExecution<Result> =
-  | { readonly executed: true; readonly result: Result }
-  | { readonly executed: false; readonly reason: 'session_ended' };
-
-/** The session's transactions, which execute each change a request makes, unless it has ended. */
-interface PollingTransactions {
-  execute<Result>(command: () => Result): CommandExecution<Result>;
-}
-
 /** What a request's arrival decided: its answer, or the wait it is held for, and what it reads. */
 type PollArrival =
   | { readonly held: false; readonly result: UpdatePollResult }
@@ -85,7 +76,7 @@ interface BotUpdatePollingServiceDependencies {
   readonly scheduler: Pick<Scheduler, 'deadline'>;
   readonly sessionLifetime: SessionEnd;
   /** Executes a request's arrival, and the end of its wait, each as one command. */
-  readonly transactions: PollingTransactions;
+  readonly transactions: CommandTransactions;
 }
 
 /**
@@ -102,7 +93,7 @@ export class BotUpdatePollingService {
    * a conflict with another long poll.
    */
   readonly #sessionLifetime: SessionEnd;
-  readonly #transactions: PollingTransactions;
+  readonly #transactions: CommandTransactions;
   readonly #heldLongPollsByBotId = new Map<number, HeldLongPoll>();
 
   constructor(

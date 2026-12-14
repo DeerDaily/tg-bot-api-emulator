@@ -606,6 +606,413 @@ Deno.test('a getFile call whose activity recording fails publishes no download p
   assertEquals(new Uint8Array(await committedDownload.arrayBuffer()), gifBytes);
 });
 
+Deno.test('SessionTransactions enforces synchronous callbacks at compile time and runtime across execute and withinTransaction', () => {
+  using session = buildSessionServices({ id: 'sync-tx' });
+
+  const _compileChecks = (condition: boolean, unknownValue: unknown) => {
+    // @ts-expect-error async execute callback is forbidden.
+    session.transactions.execute(async () => await Promise.resolve(1));
+    // @ts-expect-error execute callback returning a Promise is forbidden.
+    session.transactions.execute(() => Promise.resolve(1));
+    // @ts-expect-error execute callback returning a union containing a Promise is forbidden.
+    session.transactions.execute(() => condition ? 1 : Promise.resolve(1));
+    // @ts-expect-error execute callback returning unknown is forbidden.
+    session.transactions.execute(() => unknownValue);
+
+    // @ts-expect-error async withinTransaction callback is forbidden.
+    session.transactions.withinTransaction(async () => await Promise.resolve(1));
+    // @ts-expect-error withinTransaction callback returning a Promise is forbidden.
+    session.transactions.withinTransaction(() => Promise.resolve(1));
+    // @ts-expect-error withinTransaction callback returning a union containing a Promise is forbidden.
+    session.transactions.withinTransaction(() => condition ? 1 : Promise.resolve(1));
+    // @ts-expect-error withinTransaction callback returning unknown is forbidden.
+    session.transactions.withinTransaction(() => unknownValue);
+  };
+  void _compileChecks;
+
+  const createAsyncOutcomes = (): readonly [label: string, produce: () => unknown][] => [
+    ['rejected Promise', () => Promise.reject(new Error('rejected inside sync tx'))],
+    [
+      'shadowed-catch rejected Promise',
+      () => Object.assign(Promise.reject(new Error('shadowed catch')), { catch: undefined }),
+    ],
+    [
+      'proxied Promise throwing on catch',
+      () =>
+        new Proxy(Promise.resolve(1), {
+          get(target, property, receiver) {
+            if (property === 'catch') {
+              throw new Error('proxy catch access failed');
+            }
+            const value = Reflect.get(target, property, receiver);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        }),
+    ],
+    ['object thenable', () => ({ then: () => {} })],
+    ['function thenable', () => Object.assign(() => {}, { then: () => {} })],
+  ];
+
+  // Top-level execute and standalone withinTransaction roll back staged writes and drop effects.
+  for (const mode of ['execute', 'withinTransaction'] as const) {
+    for (const [label, produce] of createAsyncOutcomes()) {
+      const headBefore = session.botActivity.getHeadPosition();
+      let postPublishRan = false;
+      const widenedCallback: () => void = () => {
+        session.botActivity.recordBotApiCall({
+          botId: 1,
+          method: 'getMe',
+          requestedMethod: 'getMe',
+          via: 'http',
+          parameters: {},
+          uploadedFiles: [],
+          answer: { ok: true, result: true },
+        });
+        session.transactions.runAfterPublication(() => {
+          postPublishRan = true;
+        });
+        return produce();
+      };
+
+      assertThrows(
+        () =>
+          mode === 'execute'
+            ? session.transactions.execute(widenedCallback)
+            : session.transactions.withinTransaction(widenedCallback),
+        TypeError,
+        'SessionTransactions commands must be synchronous',
+        `Expected ${mode} to reject ${label}`,
+      );
+      assertEquals(postPublishRan, false, `Expected ${mode} (${label}) to drop effects`);
+      assertEquals(
+        session.botActivity.getHeadPosition(),
+        headBefore,
+        `Expected ${mode} (${label}) to roll back staged writes`,
+      );
+    }
+  }
+
+  // Joined withinTransaction rejects async outcomes, even if the outer command catches the TypeError.
+  for (const catchInner of [false, true]) {
+    for (const [label, produce] of createAsyncOutcomes()) {
+      const headBefore = session.botActivity.getHeadPosition();
+      let postPublishRan = false;
+      let innerErrorCaught = false;
+      const widenedInner: () => void = () => {
+        session.botActivity.recordBotApiCall({
+          botId: 1,
+          method: 'getMe',
+          requestedMethod: 'getMe',
+          via: 'http',
+          parameters: {},
+          uploadedFiles: [],
+          answer: { ok: true, result: true },
+        });
+        session.transactions.runAfterPublication(() => {
+          postPublishRan = true;
+        });
+        return produce();
+      };
+
+      assertThrows(
+        () =>
+          session.transactions.execute(() => {
+            session.botActivity.recordBotApiCall({
+              botId: 1,
+              method: 'getMe',
+              requestedMethod: 'getMe',
+              via: 'http',
+              parameters: {},
+              uploadedFiles: [],
+              answer: { ok: true, result: true },
+            });
+            session.transactions.runAfterPublication(() => {
+              postPublishRan = true;
+            });
+            if (catchInner) {
+              try {
+                session.transactions.withinTransaction(widenedInner);
+              } catch (error) {
+                innerErrorCaught = error instanceof TypeError;
+              }
+            } else {
+              session.transactions.withinTransaction(widenedInner);
+            }
+          }),
+        TypeError,
+        'SessionTransactions commands must be synchronous',
+        `Expected joined withinTransaction (${label}, catchInner=${catchInner}) to abort outer execute`,
+      );
+      assertEquals(innerErrorCaught, catchInner);
+      assertEquals(postPublishRan, false);
+      assertEquals(session.botActivity.getHeadPosition(), headBefore);
+    }
+  }
+
+  // The journal remains healthy and accepts subsequent synchronous commands cleanly.
+  const committed = session.transactions.execute(() => {
+    session.botActivity.recordBotApiCall({
+      botId: 1,
+      method: 'getMe',
+      requestedMethod: 'getMe',
+      via: 'http',
+      parameters: {},
+      uploadedFiles: [],
+      answer: { ok: true, result: true },
+    });
+    return 'committed';
+  });
+  assertEquals(committed, { executed: true, result: 'committed' });
+  assertEquals(session.botActivity.getHeadPosition(), 1);
+});
+
+Deno.test('chooseInlineQueryResult rolls back staged message and bot update when HTTP view formatting throws', async () => {
+  using session = buildSessionServices({ id: 'inline-view-rollback' });
+  const caughtErrors: unknown[] = [];
+  const api = createEmulationApi({
+    sessionLifecycle: {
+      createSession: () => {
+        throw new Error('The test creates no session through the API');
+      },
+      endSession: () => false,
+      getSessionById: (sessionId) => sessionId === session.id ? session : undefined,
+    },
+    publicOrigin: 'http://emulator.test',
+  });
+  api.onError((error, context) => {
+    caughtErrors.push(error);
+    return context.text('Injected inline view failure', 500);
+  });
+
+  const ada = createVirtualAccount(session.virtualUsers, { first_name: 'Ada' });
+  const inlineBot = createVirtualBot(session.virtualUsers, {
+    first_name: 'Inline Bot',
+    username: 'inline_bot',
+    supports_inline_queries: true,
+    receives_chosen_inline_results: true,
+  });
+  const sentQuery = session.inlineQueries.sendInlineQuery({
+    fromAccountId: ada.profile.id,
+    botId: inlineBot.profile.id,
+    chat: { type: 'private', botId: inlineBot.profile.id },
+    query: 'hello',
+    offset: '',
+  });
+  if (!sentQuery.sent) {
+    throw new Error(`Expected inline query sent, got ${sentQuery.reason}`);
+  }
+  const answered = session.inlineQueries.answerInlineQuery({
+    fromBotId: inlineBot.profile.id,
+    inlineQueryId: sentQuery.inlineQuery.id,
+    results: [{
+      kind: 'article',
+      id: 'res-1',
+      title: 'Greeting',
+      description: '',
+      url: '',
+      messageContent: { kind: 'text', text: 'Hello from inline' },
+    }],
+    cacheTimeSeconds: 0,
+    isPersonal: false,
+    nextOffset: '',
+  });
+  if (!answered.answered) {
+    throw new Error(`Expected inline query answered, got ${answered.reason}`);
+  }
+  const readInlineBotUpdates = async (offset?: number) => {
+    const query = offset === undefined ? '' : `?offset=${offset}`;
+    const response = await api.request(
+      `/sessions/${session.id}/bot-api/bot${inlineBot.token}/getUpdates${query}`,
+    );
+    assertEquals(response.status, 200);
+    return (await response.json()).result as Array<{ readonly update_id: number }>;
+  };
+  // Clear the inline_query update so only chosen_inline_result / message updates would appear next.
+  const initialUpdates = await readInlineBotUpdates();
+  const lastInitial = initialUpdates.at(-1);
+  if (lastInitial !== undefined) {
+    await readInlineBotUpdates(lastInitial.update_id + 1);
+  }
+  assertEquals(
+    session.botUpdateConsumers.getWebhookInfo(inlineBot.profile.id).pending_update_count,
+    0,
+  );
+
+  const injectedError = new Error('Injected inline view error');
+  const originalCommit = session.inlineQueries.commitInlineQueryResultChoice.bind(
+    session.inlineQueries,
+  );
+  const originalView = session.botMessageViews.viewPrivateMessageForBot.bind(
+    session.botMessageViews,
+  );
+  let afterServiceCommit = false;
+  let viewCallCount = 0;
+  // Let domain commit and event projection run to completion, then fail at the HTTP response view.
+  session.inlineQueries.commitInlineQueryResultChoice = (prepared) => {
+    const result = originalCommit(prepared);
+    afterServiceCommit = true;
+    return result;
+  };
+  session.botMessageViews.viewPrivateMessageForBot = (message) => {
+    viewCallCount += 1;
+    if (afterServiceCommit) {
+      throw injectedError;
+    }
+    return originalView(message);
+  };
+  try {
+    const failedResponse = await api.request(
+      `/sessions/${session.id}/accounts/${ada.profile.id}/inline-queries/${sentQuery.inlineQuery.id}/chosen-results`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ result_id: 'res-1' }),
+      },
+    );
+    await failedResponse.body?.cancel();
+    assertEquals(failedResponse.status, 500);
+  } finally {
+    session.inlineQueries.commitInlineQueryResultChoice = originalCommit;
+    session.botMessageViews.viewPrivateMessageForBot = originalView;
+  }
+
+  assertEquals(afterServiceCommit, true, 'Expected commitInlineQueryResultChoice to finish first');
+  assertEquals(
+    viewCallCount >= 2,
+    true,
+    `Expected projection view before HTTP view failure, got ${viewCallCount} view call(s)`,
+  );
+  assertEquals(caughtErrors, [injectedError]);
+  const historyAfterFailure = session.privateMessaging.getPrivateMessageHistory({
+    accountId: ada.profile.id,
+    botId: inlineBot.profile.id,
+  });
+  assertEquals(historyAfterFailure, { found: true, messages: [] });
+  assertEquals(await readInlineBotUpdates(), []);
+});
+
+Deno.test('chooseInlineQueryResult aborts web download and answers 404 session_not_found when session ends during prepare', async () => {
+  using session = buildSessionServices({ id: 'inline-download-end-race' });
+  const api = createEmulationApi({
+    sessionLifecycle: {
+      createSession: () => {
+        throw new Error('The test creates no session through the API');
+      },
+      endSession: () => false,
+      getSessionById: (sessionId) => sessionId === session.id ? session : undefined,
+    },
+    publicOrigin: 'http://emulator.test',
+  });
+
+  const ada = createVirtualAccount(session.virtualUsers, { first_name: 'Ada' });
+  const inlineBot = createVirtualBot(session.virtualUsers, {
+    first_name: 'Inline Bot',
+    username: 'inline_bot',
+    supports_inline_queries: true,
+    receives_chosen_inline_results: true,
+  });
+  const sentQuery = session.inlineQueries.sendInlineQuery({
+    fromAccountId: ada.profile.id,
+    botId: inlineBot.profile.id,
+    chat: { type: 'private', botId: inlineBot.profile.id },
+    query: 'doc',
+    offset: '',
+  });
+  if (!sentQuery.sent) {
+    throw new Error(`Expected inline query sent, got ${sentQuery.reason}`);
+  }
+  const documentUrl = 'https://files.example/guide.pdf';
+  const answered = session.inlineQueries.answerInlineQuery({
+    fromBotId: inlineBot.profile.id,
+    inlineQueryId: sentQuery.inlineQuery.id,
+    results: [{
+      kind: 'document',
+      id: 'doc-1',
+      document: { source: 'web', url: documentUrl },
+      thumbnailUrl: '',
+      title: 'Guide',
+      description: '',
+      messageContent: { kind: 'web_document', url: documentUrl, caption: '' },
+    }],
+    cacheTimeSeconds: 0,
+    isPersonal: false,
+    nextOffset: '',
+  });
+  if (!answered.answered) {
+    throw new Error(`Expected inline query answered, got ${answered.reason}`);
+  }
+  const readInlineBotUpdates = async (offset?: number) => {
+    const query = offset === undefined ? '' : `?offset=${offset}`;
+    const response = await api.request(
+      `/sessions/${session.id}/bot-api/bot${inlineBot.token}/getUpdates${query}`,
+    );
+    assertEquals(response.status, 200);
+    return (await response.json()).result as Array<{ readonly update_id: number }>;
+  };
+  const initialUpdates = await readInlineBotUpdates();
+  const lastInitial = initialUpdates.at(-1);
+  if (lastInitial !== undefined) {
+    await readInlineBotUpdates(lastInitial.update_id + 1);
+  }
+  assertEquals(
+    session.botUpdateConsumers.getWebhookInfo(inlineBot.profile.id).pending_update_count,
+    0,
+  );
+
+  const downloadStarted = Promise.withResolvers<AbortSignal | undefined>();
+  const finishDownload = Promise.withResolvers<
+    { readonly downloaded: false; readonly reason: 'web_content_unavailable' }
+  >();
+  const originalDownload = session.mediaFiles.downloadInlineResultWebFile.bind(session.mediaFiles);
+  session.mediaFiles.downloadInlineResultWebFile = (request) => {
+    downloadStarted.resolve(request.signal);
+    return finishDownload.promise;
+  };
+  try {
+    const responsePromise = api.request(
+      `/sessions/${session.id}/accounts/${ada.profile.id}/inline-queries/${sentQuery.inlineQuery.id}/chosen-results`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ result_id: 'doc-1' }),
+      },
+    );
+    const downloadSignal = await downloadStarted.promise;
+    assertEquals(downloadSignal?.aborted, false, 'Expected bound download signal initially live');
+
+    session.end();
+    assertEquals(
+      downloadSignal?.aborted,
+      true,
+      'Expected session.end() to abort the bound signal passed into inline web download',
+    );
+
+    finishDownload.resolve({ downloaded: false, reason: 'web_content_unavailable' });
+    const response = await responsePromise;
+    assertEquals(response.status, 404);
+    assertEquals(await response.json(), { reason: 'session_not_found' });
+    assertEquals(
+      [
+        response.headers.get('Action-Receipt-Session-Id'),
+        response.headers.get('Action-Receipt-Activity-Position'),
+      ],
+      [null, null],
+    );
+  } finally {
+    session.mediaFiles.downloadInlineResultWebFile = originalDownload;
+  }
+
+  const historyAfterEnd = session.privateMessaging.getPrivateMessageHistory({
+    accountId: ada.profile.id,
+    botId: inlineBot.profile.id,
+  });
+  assertEquals(historyAfterEnd, { found: true, messages: [] });
+  assertEquals(
+    session.botUpdateConsumers.getWebhookInfo(inlineBot.profile.id).pending_update_count,
+    0,
+  );
+});
+
 function captureError(run: () => unknown): string {
   try {
     run();
