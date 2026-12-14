@@ -75,7 +75,7 @@ export function createQueryReader(
   contract: ControlOperationContract,
   schema: z.ZodObject,
 ): QueryReader {
-  const serialization: { readonly [name: string]: QueryParameterSerialization } =
+  const serialization: { readonly [name: string]: QueryParameterSerialization | undefined } =
     contract.querySerialization ?? {};
   const textForms = readTextForms(contract, schema, serialization);
   const deepObjectNames = Object.keys(serialization).filter((name) =>
@@ -162,11 +162,11 @@ export function createQueryReader(
 function readTextForms(
   contract: ControlOperationContract,
   schema: z.ZodObject,
-  serialization: { readonly [name: string]: QueryParameterSerialization },
+  serialization: { readonly [name: string]: QueryParameterSerialization | undefined },
 ): ReadonlyMap<string, ParameterTextForm> {
   const textForms = new Map<string, ParameterTextForm>();
   for (const [name, parameterSchema] of Object.entries(schema.shape)) {
-    if (Object.hasOwn(serialization, name)) continue;
+    if (Object.hasOwn(serialization, name) && serialization[name] !== undefined) continue;
     const { type } = z.toJSONSchema(parameterSchema, { io: 'input' });
     switch (type) {
       case 'string':

@@ -5,8 +5,11 @@
     "clients/typescript/mod.ts",
     "docs/clients/typescript/bot_fixture.ts",
     "src/main.ts",
+    "tests/control_operation_contract_types.ts",
     "tests/domain_service_boundary_types.ts",
-    "tests/support/openapi_conformance/coverage_report.ts"
+    "tests/emulation_api_request_json_types.ts",
+    "tests/support/openapi_conformance/coverage_report.ts",
+    "tests/support/ratchets/indexed_access_ratchet.ts"
   ],
   "rules": {
     "boundary-violation": "error"

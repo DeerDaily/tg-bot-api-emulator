@@ -7,7 +7,7 @@ export function callBotApi(
   methodPath: string,
   parameters: Record<string, unknown>,
 ): Promise<{ status: number; body: unknown }> {
-  return requestJson<unknown>(api, 'POST', methodPath, parameters);
+  return requestJson(api, 'POST', methodPath, parameters);
 }
 
 /**

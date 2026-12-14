@@ -1,10 +1,5 @@
 # This file instructs Redocly's linter to ignore the rules contained for specific parts of your API.
 # See https://redocly.com/docs/cli/ for more information.
-openapi/paths/sessions_{sessionId}_bot-api_bot{token}_setChatAdministratorCustomTitle.yaml:
-  # Bots may set only the titles of administrators they promoted, and bots promote none here, so
-  # the method has no success response.
-  operation-2xx-response:
-    - '#/post/responses'
 openapi/components/schemas/MyChatMemberUpdate.yaml:
   # Private-chat and supergroup alternatives differ in the constant `type` of their nested `chat`,
   # which the rule does not inspect, so they are mutually exclusive.

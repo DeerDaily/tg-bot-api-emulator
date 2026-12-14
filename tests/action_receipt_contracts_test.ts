@@ -11,7 +11,10 @@ import { z } from 'zod';
 
 import { ACTION_RECEIPT_SESSION_ID_HEADER } from '../src/api/contracts/action_receipts.ts';
 import { controlRefusalSchema } from '../src/api/contracts/control_errors.ts';
-import { defineControlOperation } from '../src/api/contracts/operation_contract.ts';
+import {
+  type ControlOperationContract,
+  defineControlOperation,
+} from '../src/api/contracts/operation_contract.ts';
 import { deleteSessionContract } from '../src/api/contracts/sessions.ts';
 import {
   ControlRouteRegistry,
@@ -62,8 +65,12 @@ const touchNoteContract = defineControlOperation({
 });
 
 Deno.test('A contract refuses a receipt on a read, or receipt headers of its own', () => {
+  const widenedGetWithReceipt: ControlOperationContract = {
+    ...touchNoteContract,
+    method: 'GET',
+  };
   assertThrows(
-    () => defineControlOperation({ ...touchNoteContract, method: 'GET' }),
+    () => defineControlOperation(widenedGetWithReceipt),
     Error,
     'answers with no action receipt',
   );

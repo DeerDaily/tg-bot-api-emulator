@@ -107,6 +107,17 @@ domain, such as the user ID range.
   runtime import cycles, as set in `.fallowrc.json`
 - `deno task dead-code:check` — check for unused files, unused exports/types, and duplicate exports
   with Fallow
+- `deno task indexed-access:check` — run `deno check` with `noUncheckedIndexedAccess` across `src/`,
+  `tests/`, `clients/`, and `docs/clients/` (tested on Deno 2.9.9 / TypeScript 6.0.3) and compare
+  per-file primary diagnostic counts against
+  [the committed baseline](tests/support/ratchets/indexed_access_baseline.json)
+- `deno task indexed-access:update-baseline` — regenerate
+  `tests/support/ratchets/indexed_access_baseline.json` locally after reducing
+  `noUncheckedIndexedAccess` debt (never run in CI; review the diff before committing)
+- `deno task ratchet:request-json:update-baseline` — regenerate
+  `tests/support/ratchets/unchecked_request_json_baseline.json` locally after removing unchecked
+  `requestJson<T>` calls (checked automatically by `deno task test`; never run in CI; review the
+  diff before committing)
 
 Deno requires npm and JSR dependencies to be at least one day old, except for `npm:grammy` and
 `npm:@grammyjs/types`. These exceptions let the compatibility checks and client examples use newly

@@ -4,3 +4,5 @@ node_modules/
 npm/
 dist/
 .openapi-conformance-records.jsonl
+.deno-indexed-access-*.json
+.deno-indexed-access-smoke-*.ts

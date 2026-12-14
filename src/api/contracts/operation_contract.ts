@@ -95,7 +95,9 @@ export interface ControlOperationContract {
   readonly params?: z.ZodObject;
   readonly query?: z.ZodObject;
   /** How each query parameter that is not one `name=value` pair is written, by its name. */
-  readonly querySerialization?: { readonly [name: string]: QueryParameterSerialization };
+  readonly querySerialization?: {
+    readonly [name: string]: QueryParameterSerialization | undefined;
+  };
   readonly body?: RequestBodyContract;
   readonly success: SuccessResponseContract;
   readonly refusals: { readonly [status: number]: z.ZodType };
@@ -120,31 +122,85 @@ const ROUTE_WRITTEN_HEADER_NAMES: ReadonlySet<string> = new Set(
   ['Content-Type', ...Object.keys(actionReceiptHeadersSchema.shape)].map(normalizeHeaderName),
 );
 
+/** Compile-time constraint forbidding `actionReceipt` on literal `GET` operations. */
+type ReceiptConstraint<Method extends ControlHttpMethod> = [Method] extends ['GET']
+  ? { readonly success: { readonly actionReceipt?: never } }
+  : unknown;
+
+/** Collects keys from every member of a union (unlike `keyof`, which intersects union keys). */
+type DefinedKeysOfUnion<Value> = Value extends unknown ? {
+    [Key in keyof Value]: [Exclude<Value[Key], undefined>] extends [never] ? never : Key;
+  }[keyof Value]
+  : never;
+
+/** Normalizes string and numeric literal property keys to their `Object.keys` string form. */
+type StringifiedPropertyKey<Key> = Key extends string | number ? `${Key}` : never;
+
+/** The declared query parameter names of a contract, or `never` when `query` is absent. */
+type ContractQueryKeys<Query> = Query extends { readonly shape: infer Shape }
+  ? StringifiedPropertyKey<keyof Shape>
+  : never;
+
+type QuerySerializationKeys<Serialization> = StringifiedPropertyKey<
+  DefinedKeysOfUnion<Exclude<Serialization, undefined>>
+>;
+
+type InvalidSerializationKeys<Query, Serialization> = string extends
+  QuerySerializationKeys<Serialization> ? never
+  : Exclude<QuerySerializationKeys<Serialization>, ContractQueryKeys<Query>>;
+
+/**
+ * Compile-time constraint forbidding `querySerialization` keys absent from `query.shape` on
+ * literal contracts (including conditional union maps and numeric keys), while allowing widened
+ * `ControlOperationContract` values to reach runtime checks.
+ */
+type QueryConstraint<Query, Serialization> = [
+  InvalidSerializationKeys<Query, Serialization>,
+] extends [never] ? unknown
+  : {
+    readonly querySerialization: {
+      readonly [Key in InvalidSerializationKeys<Query, Serialization>]?: never;
+    };
+  };
+
 /**
  * Declares an operation's contract, keeping its literal types for the server and client to infer
  * from.
  *
- * @throws {Error} when `params` does not name exactly the placeholders of `path`,
- * `querySerialization` names a parameter that `query` does not, a bytes success declares text that
- * is no media range, a `GET` declares an action receipt, the success headers name one header
- * twice or name a header the route writes, `Content-Type` or a receipt's, in any letter case, or a
- * refusal status is not an error status.
+ * @throws {Error} when `path` repeats a placeholder or `params` does not name exactly the unique
+ * placeholders of `path`, `querySerialization` names a parameter that `query` does not, a bytes
+ * success declares text that is no media range, a `GET` declares an action receipt, the success
+ * headers name one header twice or name a header the route writes, `Content-Type` or a receipt's,
+ * in any letter case, or a refusal status is not an error status.
  */
-export function defineControlOperation<const Contract extends ControlOperationContract>(
-  contract: Contract,
+export function defineControlOperation<
+  const Contract extends ControlOperationContract,
+  const Method extends ControlHttpMethod = Contract['method'],
+>(
+  contract:
+    & Contract
+    & { readonly method: Method }
+    & NoInfer<
+      ReceiptConstraint<Method> & QueryConstraint<Contract['query'], Contract['querySerialization']>
+    >,
 ): Contract {
   const placeholders = readPathPlaceholders(contract.path);
+  const uniquePlaceholders = new Set(placeholders);
+  if (uniquePlaceholders.size !== placeholders.length) {
+    throw new Error(`${contract.operationId}'s path ${contract.path} repeats a placeholder`);
+  }
   const parameterNames = Object.keys(contract.params?.shape ?? {});
   if (
-    placeholders.length !== parameterNames.length ||
-    placeholders.some((placeholder) => !parameterNames.includes(placeholder))
+    uniquePlaceholders.size !== parameterNames.length ||
+    parameterNames.some((parameterName) => !uniquePlaceholders.has(parameterName))
   ) {
     throw new Error(
       `The params of ${contract.operationId} must name exactly the placeholders of ${contract.path}`,
     );
   }
   const queryParameterNames = Object.keys(contract.query?.shape ?? {});
-  for (const name of Object.keys(contract.querySerialization ?? {})) {
+  for (const [name, mode] of Object.entries(contract.querySerialization ?? {})) {
+    if (mode === undefined) continue;
     if (!queryParameterNames.includes(name)) {
       throw new Error(`${contract.operationId} serializes ${name}, which is no query parameter`);
     }
@@ -181,7 +237,14 @@ export function defineControlOperation<const Contract extends ControlOperationCo
 
 /** The names of a path template's placeholders, in order: `['sessionId']` for `/sessions/{sessionId}`. */
 export function readPathPlaceholders(pathTemplate: string): string[] {
-  return [...pathTemplate.matchAll(PATH_PLACEHOLDER_PATTERN)].map(([, name]) => name);
+  const placeholders: string[] = [];
+  for (const match of pathTemplate.matchAll(PATH_PLACEHOLDER_PATTERN)) {
+    const name = match[1];
+    if (name !== undefined) {
+      placeholders.push(name);
+    }
+  }
+  return placeholders;
 }
 
 /**

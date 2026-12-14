@@ -92,7 +92,7 @@ function findParameterDrift(
   operation: DocumentedOperation,
   location: Extract<ParameterLocation, 'path' | 'query'>,
   contractParameters: z.ZodObject | undefined,
-  serialization: { readonly [name: string]: QueryParameterSerialization },
+  serialization: { readonly [name: string]: QueryParameterSerialization | undefined },
   compare: SchemaComparison,
 ): string[] {
   const documented = new Map(
@@ -127,7 +127,9 @@ function findParameterDrift(
     }
     // The server reads a path parameter as OpenAPI's `simple` style writes it, and a query
     // parameter as its default `form` style does unless the contract serializes it otherwise.
-    const contractSerialization = location === 'path' ? 'simple' : serialization[name] ?? 'form';
+    const contractSerialization = location === 'path'
+      ? 'simple'
+      : (Object.hasOwn(serialization, name) ? serialization[name] : undefined) ?? 'form';
     const documentedSerialization = parameter.contentMediaType === JSON_MEDIA_TYPE
       ? 'json'
       : parameter.contentMediaType ?? parameter.style;

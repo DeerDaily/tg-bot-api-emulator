@@ -7,6 +7,7 @@ import {
   retractSupergroupAccountPollAnswerContract,
 } from '../../contracts/poll_answers.ts';
 import type { EmulationSession } from '../../../session/emulation_session.ts';
+import { requirePollOption } from '../../../types/poll.ts';
 import type { SessionControlRegistrar } from '../../control_operation_route.ts';
 import { refuseSupergroupRequest } from './chat_access_refusals.ts';
 
@@ -144,7 +145,7 @@ function presentPollAnswer({ poll, chosenOptionPositions }: AccountPollAnswer) {
     poll_id: poll.id,
     option_ids: [...chosenOptionPositions],
     option_persistent_ids: chosenOptionPositions.map((optionPosition) =>
-      poll.options[optionPosition].persistentId
+      requirePollOption(poll, optionPosition).persistentId
     ),
   };
 }

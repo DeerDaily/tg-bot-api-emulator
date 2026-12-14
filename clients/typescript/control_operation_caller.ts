@@ -237,7 +237,10 @@ function buildOperationUrlFromParams(
   const url = new URL(path.slice(1), serverRoot);
   for (const [name, value] of Object.entries(query ?? {})) {
     if (value === undefined) continue;
-    const serialization = contract.querySerialization?.[name];
+    const serialization = contract.querySerialization !== undefined &&
+        Object.hasOwn(contract.querySerialization, name)
+      ? contract.querySerialization[name]
+      : undefined;
     switch (serialization) {
       case undefined:
         url.searchParams.append(name, writeParameterText(contract, name, value));
